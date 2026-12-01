@@ -187,10 +187,12 @@ def test_needs_marking_skips_complete_frames_and_boxless_frames(two):
         [
             _box(1, "player", "yolo"), _box(2, "player", "yolo"), _marker(2), _box(3, "in_play_ball", "yolo"),
             _box(4, "player", "yolo"), _box(4, "player", "yolo", x=0.6), _box(5, "player", "labeller"),
+            _box(6, "player", "vittrack", "human_checked"),
         ],
     )  # fmt: skip
     ds = datasets.get("nottinghamforest")
-    assert player_label_select.needs_marking(ds, CLIP) == [1, 4, 5]
+    # 5 (human box only) and 6 (machine box already human_checked) have no untouched proposal: not picked
+    assert player_label_select.needs_marking(ds, CLIP) == [1, 4]
     assert player_label_select.needs_marking(ds, CLIP, min_boxes=2) == [4]
 
 
