@@ -16,6 +16,7 @@ import pytest
 import uvicorn
 from fastapi.testclient import TestClient
 
+from footy_track.calibration.prelabel.proposals import write_proposals
 from footy_track.labeller import datasets, jobs, jobs_client, server
 from footy_track.scripts import labelling_jobs as cli
 
@@ -385,6 +386,34 @@ def test_ball_place_url_opens_job_mode_and_other_kinds_do_not(web):
     assert "job=" not in cal["url"]
     own = _submit(web, title="own url", url="/labeller?clip=x").json()
     assert "job=" not in own["url"]  # a submitter-supplied url still wins
+
+
+def test_calibration_review_url_kept_until_its_run_is_exhausted(web, two):
+    marks = two["nottinghamforest"] / "marks"
+
+    def put(statuses):
+        frames = {str(i): {"status": s, "score": 0.5} for i, s in enumerate(statuses)}
+        write_proposals(marks, CLIP, {"clip": CLIP, "runs": {"r1": {"source": "claude", "created": "x", "frames": frames}}})
+
+    def url_of(j):
+        return web.get(f"/api/jobs/{j['id']}").json()["url"].removeprefix("http://testserver")
+
+    review = "/calibration/review?dataset=nottinghamforest&run=r1&status=proposed"
+    items = [{"clip": CLIP, "frame": 7}, {"clip": CLIP, "frame": 9}]
+    put(["proposed", "rejected"])
+    j = _submit(web, kind="calibration", items=items, title="cal", url=review).json()
+    assert url_of(j) == review  # queue still has a proposed frame
+    put(["accepted", "rejected"])
+    got = url_of(j)
+    assert got.startswith("/calibration?") and "frame=7" in got  # editor at progress.next
+    assert [t["url"] for t in web.get("/api/tasks").json()["tasks"] if t["id"] == j["id"]] == [got]
+    # a wider status filter that still matches keeps the explicit url
+    wide = _submit(web, kind="calibration", items=items, title="w", url=review.replace("proposed", "proposed,rejected")).json()
+    assert url_of(wide).startswith("/calibration/review")
+    # no run= / other urls are never second-guessed
+    for u in ("/calibration/review?dataset=nottinghamforest", "/calibration?clip=x"):
+        k = _submit(web, kind="calibration", items=items, title="u", url=u).json()
+        assert url_of(k) == u
 
 
 def test_frames_endpoint_expands_items_in_job_order_with_the_progress_rule(web, two):

@@ -77,3 +77,28 @@ def test_warp_store_under_node(tmp_path):
     f.write_text(html[a:b] + CHECK)
     r = subprocess.run(["node", str(f)], capture_output=True, text=True, timeout=30)
     assert r.returncode == 0, r.stderr
+
+
+DEFAULT_RUN = r"""
+const assert = require("assert");
+const r = (id, c) => ({ run_id: id, counts: c });
+const runs = [r("a", { proposed: 3, failed: 1 }), r("b", { proposed: 2 }), r("c", { accepted: 5, rejected: 9, proposed: 0 })];
+assert.equal(defaultRun(runs, "proposed"), "b");            // newest run is empty in this status
+assert.equal(defaultRun(runs, "failed"), "a");
+assert.equal(defaultRun(runs, "proposed,failed"), "b");
+assert.equal(defaultRun(runs, "accepted"), "c");
+assert.equal(defaultRun(runs, "all"), "c");                 // any frame at all
+assert.equal(defaultRun(runs, "edited"), "c");              // none qualify -> newest
+assert.equal(defaultRun([], "proposed"), "");
+console.log("ok");
+"""
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node not installed")
+def test_default_run_prefers_newest_run_with_frames_in_status(tmp_path):
+    html = PAGE.read_text()
+    a, b = html.index("function defaultRun"), html.index("// ---- end default-run helper")
+    f = tmp_path / "default_run.js"
+    f.write_text(html[a:b] + DEFAULT_RUN)
+    r = subprocess.run(["node", str(f)], capture_output=True, text=True, timeout=30)
+    assert r.returncode == 0, r.stderr
