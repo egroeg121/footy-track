@@ -272,7 +272,9 @@ function boxesNorm(visibleOnly) {
 }
 // Job mode: machine proposals (anything not human-drawn / human_checked) are not drawn by default.
 let hiddenMachine = [];
-const showMachineOn = () => !JOB_ID || $("jobShowMachine").checked;
+// player_label job: EVERY machine proposal is always drawn (dotted) so the user fixes it, never hunts for it.
+const isPlayerJob = () => !!(job && job.kind === "player_label");
+const showMachineOn = () => !JOB_ID || isPlayerJob() || $("jobShowMachine").checked;
 const isHumanBox = o => o.source === "labeller" || o.human_checked === true;
 
 // Threshold sliders (right panel). Changes persist and apply on the next run.
@@ -305,9 +307,18 @@ function promoteToGT(r){
   if (r.getAttr("source") === "labeller") return;
   r.setAttr("source", "labeller");
   r.setAttr("conf", 1.0);
-  r.strokeOpacity(1); r.dash([]);
+  r.strokeOpacity(1); r.dash([]); r.lineCap("butt");
   refreshNumbers();
   boxLayer.draw();
+}
+
+// player_label job: accept a dotted proposal as-is. It becomes a solid human box carrying the audit marker
+// ``accepted_suggestion`` (the server keeps that marker), so results tell "accepted" from "edited / drawn".
+function acceptProposalBox(r){
+  if (r.getAttr("source") === "labeller") return false;
+  r.setAttr("markers", ["accepted_suggestion"]);
+  promoteToGT(r);
+  return true;
 }
 
 function addRect(label, x, y, w, h, editable, source) {
@@ -324,6 +335,9 @@ function addRect(label, x, y, w, h, editable, source) {
   r.setAttr("label", label);
   r.setAttr("source", source);
   r.on("click", () => selectRect(r));
+  r.on("dblclick dbltap", () => {
+    if (isPlayerJob() && acceptProposalBox(r)) { pushUndo(); frameDirty=true; renderList(); scheduleEditSave(); }
+  });
   // an edited box is no longer "as suggested": markers are cleared
   r.on("transformend dragend", () => { normalizeScale(r); r.setAttr("markers", []); promoteToGT(r); pushUndo(); frameDirty=true; renderList(); scheduleEditSave(); });
   boxLayer.add(r);
@@ -377,7 +391,10 @@ function drawBoxes(objs, editable){
     const r = addRect(o.label, o.x*dispW, o.y*dispH, o.w*dispW, o.h*dispH, editable, o.source);
     if (o.conf !== undefined) r.setAttr("conf", o.conf);
     if (o.markers && o.markers.length) r.setAttr("markers", o.markers);
-    if (JOB_ID && !isHumanBox(o)) { r.strokeOpacity(0.35); r.dash([3,5]); }   // shown machine proposal: clearly not a label
+    if (JOB_ID && !isHumanBox(o)) {                                            // shown machine proposal: clearly not a label
+      if (isPlayerJob()) { r.strokeOpacity(0.95); r.lineCap("round"); r.dash([0.1,6]); }   // dotted outline (player_label)
+      else { r.strokeOpacity(0.35); r.dash([3,5]); }
+    }
   });
   refreshNumbers(); boxLayer.draw(); renderList();
 }
@@ -650,6 +667,11 @@ async function markPlayersComplete() {
     await post("/players-complete/clear");
     setStatus(`Frame ${viewFrame} all-players-boxed cleared`);
   } else {
+    if (isPlayerJob()) {                // P on a player_label frame = accept every remaining dotted player proposal
+      let n = 0;
+      boxLayer.find(".box").forEach(r => { if (PLAYER_LABELS.has(r.getAttr("label")) && acceptProposalBox(r)) n++; });
+      if (n) { pushUndo(); frameDirty = true; boxLayer.draw(); renderList(); }
+    }
     if (mode === "idle") {
       await fetch("/edit", {method:"POST", headers:{"Content-Type":"application/json"},
         body: JSON.stringify({idx: viewFrame, objects: boxesNorm()})});
@@ -661,6 +683,10 @@ async function markPlayersComplete() {
     setStatus(`✅ Frame ${viewFrame} marked all players boxed`);
   }
   renderList(); renderTimelineBar();
+  if (JOB_ID && isPlayerJob()) {
+    jobSyncCurrent();
+    if (playersCompleteFrames.has(viewFrame) && jobAutoOn()) await jobNext();
+  }
 }
 $("playersCompleteBtn").onclick = markPlayersComplete;
 
@@ -779,6 +805,12 @@ function jobRender() {
 // not-broadcast mark. (/edit with any box clears both marks server-side; do the same here.)
 function jobSyncCurrent() {
   if (!job || meta === null) return;
+  if (isPlayerJob()) {                  // player_label: a frame is done when "all players boxed" (P) is asserted
+    const k = jobKey(stemOf(loadedPath), viewFrame);
+    if (playersCompleteFrames.has(viewFrame)) jobDone.add(k); else jobDone.delete(k);
+    jobRender();
+    return;
+  }
   const humanBall = boxLayer.find(".box").some(r => r.getAttr("source") === "labeller" && BALL_LABELS.has(r.getAttr("label")));
   // only boxes the user can see clear a skip mark: hidden machine boxes must not undo N / B
   if (boxLayer.find(".box").length) { noBallFrames.delete(viewFrame); notBroadcastFrames.delete(viewFrame); }
@@ -1009,6 +1041,12 @@ async function jobStart() {
   } catch (err) { why = String(err); }
   if (!job || !job.frames.length) { setStatus(`job ${JOB_ID}: ${why || "no frames"} (job mode, no auto-detect)`); job = null; return; }
   job.frames.forEach(f => { if (f.done) jobDone.add(jobKey(f.clip, f.frame)); });
+  if (isPlayerJob()) {
+    classSel.value = "player"; setTool("edit");
+    $("jobShowMachine").parentElement.style.display = "none";
+    $("jobAcceptBtn").style.display = "none";
+    setStatus("player job: dotted boxes are proposals. Drag / resize / double-click one to accept it (it turns solid); delete wrong ones, draw missing ones, then P = accept the rest + frame done");
+  }
   loadSugData();                                         // one request: every candidate of the job (roll-forward suggestions)
   $("jobBar").style.display = "flex";
   const q = new URLSearchParams(location.search), clip = q.get("clip"), frame = parseInt(q.get("frame"), 10);

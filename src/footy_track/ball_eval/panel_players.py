@@ -1,4 +1,4 @@
-"""Pre-fill machine player / referee boxes on labelled panel frames, and queue Player Check for them.
+"""Pre-fill machine player / referee boxes on labelled panel frames, and queue a player_label job for them.
 
 George has hand-labelled the ball on the eval-panel frames; this makes those same frames *fully* labelled
 (``docs/design/full_frame_labelling.md`` sections 1 and 4c). Two steps, both CLI subcommands::
@@ -30,8 +30,9 @@ for person boxes) to the dataset's sidecars as MACHINE rows::
 HELDOUT RULE: the frames are eval-only inference; nothing is trained or cached. ``prefill`` refuses a match
 that is not registered heldout.
 
-``job`` submits one ``player_check`` labelling job per match (one item per panel window) to the labeller
-(``jobs_client``); see ``labeller/README.md`` section 19l.
+``job`` submits one ``player_label`` labelling job per match (one item per panel window) to the labeller
+(``jobs_client``): the default labeller opens on those frames with the pre-filled boxes drawn dotted, see
+``labeller/README.md`` sections 19l and 19n.
 """
 
 from __future__ import annotations
@@ -267,7 +268,7 @@ def not_broadcast_frames(marks_dir: Path, clip: str) -> set[int]:
 
 
 def job_body(doc: dict, not_broadcast: dict[str, set[int]] | None = None) -> dict:
-    """One ``player_check`` job per panel: one item per window (``frame_start..frame_end`` step), ``eval: true``.
+    """One ``player_label`` job per panel: one item per window (``frame_start..frame_end`` step).
 
     A window whose frames are ALL ``not_broadcast`` (George marked them so) is left out: those frames can never be
     completed, and the job would sit below 100 % forever. ``not_broadcast`` is ``{clip: {frames}}``."""
@@ -280,25 +281,24 @@ def job_body(doc: dict, not_broadcast: dict[str, set[int]] | None = None) -> dic
             "frame_start": w["frame_start"],
             "frame_end": w["frame_end"],
             "step": w["step"],
-            "eval": True,
             "stratum": doc["match"],
             "sampling": {"regime": "eval", "panel": doc["panel_version"], "match": doc["match"], "window_id": w["window_id"]},
         }
         for w in windows
     ]
     return {
-        "title": f"Player check (eval): {doc['match']}",
-        "kind": "player_check",
+        "title": f"Player boxes (eval): {doc['match']}",
+        "kind": "player_label",
         "dataset": P.dataset_name(doc["panel_version"]),
         "items": items,
         "why": (
             f"Box every player and referee on the {n_frames} ball-panel frames of {doc['match']} "
-            f"({len(windows)} windows). Machine boxes (RT-DETR, conf >= 0.3) are pre-filled: swipe right "
-            "if each person has exactly one box, left to fix. Eval data: never training."
+            f"({len(windows)} windows). Machine boxes (RT-DETR, conf >= 0.3) are pre-filled and drawn dotted: "
+            "fix them (drag, delete, add), then P when every person is boxed. Eval data: never training."
         ),
-        "device": "laptop",  # ~15 tiny boxes per full 1920 px frame: tap-to-fix needs a laptop (swipe-ok alone works on a phone)
+        "device": "laptop",  # ~15 tiny boxes per full 1920 px frame: fixing them needs a laptop
         "priority": 2,
-        "key": f"player-check/{doc['panel_version']}/{doc['match']}",
+        "key": f"player-label/{doc['panel_version']}/{doc['match']}",
     }
 
 

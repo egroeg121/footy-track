@@ -29,11 +29,20 @@ ball_check      pointer card ``{clip, frame_index, box_index, source?}`` (``sour
                 card** ``{clip, frame_index, bbox{x,y,w,h normalised}, other_bbox?,
                 label?, ...}`` that carries its own geometry (see below). Labelled
                 when the verdict log has a live verdict for it.
-player_check    same window shapes plus ``eval`` (bool, set it for heldout / in-match eval clips: Player Check
-                refuses those without it). A frame is labelled when the feature store's player
-                ``frame_label_state`` for it is ``complete`` (every cluster and the sweep verified in Player Check,
-                or the ``players_complete`` marker was ingested). The deep link opens ``/player-check`` on the
-                first window with an unlabelled frame.
+player_label    same shapes (``{clip, frame}`` or a window), no extra keys. Opens the **default labeller**
+                (``/labeller?job=<id>``) on exactly the job's frames, set up for player boxes: every proposed player
+                box (the machine-tagged boxes already in the clip's GT sidecar: yolo / vittrack / sam3) is drawn
+                with a DOTTED outline, and the user fixes it (drag / resize / relabel, delete, draw a missing one).
+                Touching or double-clicking a proposal turns it into a solid human box; ``P`` ("all players boxed")
+                accepts every remaining proposal and marks the frame done. A frame is labelled when its sidecar
+                carries the ``players_complete`` marker (or the feature store's player ``frame_label_state`` is
+                already ``complete``). ``results`` rows: ``row_type: "box"`` (one per saved player-class box, with
+                ``status`` = ``proposal`` untouched machine box / ``accepted`` human box confirmed as-is /
+                ``edited`` human box that was moved, relabelled or drawn) and ``row_type: "frame"`` (one per
+                labelled frame, ``player_state: "complete"``, with the counts per status).
+player_check    LEGACY, read-only: the Player Check tool was removed (replaced by ``player_label``). Job files of this kind
+                already on disk still load, list and can be closed / cancelled, but they have no computed progress
+                and no results, and a new one cannot be submitted.
 identity        ``{clip}``. Labelled when an identity pair/review record
                 mentions the clip.
 broadcast_review ``{clip: <match key>, frame, ts_s?, p_yes?, pred?, reason?}`` (one
@@ -85,10 +94,20 @@ from urllib.parse import quote, urlencode
 
 from footy_track.clip_id import canonical_clip_id
 from footy_track.labeller import datasets
-from footy_track.labeller.constants import BALL_LABELS, NO_BALL_TAG, NOT_BROADCAST_TAG
+from footy_track.labeller.constants import (
+    BALL_LABELS,
+    NO_BALL_TAG,
+    NOT_BROADCAST_TAG,
+    PLAYER_LABELS,
+    PLAYERS_COMPLETE_TAG,
+    PROVENANCE_TAGS,
+    SUGGEST_MARKER_TAG,
+)
 
 DEFAULT_JOBS_DIR = "/mnt/storage/footy_data/labelling_jobs"
-KINDS = ("ball_place", "ball_check", "calibration", "frame_type", "identity", "broadcast_review", "player_check", "other")
+KINDS = ("ball_place", "ball_check", "calibration", "frame_type", "identity", "broadcast_review", "player_label", "other")
+#: Kinds that only exist in job files written before their tool was removed: loaded, never submitted.
+LEGACY_KINDS = ("player_check",)
 STATUSES = ("preparing", "open", "in_progress", "done", "cancelled")
 LIVE = ("open", "in_progress")
 #: ``preparing`` = renders are being made ahead of time; the phone and the board do not offer it yet.
@@ -126,7 +145,7 @@ _CARD_CORE = ("clip", "frame_index", "box_index", "source", "bbox", *PAGE_KEYS)
 HUMAN_TAGS = {"labeller", "human_checked"}
 _FRAME_KINDS = ("ball_place", "calibration", "frame_type")
 #: Kinds whose items are ``{clip, frame_start, frame_end, step?}`` windows (or ``{clip, frame}``).
-_WINDOW_KINDS = (*_FRAME_KINDS, "player_check")
+_WINDOW_KINDS = (*_FRAME_KINDS, "player_label")
 _REQUESTER_KEYS = ("branch", "commit", "host", "session")
 
 _LOCK = threading.RLock()
@@ -307,8 +326,6 @@ def _normalise_items(kind: str, raw: object, max_cards: object = None) -> list[d
         if it.get("sampling") is not None and not isinstance(it["sampling"], dict):
             raise JobError(422, f"items[{i}].sampling must be an object (docs/design/ball_sampling.md 2.3)")
         if kind in _WINDOW_KINDS:
-            if kind == "player_check":
-                it["eval"] = bool(it.get("eval", False))  # eval windows (heldout / in-match eval) need the flag
             if "frame" in it:
                 it["frame"] = _int(it["frame"], f"items[{i}].frame")
             else:
@@ -678,6 +695,52 @@ def _frame_unit_labels(kind: str, ds: datasets.Dataset, clip: str) -> tuple[dict
     return out, {"clip": clip, **store}
 
 
+def _parse_player_sidecar(path: Path) -> dict:
+    """``{"boxes": {frame: [player box rows]}, "complete": {frames with the players_complete marker}}``.
+
+    A box row's ``status`` is ``proposal`` (machine tag only: nobody has touched it), ``accepted`` (human box
+    that carries the ``accepted_suggestion`` marker, or a ``human_checked`` machine box) or ``edited`` (any other
+    human ``labeller`` box: moved, resized, relabelled or drawn by hand)."""
+    boxes: dict[int, list[dict]] = {}
+    complete: set[int] = set()
+    for raw in path.read_text().splitlines():
+        line = raw.strip()
+        if not line:
+            continue
+        try:
+            d = json.loads(line)
+            idx = int(d["frame_index"])
+        except (ValueError, KeyError, TypeError):
+            continue
+        tags = [t for t in (d.get("tags") or []) if isinstance(t, str)]
+        if PLAYERS_COMPLETE_TAG in tags:
+            complete.add(idx)
+            continue
+        label = next((t for t in tags if t in PLAYER_LABELS), None)
+        if label is None or d.get("bbox") is None:
+            continue
+        prov = next((t for t in tags if t in PROVENANCE_TAGS), "labeller")
+        markers = [t for t in tags if t not in (label, prov)]
+        if prov == "labeller":
+            status = "accepted" if SUGGEST_MARKER_TAG in markers else "edited"
+        else:
+            status = "accepted" if "human_checked" in markers else "proposal"
+        boxes.setdefault(idx, []).append(
+            {"frame_index": idx, "label": label, "bbox": d["bbox"], "provenance": prov, "status": status, "markers": markers}
+        )
+    return {"boxes": boxes, "complete": complete}
+
+
+def player_label_state(ds: datasets.Dataset, clip: str) -> tuple[dict[int, list[dict]], set[int], dict]:
+    """``(boxes per frame, done frames, store info)`` for a ``player_label`` clip: done = ``players_complete`` marker
+    in the GT sidecar, or the feature store already holds the frame as player ``complete``."""
+    stem = _gt_stem(ds.marks_dir, clip)
+    doc, mtime = _cached(ds.marks_dir / f"{stem}.jsonl", _parse_player_sidecar)
+    doc = doc or {"boxes": {}, "complete": set()}
+    info = {"clip": clip, "store": f"{ds.marks_dir.name}/{stem}.jsonl", "store_mtime": _iso(mtime)}
+    return doc["boxes"], doc["complete"] | _player_complete_frames(clip), info
+
+
 def _player_complete_frames(clip: str) -> set[int]:
     """Frames whose player ``frame_label_state`` is ``complete`` in the feature store (read-only, never raises)."""
     try:
@@ -773,7 +836,7 @@ def compute(job: dict) -> dict:  # noqa: PLR0912, PLR0915
     ``labels`` are the canonical rows (results); ``items`` has per-item counts.
     """
     kind = job["kind"]
-    if kind == "other":
+    if kind == "other" or kind in LEGACY_KINDS:
         return {"supported": False, "done": None, "total": None, "labels": [], "items": [], "next": None, "stores": []}
     try:
         ds = datasets.get(job["dataset"])
@@ -788,7 +851,7 @@ def compute(job: dict) -> dict:  # noqa: PLR0912, PLR0915
     nxt: dict | None = None
     done = total = 0
     ident = _identity_records(ds) if kind == "identity" else []
-    pc_done: dict[str, set[int]] = {}  # player_check: complete frames per clip (one store read each)
+    pl_state: dict[str, tuple] = {}  # player_label: (boxes, done frames, info) per clip
     br_stores: dict[str, dict] = {}  # broadcast_review: one read_store per match per call (items are frames)
     for i, it in enumerate(job["items"]):
         units = _item_units(kind, it)
@@ -807,19 +870,22 @@ def compute(job: dict) -> dict:  # noqa: PLR0912, PLR0915
                     labels.extend({"clip": it["clip"], **r, **extra} for r in rows)
                 elif first_missing is None:
                     first_missing = {"clip": it["clip"], "frame": f}
-        elif kind == "player_check":
-            if it["clip"] not in pc_done:
-                pc_done[it["clip"]] = _player_complete_frames(it["clip"])
-            have = pc_done[it["clip"]]
+        elif kind == "player_label":
+            if it["clip"] not in pl_state:
+                pl_state[it["clip"]] = player_label_state(ds, it["clip"])
+            boxes, complete, info = pl_state[it["clip"]]
+            stores[it["clip"]] = info
+            extra = {"sampling": it["sampling"]} if isinstance(it.get("sampling"), dict) else {}
             for f in units:
-                if f in have:
+                rows = boxes.get(f, [])
+                if f in complete:
                     n_done += 1
-                    labels.append({"clip": it["clip"], "frame_index": f, "player_state": "complete"})
+                    counts = {s: sum(1 for r in rows if r["status"] == s) for s in ("proposal", "accepted", "edited")}
+                    labels.append({"clip": it["clip"], "row_type": "frame", "frame_index": f,
+                                   "player_state": "complete", "n_boxes": len(rows), **counts, **extra})  # fmt: skip
                 elif first_missing is None:
-                    first_missing = {
-                        "clip": it["clip"], "frame": f, "start": it["frame_start"], "end": it["frame_end"],
-                        "eval": it.get("eval", False),
-                    }  # fmt: skip
+                    first_missing = {"clip": it["clip"], "frame": f}
+                labels.extend({"clip": it["clip"], "row_type": "box", **r, "frame_done": f in complete, **extra} for r in rows)
         elif kind == "ball_check":
             verd = _verdicts(ds, it["clip"])
             for unit in units:
@@ -905,7 +971,7 @@ def frame_list(job: dict) -> dict:
     Feeds the labeller's job mode (``/labeller?job=<id>``). Only frame kinds have one.
     """
     kind = job["kind"]
-    if kind not in _FRAME_KINDS:
+    if kind not in (*_FRAME_KINDS, "player_label"):
         raise JobError(422, f"job kind {kind!r} has no frame list")
     try:
         ds = datasets.get(job["dataset"])
@@ -914,6 +980,8 @@ def frame_list(job: dict) -> dict:
         raise JobError(422, msg) from None
     by_clip: dict[str, dict[int, list[dict]]] = {}
     frames: list[dict] = []
+    if kind == "player_label":
+        return _player_label_frame_list(job, ds)
     for i, it in enumerate(job["items"]):
         clip = it["clip"]
         if clip not in by_clip:
@@ -927,6 +995,24 @@ def frame_list(job: dict) -> dict:
     done = sum(1 for f in frames if f["done"])
     return {"id": job["id"], "title": job["title"], "kind": kind, "dataset": job["dataset"], "rev": int(job.get("rev") or 0),
             "total": len(frames), "done": done, "frames": frames}  # fmt: skip
+
+
+def _player_label_frame_list(job: dict, ds: datasets.Dataset) -> dict:
+    states: dict[str, tuple] = {}
+    frames: list[dict] = []
+    for i, it in enumerate(job["items"]):
+        clip = it["clip"]
+        if clip not in states:
+            states[clip] = player_label_state(ds, clip)
+        boxes, complete, _ = states[clip]
+        meta = {k: it[k] for k in ("stratum", "reason") if k in it}
+        frames.extend(
+            {"clip": clip, "frame": f, "item": i, "done": f in complete, "n_boxes": len(boxes.get(f, [])), **meta}
+            for f in _item_units("player_label", it)
+        )
+    done = sum(1 for f in frames if f["done"])
+    return {"id": job["id"], "title": job["title"], "kind": "player_label", "dataset": job["dataset"],
+            "rev": int(job.get("rev") or 0), "total": len(frames), "done": done, "frames": frames}  # fmt: skip
 
 
 def refresh_status(job: dict, c: dict) -> dict:
@@ -956,13 +1042,13 @@ def deep_link(job: dict, c: dict | None = None) -> str:
     items = job.get("items") or []
     first = items[0] if items else {}
     kind = job["kind"]
-    if kind in ("ball_place", "calibration", "frame_type"):
+    if kind in ("ball_place", "calibration", "frame_type", "player_label"):
         q["clip"] = nxt.get("clip") or first.get("clip")
         frame = nxt.get("frame", first.get("frame", first.get("frame_start")))
         if frame is not None:
             q["frame"] = frame
-        page = "/labeller" if kind == "ball_place" else "/calibration"
-        if kind == "ball_place":
+        page = "/labeller" if kind in ("ball_place", "player_label") else "/calibration"
+        if kind in ("ball_place", "player_label"):
             # job mode: the page steps through this job's own frames
             q["job"] = job["id"]
     elif kind == "ball_check":
@@ -979,17 +1065,6 @@ def deep_link(job: dict, c: dict | None = None) -> str:
     elif kind == "broadcast_review":
         q["job"] = job["id"]
         page = "/broadcast_review"
-    elif kind == "player_check":
-        # the first window still to do (or the first window when all are done); ``job`` lets the page hop to the next
-        first_it = items[0] if items else {}
-        q["clip"] = nxt.get("clip") or first_it.get("clip")
-        q["start"] = nxt.get("start", first_it.get("frame_start"))
-        q["end"] = nxt.get("end", first_it.get("frame_end"))
-        if nxt.get("eval", first_it.get("eval")):
-            q["eval"] = "true"
-        q["job"] = job["id"]
-        q["view"] = "frame"  # one whole-frame card per frame (a window's frames are 10 apart: clusters do not link across them)
-        page = "/player-check"
     elif kind == "identity":
         page = "/identity"
     else:

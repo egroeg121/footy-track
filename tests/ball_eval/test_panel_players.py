@@ -1,5 +1,5 @@
 """Panel player pre-fill (footy_track.ball_eval.panel_players): machine rows merged into the sidecar without touching
-George's ball boxes or markers, idempotent, skips frames that are his, and the ``player_check`` job body."""
+George's ball boxes or markers, idempotent, skips frames that are his, and the ``player_label`` job body."""
 
 from __future__ import annotations
 
@@ -111,9 +111,9 @@ def test_prefill_refuses_a_non_heldout_match(fd):  # noqa: F811
 def test_job_body_is_one_eval_item_per_window(fd):  # noqa: F811
     doc = build(fd)
     b = PP.job_body(doc)
-    assert b["kind"] == "player_check" and b["dataset"] == "ball_eval_v1" and len(b["items"]) == doc["n_windows"]
-    assert all(i["eval"] is True and i["frame_end"] >= i["frame_start"] for i in b["items"])
-    assert b["key"] == f"player-check/{doc['panel_version']}/{HELD}"
+    assert b["kind"] == "player_label" and b["dataset"] == "ball_eval_v1" and len(b["items"]) == doc["n_windows"]
+    assert all(i["frame_end"] >= i["frame_start"] for i in b["items"])
+    assert b["key"] == f"player-label/{doc['panel_version']}/{HELD}"
 
 
 def test_job_body_leaves_out_windows_that_are_entirely_not_broadcast(fd):  # noqa: F811
