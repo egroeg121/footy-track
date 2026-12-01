@@ -34,6 +34,16 @@ def needs_marking(ds: datasets.Dataset, clip: str, min_boxes: int = 1) -> list[i
     )
 
 
+VIDEO_SUFFIXES = {".mp4", ".mov", ".avi", ".mkv"}  # mirrors the labeller's /clips listing
+
+
+def openable_clips(ds: datasets.Dataset) -> set[str]:
+    """Clip stems the default labeller lists (videos directly in ``clips_dir``), i.e. the ones a job can open."""
+    if not ds.clips_dir.is_dir():
+        return set()
+    return {p.stem for p in ds.clips_dir.iterdir() if p.suffix.lower() in VIDEO_SUFFIXES and not p.name.startswith(".")}
+
+
 def spread(frames: list[int], n: int) -> list[int]:
     """``n`` frames evenly spread over the sorted ``frames`` (all of them when ``n`` >= len)."""
     if n <= 0:
@@ -51,8 +61,14 @@ def build_items(
 ) -> list[dict]:
     """``[{clip, frame}, ...]`` for a ``player_label`` job: at most ``limit`` frames, spread over clips and time."""
     ds = datasets.get(dataset)
+    openable = openable_clips(ds)
     if not clips:
         clips = sorted(p.stem for p in ds.marks_dir.glob("*.jsonl"))
+    # the labeller page can only open clips whose video is in the dataset's clips_dir (a sidecar can outlive its video)
+    skipped = [c for c in clips if c not in openable]
+    if skipped:
+        print(f"skipping {len(skipped)} clip(s) with no video in {ds.clips_dir}: {', '.join(skipped[:5])}", file=sys.stderr)
+    clips = [c for c in clips if c in openable]
     pools = {c: needs_marking(ds, c, min_boxes) for c in clips}
     pools = {c: f for c, f in pools.items() if f}
     if not pools:

@@ -55,10 +55,12 @@ def _marker(frame):
     )
 
 
-def _sidecar(two, rows, clip=CLIP):
+def _sidecar(two, rows, clip=CLIP, video=True):
     (two["nottinghamforest"] / "marks" / f"{clip}.jsonl").write_text(
         "\n".join(rows) + "\n"
     )
+    if video:  # the labeller can only open clips whose video is in clips_dir
+        (two["nottinghamforest"] / "clips" / f"{clip}.mp4").touch()
 
 
 def _submit(web, frames=(10, 20, 30, 40), **over):
@@ -209,6 +211,13 @@ def test_needs_marking_skips_frames_the_feature_store_holds_complete(
     assert player_label_select.needs_marking(
         datasets.get("nottinghamforest"), CLIP
     ) == [2]
+
+
+def test_build_items_skips_clips_with_no_video(two):
+    _sidecar(two, [_box(1, "player", "yolo")], clip="has_video")
+    _sidecar(two, [_box(1, "player", "yolo")], clip="sidecar_only", video=False)
+    assert player_label_select.build_items("nottinghamforest") == [{"clip": "has_video", "frame": 1}]
+    assert player_label_select.build_items("nottinghamforest", clips=["sidecar_only"]) == []
 
 
 def test_build_items_limit_spreads_over_clips_and_time(two):
