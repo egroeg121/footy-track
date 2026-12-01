@@ -307,7 +307,7 @@ function promoteToGT(r){
   if (r.getAttr("source") === "labeller") return;
   r.setAttr("source", "labeller");
   r.setAttr("conf", 1.0);
-  r.strokeOpacity(1); r.dash([]); r.lineCap("butt");
+  r.opacity(1); r.dash([]); r.lineCap("butt");
   refreshNumbers();
   boxLayer.draw();
 }
@@ -329,7 +329,7 @@ function addRect(label, x, y, w, h, editable, source) {
     // Subtle tier cue: GT stays full-opacity solid; machine-tier boxes get a
     // slightly faded / dashed stroke so tiers are distinguishable at a glance
     // without touching the class color scheme.
-    strokeOpacity: source==="labeller" ? 1 : 0.6,
+    opacity: source==="labeller" ? 1 : 0.6,   // Konva has no strokeOpacity: a stroke-only Rect fades via opacity
     dash: source==="labeller" ? undefined : [6,4],
   });
   r.setAttr("label", label);
@@ -392,9 +392,9 @@ function drawBoxes(objs, editable){
     if (o.conf !== undefined) r.setAttr("conf", o.conf);
     if (o.markers && o.markers.length) r.setAttr("markers", o.markers);
     if (JOB_ID && !isHumanBox(o)) {                                            // shown machine proposal: clearly not a label
-      if (isPlayerJob()) { r.strokeOpacity(0.95); r.lineCap("round"); r.dash([0.1,6]); }   // dotted outline (player_label)
-      else { r.strokeOpacity(0.35); r.dash([3,5]); }
-    }
+      if (isPlayerJob()) { r.opacity(0.95); r.lineCap("round"); r.dash([0.1,6]); }   // dotted outline (player_label)
+      else { r.opacity(0.35); r.dash([3,5]); }
+    } else if (isPlayerJob()) { r.opacity(1); r.dash([]); }                   // player_label: human / human_checked boxes are solid
   });
   refreshNumbers(); boxLayer.draw(); renderList();
 }

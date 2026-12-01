@@ -1,7 +1,7 @@
 """Pick the frames a ``player_label`` job should ask for, and submit the job.
 
-"Needs marking" means: the clip's GT sidecar holds at least ``min_boxes`` player-class boxes on the frame (the
-proposals the labeller will draw dotted), and the frame is NOT yet player-complete: no ``players_complete`` marker in
+"Needs marking" means: the clip's GT sidecar holds at least ``min_boxes`` UNTOUCHED machine player boxes on the frame
+(status ``proposal``: the boxes the labeller draws dotted; ``human_checked`` / human boxes do not count), and the frame is NOT yet player-complete: no ``players_complete`` marker in
 the sidecar and no player ``frame_label_state = complete`` in the feature store. Frames with no boxes at all are not
 picked (there is nothing to fix; they would need a from-scratch pass, not a proposal review).
 
@@ -28,7 +28,9 @@ def needs_marking(ds: datasets.Dataset, clip: str, min_boxes: int = 1) -> list[i
     """Sorted frames of ``clip`` that carry proposals but are not player-complete (see module docstring)."""
     boxes, done, _ = jobs.player_label_state(ds, clip)
     return sorted(
-        f for f, rows in boxes.items() if len(rows) >= min_boxes and f not in done
+        f
+        for f, rows in boxes.items()
+        if f not in done and max(1, min_boxes) <= sum(1 for r in rows if r["status"] == "proposal")
     )
 
 
