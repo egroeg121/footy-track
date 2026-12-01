@@ -35,11 +35,11 @@ player_label    same shapes (``{clip, frame}`` or a window), no extra keys. Open
                 with a DOTTED outline, and the user fixes it (drag / resize / relabel, delete, draw a missing one).
                 Touching or double-clicking a proposal turns it into a solid human box; ``P`` ("all players boxed")
                 accepts every remaining proposal and marks the frame done. A frame is labelled when its sidecar
-                carries the ``players_complete`` marker (or the feature store's player ``frame_label_state`` is
-                already ``complete``). ``results`` rows: ``row_type: "box"`` (one per saved player-class box, with
+                carries the ``players_complete`` or ``not_broadcast`` marker (or the feature store's player
+                ``frame_label_state`` is already ``complete``). ``results`` rows: ``row_type: "box"`` (one per saved player-class box, with
                 ``status`` = ``proposal`` untouched machine box / ``accepted`` human box confirmed as-is /
                 ``edited`` human box that was moved, relabelled or drawn) and ``row_type: "frame"`` (one per
-                labelled frame, ``player_state: "complete"``, with the counts per status).
+                labelled frame, ``player_state: "complete"`` or ``"not_broadcast"``, with the counts per status).
 player_check    LEGACY, read-only: the Player Check tool was removed (replaced by ``player_label``). Job files of this kind
                 already on disk still load, list and can be closed / cancelled, but they have no computed progress
                 and no results, and a new one cannot be submitted.
@@ -700,13 +700,14 @@ def _frame_unit_labels(kind: str, ds: datasets.Dataset, clip: str) -> tuple[dict
 
 
 def _parse_player_sidecar(path: Path) -> dict:
-    """``{"boxes": {frame: [player box rows]}, "complete": {frames with the players_complete marker}}``.
+    """``{"boxes": {frame: [player box rows]}, "complete": {players_complete frames}, "not_broadcast": {frames}}``.
 
     A box row's ``status`` is ``proposal`` (machine tag only: nobody has touched it), ``accepted`` (human box
     that carries the ``accepted_suggestion`` marker, or a ``human_checked`` machine box) or ``edited`` (any other
     human ``labeller`` box: moved, resized, relabelled or drawn by hand)."""
     boxes: dict[int, list[dict]] = {}
     complete: set[int] = set()
+    not_broadcast: set[int] = set()
     for raw in path.read_text().splitlines():
         line = raw.strip()
         if not line:
@@ -720,6 +721,9 @@ def _parse_player_sidecar(path: Path) -> dict:
         if PLAYERS_COMPLETE_TAG in tags:
             complete.add(idx)
             continue
+        if NOT_BROADCAST_TAG in tags:  # nothing to box on a non-broadcast frame: it counts as done
+            not_broadcast.add(idx)
+            continue
         label = next((t for t in tags if t in PLAYER_LABELS), None)
         if label is None or d.get("bbox") is None:
             continue
@@ -732,17 +736,19 @@ def _parse_player_sidecar(path: Path) -> dict:
         boxes.setdefault(idx, []).append(
             {"frame_index": idx, "label": label, "bbox": d["bbox"], "provenance": prov, "status": status, "markers": markers}
         )
-    return {"boxes": boxes, "complete": complete}
+    return {"boxes": boxes, "complete": complete, "not_broadcast": not_broadcast}
 
 
 def player_label_state(ds: datasets.Dataset, clip: str) -> tuple[dict[int, list[dict]], set[int], dict]:
-    """``(boxes per frame, done frames, store info)`` for a ``player_label`` clip: done = ``players_complete`` marker
-    in the GT sidecar, or the feature store already holds the frame as player ``complete``."""
+    """``(boxes per frame, done frames, store info)`` for a ``player_label`` clip: done = ``players_complete`` or
+    ``not_broadcast`` marker in the GT sidecar, or the feature store already holds the frame as player ``complete``.
+    ``info["not_broadcast"]`` lists the not-broadcast frames (sorted)."""
     stem = _gt_stem(ds.marks_dir, clip)
     doc, mtime = _cached(ds.marks_dir / f"{stem}.jsonl", _parse_player_sidecar)
-    doc = doc or {"boxes": {}, "complete": set()}
-    info = {"clip": clip, "store": f"{ds.marks_dir.name}/{stem}.jsonl", "store_mtime": _iso(mtime)}
-    return doc["boxes"], doc["complete"] | _player_complete_frames(clip), info
+    doc = doc or {"boxes": {}, "complete": set(), "not_broadcast": set()}
+    nb = doc.get("not_broadcast", set())
+    info = {"clip": clip, "store": f"{ds.marks_dir.name}/{stem}.jsonl", "store_mtime": _iso(mtime), "not_broadcast": sorted(nb)}
+    return doc["boxes"], doc["complete"] | nb | _player_complete_frames(clip), info
 
 
 def _player_complete_frames(clip: str) -> set[int]:
@@ -885,8 +891,9 @@ def compute(job: dict) -> dict:  # noqa: PLR0912, PLR0915
                 if f in complete:
                     n_done += 1
                     counts = {s: sum(1 for r in rows if r["status"] == s) for s in ("proposal", "accepted", "edited")}
+                    state = NOT_BROADCAST_TAG if f in info["not_broadcast"] else "complete"
                     labels.append({"clip": it["clip"], "row_type": "frame", "frame_index": f,
-                                   "player_state": "complete", "n_boxes": len(rows), **counts, **extra})  # fmt: skip
+                                   "player_state": state, "n_boxes": len(rows), **counts, **extra})  # fmt: skip
                 elif first_missing is None:
                     first_missing = {"clip": it["clip"], "frame": f}
                 labels.extend({"clip": it["clip"], "row_type": "box", **r, "frame_done": f in complete, **extra} for r in rows)
