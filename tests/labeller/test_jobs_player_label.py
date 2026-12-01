@@ -260,7 +260,7 @@ def test_page_draws_all_proposals_dotted_and_promotes_on_touch():
         'r.setAttr("markers", ["accepted_suggestion"])' in html
     )  # accepted-as-is audit marker
     assert (
-        "playersCompleteFrames.has(viewFrame)) jobDone.add" in html
+        "playersCompleteFrames.has(viewFrame) || notBroadcastFrames.has(viewFrame)) jobDone.add" in html
     )  # done = players_complete
 
 
@@ -304,3 +304,16 @@ def test_legacy_player_check_job_file_still_loads_lists_and_closes_but_cannot_be
 def test_player_check_routes_are_gone(web):
     assert web.get("/player-check").status_code == 404
     assert web.get("/player-check/queue", params={"clip": CLIP}).status_code == 404
+
+
+def test_not_broadcast_frame_counts_as_done(web, two):
+    nb = json.dumps({"frame_index": 20, "bbox": None, "center": None, "tags": ["not_broadcast"]})
+    _sidecar(two, [_box(10, "player", "yolo"), _marker(10), nb, _box(30, "player", "yolo")])
+    j = _submit(web).json()
+    doc = web.get(f"/api/jobs/{j['id']}/frames").json()
+    assert [(f["frame"], f["done"]) for f in doc["frames"]] == [(10, True), (20, True), (30, False), (40, False)]
+    rows = web.get(f"/api/jobs/{j['id']}/results").json()["labels"]
+    states = {r["frame_index"]: r["player_state"] for r in rows if r.get("row_type") == "frame"}
+    assert states == {10: "complete", 20: "not_broadcast"}
+    ds = datasets.get("nottinghamforest")
+    assert 20 not in player_label_select.needs_marking(ds, CLIP)

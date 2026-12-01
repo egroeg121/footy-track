@@ -805,9 +805,9 @@ function jobRender() {
 // not-broadcast mark. (/edit with any box clears both marks server-side; do the same here.)
 function jobSyncCurrent() {
   if (!job || meta === null) return;
-  if (isPlayerJob()) {                  // player_label: a frame is done when "all players boxed" (P) is asserted
+  if (isPlayerJob()) {                  // player_label: done = "all players boxed" (P) or "not broadcast" (B)
     const k = jobKey(stemOf(loadedPath), viewFrame);
-    if (playersCompleteFrames.has(viewFrame)) jobDone.add(k); else jobDone.delete(k);
+    if (playersCompleteFrames.has(viewFrame) || notBroadcastFrames.has(viewFrame)) jobDone.add(k); else jobDone.delete(k);
     jobRender();
     return;
   }
