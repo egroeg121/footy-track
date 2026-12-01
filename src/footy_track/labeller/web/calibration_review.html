@@ -230,6 +230,19 @@ function makeWarpStore(fetchOne, revoke, keyOf) {
 // ---- end warp helpers
 
 // ---------------------------------------------------------------- queue
+// Default run: the newest one with at least one frame in `status` (comma list or "all"), else the
+// newest run. `runs` is oldest-first, each `{run_id, counts}` (as served by /proposals).
+function defaultRun(runs, status) {
+  if (!runs || !runs.length) return "";
+  const want = !status || status === "all" ? null : status.split(",");
+  for (let i = runs.length - 1; i >= 0; i--) {
+    const c = runs[i].counts || {};
+    const n = want ? want.reduce((a, s) => a + (c[s] || 0), 0) : Object.values(c).reduce((a, b) => a + b, 0);
+    if (n > 0) return runs[i].run_id;
+  }
+  return runs[runs.length - 1].run_id;
+}
+// ---- end default-run helper
 async function loadRuns() {
   const q = await getJSON(`${API}/proposals?status=all&limit=1`);
   const sel = $("runSel"); sel.innerHTML = "";
@@ -238,11 +251,11 @@ async function loadRuns() {
     const o = document.createElement("option"); o.value = r.run_id;
     o.textContent = `${r.run_id} (${r.counts.proposed || 0} to review)`; sel.appendChild(o);
   }
-  const want = new URLSearchParams(location.search).get("run");
-  if (want) sel.value = want; else if (q.runs.length) sel.value = q.runs[q.runs.length - 1].run_id;
   // ?status=failed opens pre-filtered (a value the select does not offer is ignored).
   const st = new URLSearchParams(location.search).get("status");
   if (st) { const sS = $("statusSel"); sS.value = st; if (sS.value !== st) sS.selectedIndex = 0; }
+  const want = new URLSearchParams(location.search).get("run");
+  sel.value = want || defaultRun(q.runs, $("statusSel").value);
 }
 async function loadQueue() {
   const p = new URLSearchParams({ status: $("statusSel").value, sort: $("sortSel").value });

@@ -90,8 +90,12 @@ import threading
 import time
 from datetime import UTC, datetime
 from pathlib import Path
-from urllib.parse import quote, urlencode
+from urllib.parse import parse_qs, quote, urlencode, urlsplit
 
+from footy_track.calibration.prelabel.proposals import (
+    list_clips_with_proposals,
+    read_proposals,
+)
 from footy_track.clip_id import canonical_clip_id
 from footy_track.labeller import datasets
 from footy_track.labeller.constants import (
@@ -1032,10 +1036,38 @@ def refresh_status(job: dict, c: dict) -> dict:
 # ---------------------------------------------------------------------------
 
 
+_REVIEW_PATH = "/calibration/review"
+
+
+def _review_queue_empty(job: dict) -> bool:
+    """True when ``job["url"]`` is a calibration review-queue link whose run has no frame left
+    in the url's ``status`` (default ``proposed``; comma list or ``all``). Any doubt (not a review
+    url, unreadable dataset or sidecars, no ``run=``) -> False, so the explicit url is kept."""
+    parts = urlsplit(job["url"])
+    if job.get("kind") != "calibration" or parts.path.rstrip("/") != _REVIEW_PATH:
+        return False
+    qs = parse_qs(parts.query)
+    run = (qs.get("run") or [""])[0]
+    if not run:
+        return False
+    status = (qs.get("status") or ["proposed"])[0]
+    want = None if status in ("", "all") else set(status.split(","))
+    try:
+        gt_dir = datasets.get((qs.get("dataset") or [job["dataset"]])[0]).marks_dir
+        for clip in list_clips_with_proposals(gt_dir):
+            frames = (read_proposals(gt_dir, clip)["runs"].get(run) or {}).get("frames") or {}
+            if any(want is None or f.get("status") in want for f in frames.values()):
+                return False
+    except Exception:
+        return False
+    return True
+
+
 def deep_link(job: dict, c: dict | None = None) -> str:
     """Path (with ``dataset=``) of the page where this job gets labelled, at the next unlabelled
-    thing when known. A submitter-supplied ``url`` wins."""
-    if job.get("url"):
+    thing when known. A submitter-supplied ``url`` wins, except a calibration review-queue url
+    whose run is exhausted: that falls through to the editor at the next unlabelled frame."""
+    if job.get("url") and not _review_queue_empty(job):
         return job["url"]
     q: dict = {"dataset": job["dataset"]}
     nxt = (c or {}).get("next") or {}
