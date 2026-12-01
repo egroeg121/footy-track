@@ -18,7 +18,7 @@ from footy_track.feature_store.schema import (
     LabelMethod,
     LabelState,
 )
-from footy_track.labeller import datasets, player_label_select
+from footy_track.labeller import datasets, jobs, player_label_select
 
 CLIP = "arsenal_nottinghamforest_seg003"
 INDEX_HTML = (
@@ -251,3 +251,45 @@ def test_page_draws_all_proposals_dotted_and_promotes_on_touch():
     assert (
         "playersCompleteFrames.has(viewFrame)) jobDone.add" in html
     )  # done = players_complete
+
+
+# ---- Player Check was removed: its old job files must still load ------------------------------------------------
+
+
+def test_legacy_player_check_job_file_still_loads_lists_and_closes_but_cannot_be_submitted(
+    web, two
+):
+    legacy = {
+        "id": "j-legacy0000001", "title": "Player check (eval): old", "kind": "player_check", "dataset": "nottinghamforest",
+        "status": "open", "priority": 2, "device": "laptop", "created": "2026-11-20T00:00:00Z", "rev": 0,
+        "items": [{"clip": CLIP, "frame_start": 500, "frame_end": 540, "step": 10, "eval": True}],
+    }  # fmt: skip
+    jobs.jobs_dir().mkdir(parents=True, exist_ok=True)
+    (jobs.jobs_dir() / "j-legacy0000001.json").write_text(json.dumps(legacy))
+    got = web.get("/api/jobs/j-legacy0000001")
+    assert (
+        got.status_code == 200
+        and got.json()["kind"] == "player_check"
+        and got.json()["progress"]["supported"] is False
+    )
+    assert any(
+        j["id"] == "j-legacy0000001" for j in web.get("/api/jobs").json()["jobs"]
+    )
+    assert web.get("/api/jobs/j-legacy0000001/results").status_code == 200
+    assert web.get("/api/jobs/j-legacy0000001/frames").status_code == 422
+    assert web.post("/api/jobs/j-legacy0000001/cancel").status_code == 200
+    r = web.post(
+        "/api/jobs",
+        json={
+            "title": "new",
+            "kind": "player_check",
+            "dataset": "nottinghamforest",
+            "items": [{"clip": CLIP, "frame": 1}],
+        },
+    )
+    assert r.status_code == 422
+
+
+def test_player_check_routes_are_gone(web):
+    assert web.get("/player-check").status_code == 404
+    assert web.get("/player-check/queue", params={"clip": CLIP}).status_code == 404

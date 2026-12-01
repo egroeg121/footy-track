@@ -40,11 +40,9 @@ player_label    same shapes (``{clip, frame}`` or a window), no extra keys. Open
                 ``status`` = ``proposal`` untouched machine box / ``accepted`` human box confirmed as-is /
                 ``edited`` human box that was moved, relabelled or drawn) and ``row_type: "frame"`` (one per
                 labelled frame, ``player_state: "complete"``, with the counts per status).
-player_check    same window shapes plus ``eval`` (bool, set it for heldout / in-match eval clips: Player Check
-                refuses those without it). A frame is labelled when the feature store's player
-                ``frame_label_state`` for it is ``complete`` (every cluster and the sweep verified in Player Check,
-                or the ``players_complete`` marker was ingested). The deep link opens ``/player-check`` on the
-                first window with an unlabelled frame.
+player_check    LEGACY, read-only: the Player Check tool was removed (replaced by ``player_label``). Job files of this kind
+                already on disk still load, list and can be closed / cancelled, but they have no computed progress
+                and no results, and a new one cannot be submitted.
 identity        ``{clip}``. Labelled when an identity pair/review record
                 mentions the clip.
 broadcast_review ``{clip: <match key>, frame, ts_s?, p_yes?, pred?, reason?}`` (one
@@ -107,7 +105,9 @@ from footy_track.labeller.constants import (
 )
 
 DEFAULT_JOBS_DIR = "/mnt/storage/footy_data/labelling_jobs"
-KINDS = ("ball_place", "ball_check", "calibration", "frame_type", "identity", "broadcast_review", "player_check", "player_label", "other")
+KINDS = ("ball_place", "ball_check", "calibration", "frame_type", "identity", "broadcast_review", "player_label", "other")
+#: Kinds that only exist in job files written before their tool was removed: loaded, never submitted.
+LEGACY_KINDS = ("player_check",)
 STATUSES = ("preparing", "open", "in_progress", "done", "cancelled")
 LIVE = ("open", "in_progress")
 #: ``preparing`` = renders are being made ahead of time; the phone and the board do not offer it yet.
@@ -145,7 +145,7 @@ _CARD_CORE = ("clip", "frame_index", "box_index", "source", "bbox", *PAGE_KEYS)
 HUMAN_TAGS = {"labeller", "human_checked"}
 _FRAME_KINDS = ("ball_place", "calibration", "frame_type")
 #: Kinds whose items are ``{clip, frame_start, frame_end, step?}`` windows (or ``{clip, frame}``).
-_WINDOW_KINDS = (*_FRAME_KINDS, "player_check", "player_label")
+_WINDOW_KINDS = (*_FRAME_KINDS, "player_label")
 _REQUESTER_KEYS = ("branch", "commit", "host", "session")
 
 _LOCK = threading.RLock()
@@ -326,8 +326,6 @@ def _normalise_items(kind: str, raw: object, max_cards: object = None) -> list[d
         if it.get("sampling") is not None and not isinstance(it["sampling"], dict):
             raise JobError(422, f"items[{i}].sampling must be an object (docs/design/ball_sampling.md 2.3)")
         if kind in _WINDOW_KINDS:
-            if kind == "player_check":
-                it["eval"] = bool(it.get("eval", False))  # eval windows (heldout / in-match eval) need the flag
             if "frame" in it:
                 it["frame"] = _int(it["frame"], f"items[{i}].frame")
             else:
@@ -838,7 +836,7 @@ def compute(job: dict) -> dict:  # noqa: PLR0912, PLR0915
     ``labels`` are the canonical rows (results); ``items`` has per-item counts.
     """
     kind = job["kind"]
-    if kind == "other":
+    if kind == "other" or kind in LEGACY_KINDS:
         return {"supported": False, "done": None, "total": None, "labels": [], "items": [], "next": None, "stores": []}
     try:
         ds = datasets.get(job["dataset"])
@@ -853,7 +851,6 @@ def compute(job: dict) -> dict:  # noqa: PLR0912, PLR0915
     nxt: dict | None = None
     done = total = 0
     ident = _identity_records(ds) if kind == "identity" else []
-    pc_done: dict[str, set[int]] = {}  # player_check: complete frames per clip (one store read each)
     pl_state: dict[str, tuple] = {}  # player_label: (boxes, done frames, info) per clip
     br_stores: dict[str, dict] = {}  # broadcast_review: one read_store per match per call (items are frames)
     for i, it in enumerate(job["items"]):
@@ -889,19 +886,6 @@ def compute(job: dict) -> dict:  # noqa: PLR0912, PLR0915
                 elif first_missing is None:
                     first_missing = {"clip": it["clip"], "frame": f}
                 labels.extend({"clip": it["clip"], "row_type": "box", **r, "frame_done": f in complete, **extra} for r in rows)
-        elif kind == "player_check":
-            if it["clip"] not in pc_done:
-                pc_done[it["clip"]] = _player_complete_frames(it["clip"])
-            have = pc_done[it["clip"]]
-            for f in units:
-                if f in have:
-                    n_done += 1
-                    labels.append({"clip": it["clip"], "frame_index": f, "player_state": "complete"})
-                elif first_missing is None:
-                    first_missing = {
-                        "clip": it["clip"], "frame": f, "start": it["frame_start"], "end": it["frame_end"],
-                        "eval": it.get("eval", False),
-                    }  # fmt: skip
         elif kind == "ball_check":
             verd = _verdicts(ds, it["clip"])
             for unit in units:
@@ -1081,17 +1065,6 @@ def deep_link(job: dict, c: dict | None = None) -> str:
     elif kind == "broadcast_review":
         q["job"] = job["id"]
         page = "/broadcast_review"
-    elif kind == "player_check":
-        # the first window still to do (or the first window when all are done); ``job`` lets the page hop to the next
-        first_it = items[0] if items else {}
-        q["clip"] = nxt.get("clip") or first_it.get("clip")
-        q["start"] = nxt.get("start", first_it.get("frame_start"))
-        q["end"] = nxt.get("end", first_it.get("frame_end"))
-        if nxt.get("eval", first_it.get("eval")):
-            q["eval"] = "true"
-        q["job"] = job["id"]
-        q["view"] = "frame"  # one whole-frame card per frame (a window's frames are 10 apart: clusters do not link across them)
-        page = "/player-check"
     elif kind == "identity":
         page = "/identity"
     else:

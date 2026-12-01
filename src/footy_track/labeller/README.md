@@ -2086,46 +2086,21 @@ section 4 stages 4-5) in one go: accept-all plus per-frame exceptions. Code: `la
   not offered by the card (use Object Review, then reopen the window).
   - Tests: UNTESTED-FRONTEND (page served: `::test_page_is_served`).
 
-## 19j. Player Check: cluster verification of player boxes (LAB-1470..1477)
+## 19j. Player Check: REMOVED (was LAB-1470..1477)
 
-Design: `docs/design/full_frame_labelling.md` 4c / 6b (Task 10). Page `/player-check` (`web/player_check.html`, linked from the
-labeller home), API in `labeller/player_check.py`, geometry in `autolabel/clusters.py`, state in the feature-store
-`player_check` table (PK `game_id, frame_index, cluster_id`; `verdict` in ok / count_n / fixed / unsure; `count`; `run_id` = the
-count run `<cluster>:<a>-<b>`; `verified_by/at`). The frame sweep uses `cluster_id = '__sweep__'`.
+The Player Check tool (`/player-check`, `labeller/player_check.py`, `web/player_check.html`, the cluster queue / verdict API, job kind
+`player_check`) was removed; frames that need player boxes are now a `player_label` job in the default labeller (section 19n). The
+cluster-over-time geometry in `autolabel/clusters.py` (`track_clusters`, flicker, triage) went with it; `cluster_boxes` / `crowd_score` stay.
 
-- **LAB-1470** (MUST) `autolabel/clusters.py` links frame clusters over a window (`track_clusters`, union-box overlap), gives each a count
-  timeline, change points and flicker frames (a short count run between two runs of the same count, e.g. 3,3,2,3; a persistent change is
-  not a flicker), and `triage_track`. Overlapping boxes form one cluster. The pre-existing `cluster_boxes` / `crowd_score` API is unchanged.
-  - Tests: `tests/autolabel/test_player_check_clusters.py`
-- **LAB-1471** (MUST) Triage policy defaults to `audit_all` (design 6b: no auto-accept on detector confidence). Only under the opt-in
-  `permissive` policy is an isolated, stable (>= 3 observations), confident track `auto_ok` and dropped from the queue.
-  - Tests: `::test_isolated_stable_box_is_auto_ok_only_under_permissive_policy`, `tests/labeller/test_player_check.py::test_permissive_policy_drops_isolated_stable_track`
-- **LAB-1472** (MUST) `GET /player-check/queue?clip=..&start&end&policy&eval`: cluster cards (worst flicker / size / overlap first, with strip
-  frames, count timeline, runs, crop), frame-sweep cards, and a deterministic 1-in-10 blind-audit frame list (no boxes). Verified clusters drop out.
-  - Tests: `tests/labeller/test_player_check.py::test_queue_flags_flicker_first_and_audits_everything_by_default`
-- **LAB-1473** (MUST) `POST /player-check/verdict`: `ok`, `count_is_N` with `start`/`end` (resolves that run; frames whose box count differs
-  from N are returned in `needs_fix` and stay uncompleted), `fixed` with `fix` = `[{frame_index, delete:[box_index], add:[{label,bbox}]}]`
-  (added boxes are `labeller` provenance = hand_label GT, written with `/review/correct`'s file, numbering and atomic write), `unsure`.
-  - Tests: `::test_count_is_n_resolves_a_run`, `::test_fixed_writes_hand_label_boxes`, `::test_fixed_without_boxes_is_rejected`
-- **LAB-1474** (MUST) A frame's player `frame_label_state` is `complete` (method `hand_frame`) only when ALL its clusters are verified AND its
-  sweep is verified; otherwise `partial`. `unsure` never completes.
-  - Tests: `::test_frame_complete_only_when_all_clusters_and_sweep_verified`, `::test_unsure_never_completes`
-- **LAB-1475** (MUST) Heldout / eval-in-match clips (per `footy_track.splits.split_of`) are refused with 403 unless the request sets `eval`;
-  such windows feed the player eval panel, never training.
-  - Tests: `::test_heldout_refused_unless_eval_flag`
-- **LAB-1476** (MUST) `player_check` store table + `FeatureStore.upsert_player_checks` / `read_player_checks`; verdict CHECK enforced.
-  - Tests: `tests/feature_store/test_frame_label_state.py::test_player_check_table_upserts_and_validates_verdict`
-- **LAB-1477** (SHOULD) Page: zoomed cluster strip, numbered distinct-colour boxes with offset outlines, count timeline, swipe/button ok vs fix,
-  sweep card, tap-to-add / tap-to-delete fix mode.
-  - Tests: UNTESTED-FRONTEND
-- Limits: cluster ids (`c0`...) are window-local and recomputed from the sidecar per call, so completeness is judged at write time against the
-  pre-fix boxes. Not built: audit-card submission (blind relabel), the independent second-model count (4c step 3), the Claude-assisted check
-  (step 5), split / merge-by-line fix tools, per-bucket miss-rate reporting.
-
-## 19l. Panel player pre-fill and Player Check jobs (LAB-1480..1482)
+Kept on purpose, so no stored data is orphaned: the feature-store `player_check` table, `PlayerCheckRow` / `PlayerCheckVerdict` and
+`FeatureStore.upsert_player_checks` / `read_player_checks` (LAB-1476; test
+`tests/feature_store/test_frame_label_state.py::test_player_check_table_upserts_and_validates_verdict`), and the player `frame_label_state`
+rows it wrote. Job files of kind `player_check` already on disk still load and list (`jobs.LEGACY_KINDS`: no computed progress, no results,
+cancel or close them by hand); a new one is rejected (`kind must be one of ...`).
+## 19l. Panel player pre-fill and player jobs (LAB-1480..1482)
 
 Goal: the eval-panel frames George has already ball-labelled become *fully* labelled (players and referees too). Heldout matches, so
-the result is a player **eval** set (Player Check `eval` flag, LAB-1475), never training.
+the result is a player **eval** set (the heldout split rule), never training.
 
 - **LAB-1480** (MUST) `python -m footy_track.ball_eval.panel_players prefill --dataset ball_eval_v1 --match M` runs the production RT-DETR
   (1280 px, CPU, nice) on exactly the panel's window frames and appends `player` / `referee` boxes (conf >= 0.3) to the dataset sidecars as
@@ -2136,19 +2111,11 @@ the result is a player **eval** set (Player Check `eval` flag, LAB-1475), never 
   sidecars (blind ball repeats) are not included. Written like `/review/correct` (temp + fsync + `os.replace`, re-checked for a concurrent
   write). Refuses a match that is not registered heldout.
   - Tests: `tests/ball_eval/test_panel_players.py`
-- **LAB-1481** (MUST) Job kind `player_check`: items are windows `{clip, frame_start, frame_end, step?, eval?}` (or `{clip, frame}`); a frame is
-  done when the feature store's player `frame_label_state` is `complete` (read-only, a missing or locked store reads as nothing done). The
-  deep link is `/player-check?dataset=&clip=&start=&end=&eval=true&job=<id>&view=frame` at the first window with an open frame, so the task board
-  count ("N left", frames) and link work like any other job. `panel_players job` submits one job per panel (one item per window, `eval: true`,
-  device `laptop` (about 15 tiny boxes per full frame make tap-to-fix a laptop job; swipe-ok alone works on a phone), key
-  `player-check/<panel>/<match>`).
-  - Tests: `tests/labeller/test_jobs_player_check.py`
-- **LAB-1482** (SHOULD) `/player-check` reads `dataset`, `clip`, `start`, `end`, `eval` and `job` from the URL: the dataset rides on every request,
-  the queue and verdicts are restricted to the window, and in job mode an empty window hops to the job's next window. `view=frame` shows
-  one whole-frame card per frame (a window's frames are 10 apart, so boxes do not overlap between frames and per-cluster cards would be
-  ~13 per frame); its `ok` / `fixed` sends `scope: "frame"`, and `POST /player-check/verdict` then verifies the frame sweep AND every cluster
-  on the frame in one write (design 6b still holds: the human saw every box; nothing is auto-accepted).
-  - Tests: UNTESTED-FRONTEND
+- **LAB-1481** (MUST, now `player_label`) `panel_players job` submits one `player_label` job per panel (one item per window, device `laptop`, key
+  `player-label/<panel>/<match>`); windows whose frames are all `not_broadcast` are left out. The job kind itself is section 19n. (It was a
+  `player_check` job with an `eval` flag before Player Check was removed.)
+  - Tests: `tests/ball_eval/test_panel_players.py`
+- **LAB-1482** removed with Player Check (page `/player-check`).
 
 ## 19m. Inferred player-complete (LAB-1490..1492)
 
@@ -2212,7 +2179,7 @@ Prev / Next job frame = K / J, auto-advance, progress from the store) on exactly
 | 19g. Eval panel suggestions (LAB-1445..1447) | 3 | 3 | 0 | 0 |
 | 2b. players_complete marker (LAB-109, LAB-310) | 2 | 2 | 0 | 0 |
 | 19h. Players-complete marker (LAB-1448..1450) | 3 | 2 | 0 | 1 |
-| 19j. Player Check (LAB-1470..1477) | 8 | 7 | 0 | 1 |
+| 19j. Player Check (LAB-1470..1477), removed; LAB-1476 table kept | 1 | 1 | 0 | 0 |
 | **Total** | **166** | **124** | **9** | **33** |
 | 19i. Series review (LAB-1460..1468) | 9 | 8 | 0 | 1 |
 | 19g. Ball Check card reason (LAB-1478) | 1 | 1 | 0 | 0 |

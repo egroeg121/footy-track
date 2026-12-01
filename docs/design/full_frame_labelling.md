@@ -113,6 +113,8 @@ Loop: label targeted frames -> retrain/tune teacher -> teacher v(N+1) relabels e
 
 ## 4c. Player Check (verifying player labels, especially clusters)
 
+> **REMOVED (2026-12).** The Player Check tool (cluster cards, `/player-check`, job kind `player_check`) was poor to use and has been deleted. It is superseded by the `player_label` job: the frames that need player boxes open in the default labeller with every proposed box drawn dotted; the user fixes them and presses `P` (all players boxed). See `src/footy_track/labeller/README.md` section 19n. The text below is kept as the original design record (the cluster-failure analysis and the box rule still apply); the feature-store `player_check` table is kept so stored rows stay readable.
+
 Ball Check verifies one box per card. Player errors are different: a missed person, a duplicate box on one person, one box over two overlapping people, a wrong class (player vs referee), a ghost box. Almost all of them occur where boxes overlap. So the unit is the **cluster**, not the box, and the question is "does each person here have exactly one box?"
 
 **Box rule (must be fixed before labelling):** box the *visible* extent of each person (modal box), one box per person, even when boxes overlap heavily. Do not box a person under 12 px tall.
@@ -155,7 +157,7 @@ Additions from 4b: Task 1's `method` also takes `offline_audited` plus a `teache
 
 9. **Teacher versioning, gold eval and targeting queue.** Files: `autolabel/teacher.py` (pipeline config + version), `autolabel/queue.py` (rank by disagreement/margin, reject untargeted requests), `ball_eval/` gold scoring, progress additions. Accept: every offline label carries `teacher_version`; scoring a teacher version on the gold set outputs precision/recall; queue never returns frames from non-train matches or already-gold frames. Deps: 1, 4.
 
-10. **Player Check.** Files: `autolabel/clusters.py` (geometric clustering, count timeline, triage), `labeller/player_check.py` + `web/player_check.html` (cluster / sweep / audit cards, fix mode), `player_check` table in `feature_store/schema.py`, tests. Accept: isolated stable boxes are `auto_ok`; overlapping boxes form one cluster; a count flicker is flagged; "count is N for a-b" resolves the run; a fixed cluster writes `hand_frame` boxes; frame player state is `complete` only when all clusters and the sweep are verified. Deps: 1, 2.
+10. **Player Check (REMOVED, superseded by the `player_label` job, README 19n).** Files: `autolabel/clusters.py` (geometric clustering, count timeline, triage), `labeller/player_check.py` + `web/player_check.html` (cluster / sweep / audit cards, fix mode), `player_check` table in `feature_store/schema.py`, tests. Accept: isolated stable boxes are `auto_ok`; overlapping boxes form one cluster; a count flicker is flagged; "count is N for a-b" resolves the run; a fixed cluster writes `hand_frame` boxes; frame player state is `complete` only when all clusters and the sweep are verified. Deps: 1, 2.
 
 ## 6. Open questions
 

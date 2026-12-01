@@ -697,7 +697,7 @@ DDL: tuple[str, ...] = (
     );
     """,
     # Player Check decisions per (frame, cluster); the frame sweep uses cluster_id '__sweep__'.
-    # A frame's player frame_label_state is derived from these by labeller/player_check.py.
+    # LEGACY (Player Check was removed): kept so existing stores load; nothing writes it any more.
     """
     CREATE TABLE IF NOT EXISTS player_check (
         game_id      VARCHAR,
