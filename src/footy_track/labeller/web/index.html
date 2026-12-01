@@ -972,27 +972,31 @@ async function jobGoto(i) {
     if (meta === null || stemOf(loadedPath) !== f.clip) {
       const el = [...document.querySelectorAll(".clip-item")]
         .find(e => e.title === f.clip || e.title.replace(/\.[^.]+$/, "") === f.clip);
-      if (!el) { setStatus(`job clip ${f.clip} is not in this dataset`); return; }
+      if (!el) { setStatus(`job clip ${f.clip} is not in this dataset`); return false; }
       await loadClip(el.title, el);
-      if (stemOf(loadedPath) !== f.clip) { setStatus(`could not load clip ${f.clip}`); return; }
+      if (stemOf(loadedPath) !== f.clip) { setStatus(`could not load clip ${f.clip}`); return false; }
     }
     jobPos = i;
     await gotoFrame(Math.min(f.frame, meta.total_frames - 1));
     jobRender();
+    return true;
   } finally { jobBusy = false; }
 }
 
 async function jobNext() {
   if (!job) return;
   const here = jobIndexHere(), start = here >= 0 ? here : jobPos, n = job.frames.length;
+  let skipped = 0;
   for (let k = 1; k <= n; k++) {        // forward from here, wrapping round to earlier gaps
     const i = (start + k) % n, f = job.frames[i];
     if (!jobDone.has(jobKey(f.clip, f.frame))) {
       if (i === here) { setStatus("This is the only job frame left to label"); return; }
-      await jobGoto(i); return;
+      // a frame whose clip cannot be opened (no video in this dataset) is skipped, not a dead end
+      if (await jobGoto(i) !== false) return;
+      skipped++; continue;
     }
   }
-  setStatus(`All ${job.total} job frames are labelled`);
+  setStatus(skipped ? `No openable job frame left (${skipped} skipped: clip not in this dataset)` : `All ${job.total} job frames are labelled`);
 }
 
 async function jobPrev() {
