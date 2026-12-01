@@ -269,7 +269,7 @@ async def job_frames(ref: str):
 
     def work():
         job = jobs.resolve(ref)
-        if job["kind"] == "ball_place":
+        if job["kind"] in ("ball_place", "player_label"):
             return jobs.frame_list(job)
         raise jobs.JobError(422, f"job kind {job['kind']!r} has no labeller frame list")
 

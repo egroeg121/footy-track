@@ -2165,6 +2165,27 @@ Interim rule, user decision 2026-11-23; design `docs/design/full_frame_labelling
   Manual purge: `DELETE FROM frame_label_state WHERE method='inferred_gt'`.
   - Tests: `::test_off_by_default_and_flag_off_purges`
 
+## 19n. `player_label` jobs: fix proposed player boxes in the default labeller
+
+A frame job kind that opens the **normal labeller** (`/labeller?dataset=D&job=<id>&clip=..&frame=..`, the same job mode as `ball_place`:
+Prev / Next job frame = K / J, auto-advance, progress from the store) on exactly the job's frames. Items: `{clip, frame}` or a window
+`{clip, frame_start, frame_end, step?}`.
+
+- **Proposals are dotted.** Every machine-tagged box in the clip's GT sidecar (yolo / vittrack / sam3, player or ball class) is drawn
+  with a dotted outline; nothing is hidden (the "Show machine boxes" toggle is removed for this kind). Drag / resize / relabel a box,
+  or double-click it, and it becomes a solid human (`labeller`) box. Double-click-accepted boxes carry the audit marker
+  `accepted_suggestion`; edited and hand-drawn ones do not. Delete wrong boxes, draw missing ones.
+- **Done = `P`** ("All players boxed"): accepts every remaining dotted player-class proposal and writes the `players_complete` marker
+  (section 19h). A frame is also done when the feature store already holds its player `frame_label_state` as `complete`.
+- **Results** (`GET /api/jobs/<id>/results`, `labels`): one `row_type: "box"` row per saved player-class box on the job's frames
+  (`status` = `proposal` untouched machine box, `accepted` confirmed as-is, `edited` moved / relabelled / drawn; plus `label`, `bbox`,
+  `provenance`, `markers`, `frame_done`) and one `row_type: "frame"` row per done frame (`player_state: "complete"`, `n_boxes`, and the
+  `proposal` / `accepted` / `edited` counts). A done frame with no boxes still yields its frame row (an "empty frame" assertion).
+- **Picking frames**: `python -m footy_track.scripts.player_label_job --dataset D [--clip C ...] [--limit 100] [--min-boxes 1] [--key K] [--dry-run]`
+  (code: `labeller/player_label_select.py`). "Needs marking" = the sidecar has >= `--min-boxes` player-class boxes on the frame AND no
+  `players_complete` marker AND no store player `complete`. Picks are spread evenly in time within each clip and the limit is shared across clips.
+  - Tests: `tests/labeller/test_jobs_player_label.py`
+
 ## 15. Traceability summary
 
 | Section | Requirements | Tested | UNTESTED | UNTESTED-FRONTEND |

@@ -224,7 +224,7 @@ function renderTask(t) {
 
 // ---- todo filters: Device x Task type, client-side over /api/tasks ----
 const KIND_LABEL = { ball_check: "Ball check", ball_place: "Ball placement", broadcast_review: "Broadcast review",
-  calibration: "Calibration", frame_type: "Frame type", identity: "Identity" };
+  calibration: "Calibration", frame_type: "Frame type", identity: "Identity", player_label: "Player boxes" };
 const KIND_ORDER = Object.keys(KIND_LABEL).concat(["other"]);
 const DEVICE_OPTS = [["all", "All"], ["phone", "Phone"], ["laptop", "Laptop"]];
 let ALL_TASKS = [], FILTER = { device: null, kind: "all" };
