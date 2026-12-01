@@ -68,6 +68,11 @@ class Session:
         return datasets.get(self.dataset).marks_dir
 
     def load(self, video_path: str) -> dict:
+        new_path = Path(video_path).expanduser()
+        if not new_path.is_file():
+            # check BEFORE touching state: a bad path must leave the current clip loaded, not point later
+            # flushes at a sidecar named after the bad path (a mistyped / tooltip path once did exactly that)
+            raise FileNotFoundError(new_path)
         self.bg.pause()
         self.bg = BackgroundLabeller()
         # Flush any pending edits for the previous clip before wiping state.
@@ -76,9 +81,7 @@ class Session:
             if self._flush_timer:
                 self._flush_timer.cancel()
                 self._flush_timer = None
-        self.video_path = Path(video_path).expanduser()
-        if not self.video_path.exists():
-            raise FileNotFoundError(self.video_path)
+        self.video_path = new_path
         cap = cv2.VideoCapture(str(self.video_path))
         try:
             self.fps = cap.get(cv2.CAP_PROP_FPS) or 25.0
