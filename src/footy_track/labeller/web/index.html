@@ -970,10 +970,9 @@ async function jobGoto(i) {
   try {
     const f = job.frames[i];
     if (meta === null || stemOf(loadedPath) !== f.clip) {
-      const el = [...document.querySelectorAll(".clip-item")]
-        .find(e => e.title === f.clip || e.title.replace(/\.[^.]+$/, "") === f.clip);
+      const el = clipItem(f.clip);
       if (!el) { setStatus(`job clip ${f.clip} is not in this dataset`); return false; }
-      await loadClip(el.title, el);
+      await loadClip(el.dataset.clip, el);
       if (stemOf(loadedPath) !== f.clip) { setStatus(`could not load clip ${f.clip}`); return false; }
     }
     jobPos = i;
@@ -1061,6 +1060,12 @@ async function jobStart() {
 }
 
 // ---------- clip picker ----------
+// Find a clip-list entry by clip name with or without extension. Match on data-clip, never on title:
+// /clips/status rewrites a swept clip's title into a sentence, and loading that sentence as a path breaks the session.
+function clipItem(clip) {
+  return [...document.querySelectorAll(".clip-item")]
+    .find(e => e.dataset.clip === clip || e.dataset.clip.replace(/\.[^.]+$/, "") === clip);
+}
 async function loadClipList() {
   const res = await fetch("/clips");
   if (!res.ok) return;
@@ -1082,6 +1087,7 @@ async function loadClipList() {
     el.textContent = name + (marked ? " ✓" : "");
     if (marked) el.style.color = "var(--muted)";
     el.title = name;
+    el.dataset.clip = name;   // the clip's file name; title is a tooltip that /clips/status may rewrite
     el.onclick = () => loadClip(name, el);
     list.appendChild(el);
     elMap[name] = el;
@@ -1141,10 +1147,9 @@ async function openFromLink() {
   const q = new URLSearchParams(location.search);
   const want = q.get("clip");
   if (!want || !clipsDir) return;
-  const list = [...document.querySelectorAll(".clip-item")];
-  const el = list.find(e => e.title === want || e.title.replace(/\.[^.]+$/, "") === want);
+  const el = clipItem(want);
   if (!el) { setStatus(`clip ${want} is not in this dataset`); return; }
-  await loadClip(el.title, el);
+  await loadClip(el.dataset.clip, el);
   const frame = parseInt(q.get("frame"), 10);
   if (Number.isNaN(frame)) return;
   for (let i = 0; i < 120 && $("scrub").disabled; i++) await new Promise(r => setTimeout(r, 250));

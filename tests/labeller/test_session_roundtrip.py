@@ -356,3 +356,15 @@ def test_players_complete_cleared_marker_is_not_written(gt_marks_dir):
     recs = [json.loads(x) for x in (gt_marks_dir / "clip_pc2.jsonl").read_text().splitlines() if x.strip()]
     assert all("players_complete" not in r["tags"] for r in recs)
     assert len(recs) == 1
+
+
+def test_load_of_a_missing_path_leaves_the_current_clip_and_sidecar_alone(gt_marks_dir, tmp_path):
+    """A bad path (e.g. a clip-list tooltip sent as a file name) must not repoint the session: before the fix,
+    video_path was set first, so the next flush wrote the open clip's state to a sidecar named after the bad path."""
+    session = _make_session("clip_a", total_frames=3)
+    with pytest.raises(FileNotFoundError):
+        session.load(str(tmp_path / "clip_b.mp4 — swept to the end (see the ball / player badges)"))
+    assert session.video_path.stem == "clip_a"
+    assert session.total_frames == 3
+    session._do_flush()
+    assert sorted(p.name for p in gt_marks_dir.glob("*.jsonl")) in ([], ["clip_a.jsonl"])
