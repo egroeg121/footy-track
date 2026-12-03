@@ -191,6 +191,19 @@ def _video_meta(video_path: Path) -> tuple[float, int, int]:
     return float(fps), width, height
 
 
+def video_meta_in(video_dirs: list[Path], stem: str) -> tuple[float, int, int] | None:
+    """(fps, width, height) of ``<stem>``'s video in the first dir holding it; None when there
+    is none or OpenCV cannot be imported."""
+    for video_dir in video_dirs:
+        path = _find_video(video_dir, stem)
+        if path is not None:
+            try:
+                return _video_meta(path)
+            except ImportError:
+                return None
+    return None
+
+
 def _split_tags(tags: list[str]) -> tuple[str | None, str | None, bool]:
     """Return (object_class_tag, provenance_tag, human_checked) from a tags list.
 
@@ -651,7 +664,13 @@ def main(argv: list[str] | None = None) -> None:
     )
 
     bc_dir = args.ball_checks_dir or (args.gt_dir / "ball_checks")
-    bc_report = import_ball_checks(store, bc_dir, clip=args.clip, dry_run=args.dry_run)
+    bc_report = import_ball_checks(
+        store,
+        bc_dir,
+        clip=args.clip,
+        dry_run=args.dry_run,
+        video_meta=lambda stem: video_meta_in([args.video_dir], stem),
+    )
 
     print("=== ingest_gt import report ===")
     if roboflow_report is not None:
@@ -683,6 +702,10 @@ def main(argv: list[str] | None = None) -> None:
             f"unmatched={bc_report.unmatched} reviewed_marked={bc_report.reviewed_marked} "
             f"rejected={bc_report.rejected} "
             f"hand_label_conflicts={bc_report.hand_label_conflicts} "
+            f"recovered_frames={bc_report.recovered_frames} "
+            f"recovered_boxes={bc_report.recovered_boxes} "
+            f"recovered_by_split={dict(bc_report.recovered_by_split)} "
+            f"not_recovered={dict(bc_report.not_recovered)} "
             f"by_split={dict(bc_report.by_split)}"
         )
     if gt_report.clips_missing_video:
