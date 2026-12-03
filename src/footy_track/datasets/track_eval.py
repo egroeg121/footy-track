@@ -16,6 +16,7 @@ Items of a ``tracking`` dataset version, split ``eval_heldout_match``, one per f
         "n_frames": int,             # frames in this window (= its number of items)
         "width": int, "height": int, # of the video, pixels
         "complete": bool,            # a human boxed every player and referee AND set their ids
+        "prefill": "blind" | "shown", # were boxes and ids proposed? (not read here: for anchoring analysis)
     }
     payload["boxes"][i] = {..., "label", "tier", "rejected", "x", "y", "w", "h",   # normalised top-left xywh
                            "track_id": int}    # required on player / referee boxes, >= 1
@@ -24,7 +25,8 @@ Items of a ``tracking`` dataset version, split ``eval_heldout_match``, one per f
 ``track_id`` is scoped to the window: the same person keeps it on every frame of the window (also after leaving and
 returning), two people never share it within a window, and it means nothing across windows. ``coach``,
 ``player_sub`` and ``person`` boxes need no id: they are ignore regions. ``game_id`` / ``frame_index`` of the item
-must index the clip video the pipeline processes.
+must index the clip video the pipeline processes. These items come from ``track_label`` jobs
+(``ball_eval.track_windows``, ``feature_store.ingest_track``); pooled metrics leave them out.
 
 A frame counts when ``complete`` with no unconfirmed (tier 3) player-class box, or ``not_broadcast`` (dropped). A
 window counts when all ``n_frames`` do; a match once :data:`MIN_COMPLETE_WINDOW_FRAC` of its ``n_windows`` do.

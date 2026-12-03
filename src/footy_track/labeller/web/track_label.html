@@ -1,0 +1,537 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<script src="/static/dataset.js"></script>
+<script src="/static/track_ops.js"></script>
+<meta charset="utf-8" />
+<title>Track id labelling</title>
+<style>
+  :root { --bg:#0f1419; --panel:#1a2129; --ink:#e6edf3; --muted:#9bb0c0; --accent:#1e90ff; --green:#3fb950;
+          --red:#f85149; --border:#2d3742; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:13px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; }
+  header { display:flex; gap:12px; align-items:center; padding:6px 12px; border-bottom:1px solid var(--border);
+           white-space:nowrap; overflow:hidden; height:38px; }
+  header a { color:var(--muted); text-decoration:none; }
+  header b { overflow:hidden; text-overflow:ellipsis; }
+  select, button { background:#0d1620; color:var(--ink); border:1px solid var(--border); border-radius:6px; padding:3px 8px; font-size:12px; }
+  .wrap { display:grid; grid-template-columns:minmax(0,1fr) 270px; gap:10px; padding:8px 12px; }
+  #view { width:100%; display:block; background:#000; border:1px solid var(--border); cursor:crosshair; }
+  #timeline { width:100%; height:20px; display:block; margin-top:4px; cursor:pointer; }
+  .side { background:var(--panel); border:1px solid var(--border); border-radius:8px; padding:8px 10px; max-height:calc(100vh - 60px); overflow:auto; }
+  .side h3 { margin:8px 0 3px; font-size:12px; color:var(--muted); text-transform:uppercase; }
+  .chip { display:inline-block; min-width:28px; text-align:center; border-radius:4px; padding:1px 4px; margin:2px; color:#000;
+          font-weight:700; cursor:pointer; border:2px solid transparent; }
+  .chip.sel { border-color:#fff; }
+  .chip.gone { background:transparent !important; color:var(--red); border:1px dashed var(--red); }
+  #problems { color:var(--red); }
+  #status { color:var(--muted); min-height:1.45em; }
+  #buffer { font-size:20px; font-weight:700; }
+  table { border-collapse:collapse; } td { padding:0 6px 0 0; vertical-align:top; } td:first-child { color:#fff; white-space:nowrap; }
+</style>
+</head>
+<body>
+<header>
+  <a href="/">&larr; Home</a>
+  <b id="title">Track ids</b>
+  <select id="windowSel" title="Window ( [ and ] )"></select>
+  <span id="frameLbl"></span>
+  <span id="doneLbl"></span>
+  <span id="saveLbl" style="margin-left:auto;color:var(--muted)"></span>
+</header>
+<div class="wrap">
+  <div>
+    <canvas id="view"></canvas>
+    <canvas id="timeline"></canvas>
+    <div id="status">loading&hellip;</div>
+  </div>
+  <div class="side">
+    <div>typed id: <span id="buffer">&ndash;</span></div>
+    <h3>Ids on this frame</h3><div id="ids"></div>
+    <h3>Gone since previous frame</h3><div id="gone"></div>
+    <h3>New ids</h3><div id="fresh"></div>
+    <div id="problems"></div>
+    <h3>Keys</h3>
+    <table>
+      <tr><td>Space</td><td>accept frame (all boxes), next unfinished</td></tr>
+      <tr><td>&larr; &rarr; / A D</td><td>step (Shift: 10)</td></tr>
+      <tr><td>click, Tab</td><td>select box (selection follows the id)</td></tr>
+      <tr><td>12 Enter</td><td>selected becomes 12 from here on (swaps)</td></tr>
+      <tr><td>Shift+Enter</td><td>this frame only</td></tr>
+      <tr><td>12 S</td><td>select id 12</td></tr>
+      <tr><td>12 M</td><td>merge selected into 12, whole window</td></tr>
+      <tr><td>X</td><td>split: new id from here on</td></tr>
+      <tr><td>drag</td><td>move / resize (corners) / draw on empty</td></tr>
+      <tr><td>Shift+drag</td><td>draw over an existing box</td></tr>
+      <tr><td>Del</td><td>delete box (Shift: track from here on)</td></tr>
+      <tr><td>I</td><td>interpolate selected (or typed) id</td></tr>
+      <tr><td>C</td><td>copy missing boxes from previous frame</td></tr>
+      <tr><td>R / P / O</td><td>referee / player / coach, sub, person</td></tr>
+      <tr><td>B</td><td>not broadcast (toggle)</td></tr>
+      <tr><td>U</td><td>un-accept frame</td></tr>
+      <tr><td>Z</td><td>undo</td></tr>
+      <tr><td>wheel, Esc</td><td>zoom, reset / clear</td></tr>
+      <tr><td>H</td><td>hide boxes (hold)</td></tr>
+    </table>
+    <div style="color:var(--muted);margin-top:6px">Dotted = proposed, not yet accepted. Grey = ignore region (no id).</div>
+  </div>
+</div>
+
+<script>
+const T = window.TrackOps;
+const JOB = new URLSearchParams(location.search).get("job");
+const $ = (id) => document.getElementById(id);
+const view = $("view"), ctx = view.getContext("2d");
+
+let overview = null, win = null;          // win = server window view: {item, frames, data, rev, ...}
+let idx = 0;                              // position in win.frames
+let selId = null, selBox = null;          // selection: a track id, or (id-less box) the box itself
+let buffer = "";
+let zoom = {s: 1, x: 0, y: 0};            // canvas = (image px - x) * s
+let drag = null, hide = false;
+let undoStack = [];
+const dirty = new Set();
+let saveTimer = null, saving = Promise.resolve(), switching = false;
+const images = new Map();
+
+const frame = () => win.frames[idx];
+const state = () => win.data[frame()];
+const colour = (id) => `hsl(${(id * 137.508) % 360}, 90%, 62%)`;
+const boxColour = (b) => !T.hasId(b) ? "#9aa4ad" : b.track_id ? colour(b.track_id) : "#ff2020";
+const say = (s) => { $("status").textContent = s; };
+
+function selected() {
+  if (selId) return T.find(state(), selId) || null;
+  return state().boxes.includes(selBox) ? selBox : null;
+}
+function select(b) { selId = b && T.hasId(b) && b.track_id ? b.track_id : null; selBox = b; }
+
+// ---------- load ----------
+async function api(path, opts) {
+  const r = await fetch(`/api/track_label/${encodeURIComponent(JOB)}${path}`, opts);
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) throw Object.assign(new Error(body.detail || r.statusText), {status: r.status});
+  return body;
+}
+
+async function start() {
+  if (!JOB) { say("open this page from a track_label job: /track_label?job=<id>"); return; }
+  try { overview = await api(""); } catch (e) { say(e.message); return; }
+  $("title").textContent = overview.title;
+  const first = overview.windows.findIndex((w) => w.done < w.n_frames);
+  await loadWindow(first < 0 ? 0 : first);
+}
+
+function windowOptions() {
+  const sel = $("windowSel");
+  sel.innerHTML = "";
+  overview.windows.forEach((w, i) => {
+    const o = document.createElement("option");
+    o.value = i;
+    o.textContent = `window ${i + 1}/${overview.windows.length}: ${w.window_id} (${w.done}/${w.n_frames})`;
+    sel.appendChild(o);
+  });
+  if (win) sel.value = win.item;
+}
+
+async function loadWindow(item) {
+  if (switching) return;
+  switching = true;
+  try {
+    if (win && !(await flush())) return;
+    const w = await api(`/window/${item}`);
+    win = w;
+    undoStack = []; dirty.clear(); selId = null; selBox = null; buffer = ""; zoom = {s: 1, x: 0, y: 0};
+    images.clear();
+    win.frames.forEach((f) => {
+      const img = new Image();
+      img.onload = () => { if (win && f === frame()) draw(); };
+      img.onerror = () => { if (win && f === frame()) say(`frame ${f} could not be decoded`); };
+      img.src = `/api/track_label/${encodeURIComponent(JOB)}/frame/${item}/${f}.jpg`;
+      images.set(f, img);
+    });
+    idx = Math.max(0, win.frames.findIndex((f) => !T.done(win.data[f])));
+    windowOptions();
+    say(`window ${win.window_id}: ` + (win.prefill === "blind"
+      ? "BLIND control, no proposals on purpose. Draw every player and referee (C copies the previous frame)."
+      : "check the proposed boxes and ids, Space accepts a frame."));
+    draw();
+  } catch (e) { say(e.message); }
+  finally { switching = false; }
+}
+
+// ---------- save ----------
+function changed(frames) {
+  frames.forEach((f) => dirty.add(f));
+  $("saveLbl").textContent = "unsaved";
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(flush, 500);
+}
+
+// Resolves true when everything is on disk.
+function flush() {
+  clearTimeout(saveTimer);
+  saving = saving.then(async () => {
+    if (!win || !dirty.size) return true;
+    const w = win, sending = [...dirty], frames = {};
+    sending.forEach((f) => { frames[f] = w.data[f]; });
+    const body = JSON.stringify({rev: w.rev, frames});
+    dirty.clear();
+    try {
+      const res = await api(`/window/${w.item}`, {method: "POST", headers: {"Content-Type": "application/json"}, body});
+      w.rev = res.rev;
+      overview.windows[w.item].done = Object.values(res.done).filter(Boolean).length;
+      windowOptions();
+      if (!dirty.size) $("saveLbl").textContent = "saved";
+      return true;
+    } catch (e) {
+      sending.forEach((f) => dirty.add(f));
+      $("saveLbl").textContent = "NOT SAVED";
+      if (e.status === 409 && confirm("This window changed somewhere else. Reload it? (your unsaved edit is lost)")) {
+        dirty.clear(); win = null; setTimeout(() => loadWindow(w.item), 0);
+      } else say(`save failed: ${e.message}`);
+      return false;
+    }
+  });
+  return saving;
+}
+window.addEventListener("beforeunload", (e) => { if (dirty.size) { flush(); e.preventDefault(); e.returnValue = ""; } });
+
+// Run an operation as one undo step and save exactly the frames it changed.
+function mutate(op) {
+  const before = new Map(win.frames.map((f) => [f, JSON.stringify(win.data[f])]));
+  const keep = selected();
+  const result = op();
+  const touched = win.frames.filter((f) => JSON.stringify(win.data[f]) !== before.get(f));
+  if (touched.length) {
+    undoStack.push(new Map(touched.map((f) => [f, before.get(f)])));
+    if (undoStack.length > 50) undoStack.shift();
+    if (keep && state().boxes.includes(keep)) select(keep);
+    changed(touched);
+  }
+  draw();
+  return result;
+}
+function undo() {
+  const step = undoStack.pop();
+  if (!step) { say("nothing to undo"); return; }
+  step.forEach((json, f) => { win.data[f] = JSON.parse(json); });
+  selBox = null;
+  changed([...step.keys()]);
+  say(`undone (${step.size} frame${step.size > 1 ? "s" : ""})`);
+  draw();
+}
+
+// ---------- drawing ----------
+function size() {
+  const img = images.get(frame());
+  return img && img.naturalWidth ? [img.naturalWidth, img.naturalHeight] : [1280, 720];
+}
+function fit() {
+  const [iw, ih] = size();
+  const maxW = view.parentElement.clientWidth, maxH = window.innerHeight - 38 - 80;
+  const k = Math.min(maxW / iw, maxH / ih);
+  const w = Math.round(iw * k), h = Math.round(ih * k);
+  if (view.width !== w || view.height !== h) { view.width = w; view.height = h; view.style.height = h + "px"; view.style.width = w + "px"; }
+}
+// normalised box coordinate <-> canvas pixel
+const toX = (u) => (u * view.width - zoom.x) * zoom.s, toY = (v) => (v * view.height - zoom.y) * zoom.s;
+const fromX = (px) => (px / zoom.s + zoom.x) / view.width, fromY = (py) => (py / zoom.s + zoom.y) / view.height;
+
+function draw() {
+  if (!win) return;
+  fit();
+  const img = images.get(frame()), s = state();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, view.width, view.height);
+  if (img && img.complete && img.naturalWidth) {
+    ctx.drawImage(img, -zoom.x * zoom.s, -zoom.y * zoom.s, view.width * zoom.s, view.height * zoom.s);
+  }
+  const sel = selected();
+  if (!hide) {
+    const counts = new Map();
+    s.boxes.forEach((b) => { if (T.hasId(b) && b.track_id) counts.set(b.track_id, (counts.get(b.track_id) || 0) + 1); });
+    s.boxes.forEach((b) => {
+      const x = toX(b.x), y = toY(b.y), w = b.w * view.width * zoom.s, h = b.h * view.height * zoom.s;
+      const c = boxColour(b);
+      ctx.lineWidth = b === sel ? 3 : 1.5;
+      ctx.strokeStyle = c;
+      ctx.setLineDash(T.confirmed(b) ? [] : [3, 3]);
+      ctx.strokeRect(x, y, w, h);
+      ctx.setLineDash([]);
+      if (b === sel) {
+        ctx.strokeStyle = "#fff"; ctx.lineWidth = 1;
+        ctx.strokeRect(x - 3, y - 3, w + 6, h + 6);
+        ctx.fillStyle = "#fff";
+        [[x, y], [x + w, y], [x, y + h], [x + w, y + h]].forEach(([cx, cy]) => ctx.fillRect(cx - 3, cy - 3, 6, 6));
+      }
+      let tag = !T.hasId(b) ? b.label : b.track_id ? String(b.track_id) : "?";
+      if (b.label === "referee") tag += " ref";
+      if (counts.get(b.track_id) > 1) tag += " x2";
+      ctx.font = `bold ${b === sel ? 15 : 13}px sans-serif`;
+      const tw = ctx.measureText(tag).width + 6, ty = y > 18 ? y - 17 : y + h + 2;
+      ctx.fillStyle = c; ctx.fillRect(x, ty, tw, 16);
+      ctx.fillStyle = "#000"; ctx.fillText(tag, x + 3, ty + 12.5);
+    });
+    if (selId) trail();
+  }
+  if (s.not_broadcast) banner("NOT BROADCAST (B to undo)", "#1e90ff");
+  else if (T.done(s)) banner("DONE", "#3fb950");
+  panel();
+  timeline();
+}
+function banner(text, c) {
+  ctx.font = "bold 14px sans-serif";
+  ctx.fillStyle = c; ctx.fillRect(view.width - ctx.measureText(text).width - 16, 4, ctx.measureText(text).width + 12, 20);
+  ctx.fillStyle = "#000"; ctx.fillText(text, view.width - ctx.measureText(text).width - 10, 19);
+}
+// the selected track's feet on the ten frames either side: a swap or a jump shows as a kink
+function trail() {
+  ctx.fillStyle = colour(selId);
+  win.frames.slice(Math.max(0, idx - 10), idx + 11).forEach((f) => {
+    const b = T.find(win.data[f], selId);
+    if (!b || f === frame()) return;
+    ctx.globalAlpha = f < frame() ? 0.9 : 0.45;
+    ctx.beginPath(); ctx.arc(toX(b.x + b.w / 2), toY(b.y + b.h), 2.5, 0, 2 * Math.PI); ctx.fill();
+  });
+  ctx.globalAlpha = 1;
+}
+
+function chip(box, id, extra) {
+  const e = document.createElement("span");
+  e.className = "chip" + (id === selId ? " sel" : "") + (extra ? " " + extra : "");
+  e.style.background = colour(id);
+  e.textContent = id + (box && box.label === "referee" ? "r" : "");
+  e.onclick = () => { selId = id; selBox = null; draw(); };
+  return e;
+}
+function panel() {
+  const s = state(), ch = T.changes(win, frame());
+  const fill = (el, nodes) => { $(el).innerHTML = ""; nodes.forEach((n) => $(el).appendChild(n)); if (!nodes.length) $(el).textContent = "-"; };
+  fill("ids", s.boxes.filter((b) => T.hasId(b) && b.track_id).sort((a, b) => a.track_id - b.track_id).map((b) => chip(b, b.track_id)));
+  fill("gone", ch.missing.map((t) => chip(null, t, "gone")));
+  fill("fresh", ch.fresh.map((t) => chip(null, t)));
+  $("problems").textContent = s.not_broadcast ? "" : T.problems(s).filter((p) => s.complete || !p.includes("unconfirmed")).join("; ");
+  $("buffer").textContent = buffer || "-";
+  $("frameLbl").textContent = `frame ${idx + 1}/${win.frames.length} (video ${frame()})`;
+  const n = win.frames.filter((f) => T.done(win.data[f])).length;
+  $("doneLbl").textContent = `${n}/${win.frames.length} done`;
+  $("doneLbl").style.color = n === win.frames.length ? "var(--green)" : "var(--ink)";
+}
+function timeline() {
+  const el = $("timeline");
+  el.width = view.width; el.height = 20; el.style.width = view.width + "px";
+  const c = el.getContext("2d"), w = el.width / win.frames.length;
+  win.frames.forEach((f, i) => {
+    const s = win.data[f];
+    c.fillStyle = s.not_broadcast ? "#1e90ff" : T.done(s) ? "#3fb950" : s.complete ? "#f85149" : "#3a4450";
+    c.fillRect(i * w, 0, Math.max(1, w - 1), 11);
+    if (selId && T.find(s, selId)) { c.fillStyle = colour(selId); c.fillRect(i * w, 14, Math.max(1, w), 6); }
+  });
+  c.strokeStyle = "#fff"; c.lineWidth = 2; c.strokeRect(idx * w, 1, Math.max(3, w - 1), 9);
+}
+$("timeline").onclick = (e) => { go(Math.floor(e.offsetX / $("timeline").width * win.frames.length)); };
+
+// ---------- navigation and frame actions ----------
+function go(i) {
+  if (!win) return;
+  idx = Math.max(0, Math.min(win.frames.length - 1, i));
+  selBox = null;
+  draw();
+}
+function nextUnfinished() {
+  const n = win.frames.length;
+  for (let k = 1; k <= n; k++) {
+    const i = (idx + k) % n;
+    if (!T.done(win.data[win.frames[i]])) return go(i);
+  }
+  const next = overview.windows.findIndex((w, i) => i !== win.item && w.done < w.n_frames);
+  if (next < 0) say("every frame of this job is done");
+  else say(`window finished. Press ] or pick window ${next + 1} for the next one.`);
+  draw();
+}
+function accept() {
+  const s = state();
+  if (s.not_broadcast || T.done(s)) return nextUnfinished();
+  const blockers = T.problems(s).filter((p) => !p.includes("unconfirmed"));
+  if (blockers.length) { say(`cannot accept: ${blockers.join("; ")}`); return; }
+  if (!s.boxes.length && !confirm("No boxes on this frame. Mark it as having NO players or referees?")) return;
+  mutate(() => { s.boxes.forEach(T.confirmBox); s.complete = true; });
+  say("");
+  nextUnfinished();
+}
+
+function relabel(label, onward) {
+  const sel = selected();
+  if (!sel) { say("select a box first"); return; }
+  mutate(() => {
+    const id = sel.track_id;
+    const targets = onward && id ? win.frames.filter((f) => f >= frame()).map((f) => [f, T.find(win.data[f], id)]) : [[frame(), sel]];
+    targets.forEach(([f, b]) => {
+      if (!b) return;
+      b.label = label;
+      if (!T.hasId(b)) b.track_id = null;
+      else if (!b.track_id) b.track_id = T.carryId(win, f, b);
+    });
+  });
+  select(sel); draw();
+}
+
+// ---------- keyboard ----------
+window.addEventListener("keydown", (e) => {
+  if (!win || e.target.tagName === "SELECT" || e.altKey) return;
+  const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+  if (e.ctrlKey || e.metaKey) { if (k === "z") { e.preventDefault(); undo(); } return; }
+  const typed = buffer ? parseInt(buffer, 10) : null;
+  const sel = selected();
+  if (/^[0-9]$/.test(k)) { buffer = (buffer + k).slice(0, 4); panel(); return; }
+  const used = () => { buffer = ""; };
+  if (k === "ArrowLeft" || k === "a") { e.preventDefault(); go(idx - (e.shiftKey ? 10 : 1)); }
+  else if (k === "ArrowRight" || k === "d") { e.preventDefault(); go(idx + (e.shiftKey ? 10 : 1)); }
+  else if (k === " ") { e.preventDefault(); accept(); }
+  else if (k === "Enter") {
+    e.preventDefault();
+    if (!typed || !sel) say("select a box and type an id first");
+    else if (!T.hasId(sel)) say("only players and referees have ids (R / P)");
+    else {
+      mutate(() => T.assignId(win, frame(), sel, typed, !e.shiftKey));
+      selId = typed; selBox = sel;
+      say(`id ${typed} ${e.shiftKey ? "on this frame" : "from this frame on"}`);
+    }
+    used(); draw();
+  } else if (k === "s") {
+    if (typed) { selId = typed; selBox = null; if (!T.find(state(), typed)) say(`id ${typed} is not on this frame (I interpolates it)`); }
+    used(); draw();
+  } else if (k === "m") {
+    if (!typed || !selId) say("select a track and type the id to merge it into");
+    else {
+      const r = mutate(() => T.merge(win, selId, typed));
+      if (r.error) say(r.error); else { say(`merged ${selId} into ${typed}`); selId = typed; }
+    }
+    used(); draw();
+  } else if (k === "x") {
+    if (!selId) say("select a track first");
+    else { const fresh = mutate(() => T.split(win, selId, frame())); say(`split: id ${fresh} from this frame on`); selId = fresh; draw(); }
+  } else if (k === "i") {
+    const id = typed || selId;
+    if (!id) say("select a track or type its id first");
+    else {
+      const r = mutate(() => T.interpolate(win, id, frame()));
+      say(r.error || `interpolated ${r.filled} frame(s) of id ${id}: check them, Space accepts`);
+      selId = id;
+    }
+    used(); draw();
+  } else if (k === "c") {
+    const n = mutate(() => T.copyPrevious(win, frame()));
+    say(`copied ${n} box(es) from the previous frame`);
+  } else if (k === "Delete" || k === "Backspace") {
+    e.preventDefault();
+    if (e.shiftKey && selId) mutate(() => T.deleteTrack(win, selId, frame()));
+    else if (sel) mutate(() => { state().boxes.splice(state().boxes.indexOf(sel), 1); });
+    draw();
+  } else if (k === "Tab") {
+    e.preventDefault();
+    const order = [...state().boxes].sort((a, b) => a.x - b.x);
+    if (order.length) select(order[(order.indexOf(sel) + (e.shiftKey ? order.length - 1 : 1)) % order.length]);
+    draw();
+  } else if (k === "r") relabel("referee", e.shiftKey);
+  else if (k === "p") relabel("player", e.shiftKey);
+  else if (k === "o") {
+    const cycle = ["coach", "player_sub", "person"];
+    if (sel) relabel(cycle[(cycle.indexOf(sel.label) + 1) % cycle.length], e.shiftKey);
+  } else if (k === "b") {
+    mutate(() => { const s = state(); s.not_broadcast = !s.not_broadcast; if (s.not_broadcast) s.complete = false; });
+    if (state().not_broadcast) nextUnfinished();
+  } else if (k === "u") mutate(() => { state().complete = false; });
+  else if (k === "z") undo();
+  else if (k === "h") { hide = true; draw(); }
+  else if (k === "Escape") { buffer = ""; selId = null; selBox = null; zoom = {s: 1, x: 0, y: 0}; draw(); }
+  else if (k === "[" || k === "]") {
+    const n = win.item + (k === "]" ? 1 : -1);
+    if (n >= 0 && n < overview.windows.length) loadWindow(n);
+  }
+});
+window.addEventListener("keyup", (e) => { if (e.key === "h" || e.key === "H") { hide = false; draw(); } });
+$("windowSel").onchange = (e) => { e.target.blur(); loadWindow(+e.target.value); };
+window.addEventListener("resize", () => { zoom = {s: 1, x: 0, y: 0}; draw(); });
+
+// ---------- mouse ----------
+function hit(px, py) {
+  const sel = selected();
+  const corner = (b) => {
+    const xs = [toX(b.x), toX(b.x + b.w)], ys = [toY(b.y), toY(b.y + b.h)];
+    for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) if (Math.abs(px - xs[i]) <= 6 && Math.abs(py - ys[j]) <= 6) return [i, j];
+    return null;
+  };
+  if (sel && corner(sel)) return {box: sel, corner: corner(sel)};
+  const inside = state().boxes.filter((b) => px >= toX(b.x) && px <= toX(b.x + b.w) && py >= toY(b.y) && py <= toY(b.y + b.h));
+  inside.sort((a, b) => a.w * a.h - b.w * b.h);                    // the smallest box under the cursor
+  if (sel && inside.includes(sel)) return {box: sel, corner: null};
+  return inside.length ? {box: inside[0], corner: null} : null;
+}
+view.addEventListener("mousedown", (e) => {
+  if (!win || e.button !== 0 || state().not_broadcast) return;
+  const px = e.offsetX, py = e.offsetY;
+  const found = e.shiftKey ? null : hit(px, py);
+  if (found) select(found.box); else { selId = null; selBox = null; }
+  drag = {px, py, found, moved: false, orig: found ? {...found.box} : null, to: [px, py]};
+  draw();
+});
+function dragged(px, py) {
+  const clamp = (v) => Math.max(0, Math.min(1, v));
+  if (!drag.found) {
+    const x = clamp(fromX(Math.min(px, drag.px))), y = clamp(fromY(Math.min(py, drag.py)));
+    return {x, y, w: clamp(fromX(Math.max(px, drag.px))) - x, h: clamp(fromY(Math.max(py, drag.py))) - y};
+  }
+  const o = drag.orig, du = fromX(px) - fromX(drag.px), dv = fromY(py) - fromY(drag.py);
+  if (!drag.found.corner) return {x: Math.max(0, Math.min(1 - o.w, o.x + du)), y: Math.max(0, Math.min(1 - o.h, o.y + dv)), w: o.w, h: o.h};
+  const [i, j] = drag.found.corner;
+  const xs = [o.x, o.x + o.w], ys = [o.y, o.y + o.h];
+  xs[i] = clamp(xs[i] + du); ys[j] = clamp(ys[j] + dv);
+  return {x: Math.min(...xs), y: Math.min(...ys), w: Math.abs(xs[1] - xs[0]), h: Math.abs(ys[1] - ys[0])};
+}
+window.addEventListener("mousemove", (e) => {
+  if (!drag) return;
+  const r = view.getBoundingClientRect(), px = e.clientX - r.left, py = e.clientY - r.top;
+  drag.to = [px, py];
+  if (Math.hypot(px - drag.px, py - drag.py) < 4 && !drag.moved) return;
+  drag.moved = true;
+  draw();
+  const b = dragged(px, py);
+  ctx.strokeStyle = "#fff"; ctx.lineWidth = 1;
+  ctx.strokeRect(toX(b.x), toY(b.y), b.w * view.width * zoom.s, b.h * view.height * zoom.s);
+});
+window.addEventListener("mouseup", () => {
+  if (!drag) return;
+  const d = drag, b = d.moved ? dragged(...d.to) : null;
+  drag = null;
+  if (!b || b.w * view.width * zoom.s < 4 || b.h * view.height * zoom.s < 4) { draw(); return; }
+  if (d.found) {
+    mutate(() => { Object.assign(d.found.box, b); T.editBox(d.found.box); });
+    select(d.found.box);
+  } else {
+    const made = {label: "player", ...b, track_id: null, provenance: "labeller", markers: []};
+    const typed = buffer ? parseInt(buffer, 10) : null;
+    buffer = "";
+    mutate(() => {
+      made.track_id = typed && !T.idsOn(state()).has(typed) ? typed : T.carryId(win, frame(), made);
+      state().boxes.push(made);
+    });
+    select(made);
+    say(`new box, id ${made.track_id}`);
+  }
+  draw();
+});
+view.addEventListener("wheel", (e) => {
+  if (!win) return;
+  e.preventDefault();
+  const s = Math.max(1, Math.min(6, zoom.s * (e.deltaY < 0 ? 1.25 : 0.8)));
+  const x = e.offsetX / zoom.s + zoom.x - e.offsetX / s, y = e.offsetY / zoom.s + zoom.y - e.offsetY / s;
+  zoom = {s, x: Math.max(0, Math.min(view.width * (1 - 1 / s), x)), y: Math.max(0, Math.min(view.height * (1 - 1 / s), y))};
+  draw();
+}, {passive: false});
+
+start();
+</script>
+</body>
+</html>

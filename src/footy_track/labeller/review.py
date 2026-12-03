@@ -37,6 +37,7 @@ from footy_track.labeller.constants import (
     REVIEW_LABELS_SET,
 )
 from footy_track.labeller.names import safe_clip_name
+from footy_track.labeller.track_gt import line_id
 
 router = APIRouter()
 
@@ -379,14 +380,15 @@ async def review_correct(body: dict) -> dict:
     by = max(0.0, min(1.0, float(bbox["y"])))
     bw = max(0.0, min(1.0 - bx, float(bbox["w"])))
     bh = max(0.0, min(1.0 - by, float(bbox["h"])))
-    lines[line_indices[box_index]] = json.dumps(
-        {
-            "frame_index": frame_index,
-            "bbox": {"x": bx, "y": by, "w": bw, "h": bh},
-            "center": {"x": bx + bw / 2, "y": by + bh / 2},
-            "tags": [label, PROV_LABELLER],
-        }
-    )
+    corrected = {
+        "frame_index": frame_index,
+        "bbox": {"x": bx, "y": by, "w": bw, "h": bh},
+        "center": {"x": bx + bw / 2, "y": by + bh / 2},
+        "tags": [label, PROV_LABELLER],
+    }
+    if (tid := line_id(json.loads(lines[line_indices[box_index]]), label)) is not None:
+        corrected["track_id"] = tid
+    lines[line_indices[box_index]] = json.dumps(corrected)
     marks_dir.mkdir(parents=True, exist_ok=True)
     _write_text_atomic(jsonl_path, "\n".join(lines) + "\n")
     # Invalidate crop cache for this box
