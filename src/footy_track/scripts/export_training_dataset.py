@@ -14,6 +14,8 @@ export already does this for the ball.
 
 Negatives:
 
+* boxes recovered from Ball Check confirmations (source ``ball_check``, ``reviewed``) are
+  ordinary positives under the default ``--sources``;
 * a frame whose ball group is ``absent`` is written with no ball box (an empty label file when it has no
   other requested boxes): a true negative for the ball;
 * boxes the user marked ``not_ball`` in Ball Check are never positives and never a class. They are written
@@ -375,6 +377,17 @@ def _resolve_video_path(
             continue
         suffix = clip[len(prefix) :]  # e.g. "seg010" or "050"
         candidate = data_root / subdir / f"{real_prefix}{suffix}.mp4"
+        if candidate.is_file():
+            return candidate
+    # Clips that only have Ball Check verdicts (no sidecar video in --video-dir): the training
+    # miner's links, then the match's own segment dir (``<match>_segNNN``).
+    for candidate in (
+        data_root / "ball_train" / "clips" / f"{clip}.mp4",
+        data_root
+        / clip.rsplit("_", 1)[0]
+        / "split_video_broadcast_frames"
+        / f"{clip}.mp4",
+    ):
         if candidate.is_file():
             return candidate
     return None
