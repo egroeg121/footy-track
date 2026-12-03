@@ -65,7 +65,7 @@ def test_save_in_job_mode_keeps_hidden_machine_rows(client, fresh_session, gt_ma
         for b in hidden
     ]
     assert client.post("/edit", json={"idx": 2, "objects": visible + [new] + hid}).status_code == 200
-    s._do_flush()
+    s.flush_pending()  # runs the debounced flush AND cancels its timer (which would otherwise fire after teardown)
 
     out = [json.loads(x) for x in (gt_marks_dir / "clip_a.jsonl").read_text().splitlines()]
     key = lambda r: (r["frame_index"], tuple(r["tags"]), tuple(r["bbox"].values()))  # noqa: E731

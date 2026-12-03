@@ -30,6 +30,8 @@ must index the clip video the pipeline processes. These items come from ``track_
 
 A frame counts when ``complete`` with no unconfirmed (tier 3) player-class box, or ``not_broadcast`` (dropped). A
 window counts when all ``n_frames`` do; a match once :data:`MIN_COMPLETE_WINDOW_FRAC` of its ``n_windows`` do.
+A match's sample can grow (``ball_eval.track_sampler``): its items then carry the new ``n_windows`` / ``pi_window``,
+so the match is not counted again until the added windows are labelled (the cohort keeps its own weights).
 
 Scoring
 -------
@@ -366,11 +368,18 @@ class TrackAdapter:
         self.track_set, self.draws, self.seed = track_set, draws, seed
 
     def data(self, dv: snap.DatasetVersion, cohort: int | None = None) -> TrackData:
-        windows = None
-        if cohort is not None:
-            old = dv if cohort == dv.version else snap.load_version(dv.dataset, cohort, dv.path.parents[2])
-            windows = track_data(old, self.track_set).window_ids
-        return track_data(dv, self.track_set, windows=windows)
+        if cohort is None:
+            return track_data(dv, self.track_set)
+        old = dv if cohort == dv.version else snap.load_version(dv.dataset, cohort, dv.path.parents[2])
+        base = track_data(old, self.track_set)
+        data = track_data(dv, self.track_set, windows=base.window_ids)
+        # labels as they are now, weights as the cohort was drawn: a later release raises pi_window of every window
+        # of its match, which is right for the whole sample and wrong for the earlier subset
+        pi = {w.window_id: w.pi for ws in base.matches.values() for w in ws}
+        for ws in data.matches.values():
+            for w in ws:
+                w.pi = pi[w.window_id]
+        return data
 
     def evaluate(
         self, model: PipelineRun, dataset_version: snap.DatasetVersion, split: str, cohort: int | None = None

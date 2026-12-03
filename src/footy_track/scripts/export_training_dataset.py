@@ -44,6 +44,9 @@ The split is by clip (a clip never straddles two splits). Missing/invalid regist
 before anything is queried or written. The manifest reports emitted frames by label state, split and
 class.
 
+Frames of a sampled evaluation set (track windows, ball panel) are never written to ``train/`` or ``val/``, whatever
+the registers say (skip reason ``eval_sampled``).
+
 Leakage guard (the critical requirement): every clip used by the ball_eval
 harness is excluded from every split. The harness eval set is the set of clips
 that have a GT ``.jsonl`` sidecar under ``--eval-dir`` (default
@@ -204,6 +207,14 @@ def _query_ball_detections(
         include_rejected=include_rejected,
         collapse_ball=True,
     )
+
+
+def _query_eval_sampled(store: FeatureStore) -> set[tuple[str, int]]:
+    """``{(canonical clip, frame)}`` of the sampled evaluation frames: track windows and the ball panel."""
+    df = store.query(
+        "SELECT game_id, frame_index FROM track_frame UNION SELECT game_id, frame_index FROM panel_frame"
+    )
+    return {(canonical_clip_id(r.game_id), int(r.frame_index)) for r in df.itertuples()}
 
 
 def _query_frame_states(store: FeatureStore):
@@ -750,6 +761,7 @@ def export(  # noqa: PLR0912, PLR0915
     excluded_boxes += heldout_boxes
 
     skipped: dict[str, int] = defaultdict(int)
+    eval_sampled = _query_eval_sampled(store)
     frames_by_clip: dict[str, list[dict]] = defaultdict(list)
     for r in states.itertuples():
         clip = r.game_id
@@ -763,7 +775,10 @@ def export(  # noqa: PLR0912, PLR0915
         else:
             qualifies = bool(r.is_complete)
             reason = _frame_skip_reason(r.ball_state, r.player_state)
-        if not qualifies:
+        if clip not in test_clips and (canonical_clip_id(clip), int(r.frame_index)) in eval_sampled:
+            # sampled evaluation frames never train, even if the registers no longer call their match held out
+            skipped["eval_sampled"] += 1
+        elif not qualifies:
             skipped[reason] += 1
         elif key in unrequested:
             skipped["unrequested_labels"] += 1
