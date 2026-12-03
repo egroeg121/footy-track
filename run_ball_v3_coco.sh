@@ -18,6 +18,6 @@ VP=$!
 PYTHONPATH=$PWD/src ~/code/jobs-cache/footy-venv/bin/python -m footy_track.scripts.train_object_detector \
   --model "$PT" \
   --local-dataset ~/footy/staging/ball_v3 --imgsz 1920 --rect --batch 1 --epochs 40 --patience 15 --freeze 0 \
-  --optimizer AdamW --lr0 1e-4 --workers 4 --cache none --device 0 \
+  --optimizer AdamW --lr0 1e-4 --warmup-bias-lr 0.0 --workers 4 --cache none --device 0 \
   --project ~/footy/runs/ball_train --name-prepend ball_v3_b "$@" 2>&1 | tee ball_v3_b.log
 kill $VP 2>/dev/null

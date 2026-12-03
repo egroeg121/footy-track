@@ -63,6 +63,20 @@ def model_label(model_name: str) -> str:
     return f"{path.parent.name}_{stem}" if path.parent.name else stem
 
 
+def resolve_warmup_bias_lr(
+    optimizer: str, warmup_bias_lr: float | None
+) -> float | None:
+    """Warmup LR for the bias group; ``None`` means "leave ultralytics' own handling".
+
+    Ultralytics ramps the bias group *down* from ``warmup_bias_lr`` (default 0.1) to ``lr0`` and
+    zeroes it only for ``optimizer=auto``. With an explicit optimizer the 0.1 stays, 1000x a
+    fine-tuning ``lr0`` of 1e-4, which wrecks the checkpoint. So default those to 0.0.
+    """
+    if warmup_bias_lr is not None:
+        return warmup_bias_lr
+    return None if optimizer == "auto" else 0.0
+
+
 def train_detector(
     model_name: str,
     dataset_version: int,
@@ -82,6 +96,7 @@ def train_detector(
     patience: int = 100,
     optimizer: str = "auto",
     lr0: float = 0.01,
+    warmup_bias_lr: float | None = None,
 ):
     """
     Downloads a dataset from Roboflow (or uses a local path) and trains a YOLO detector.
@@ -94,6 +109,7 @@ def train_detector(
         name_prepend (str): A string to prepend to the run name.
         local_dataset (str | None): If set, use this local YOLOv8-format dataset
             directory (containing ``data.yaml``) instead of downloading from Roboflow.
+        warmup_bias_lr (float | None): Bias-group warmup LR; see ``resolve_warmup_bias_lr``.
     """
     if local_dataset:
         dataset_location = local_dataset
@@ -129,6 +145,9 @@ def train_detector(
     print(f"Starting training for run: {run_name}")
     model = YOLO(model_path)
 
+    warmup_bias_lr = resolve_warmup_bias_lr(optimizer, warmup_bias_lr)
+    extra = {} if warmup_bias_lr is None else {"warmup_bias_lr": warmup_bias_lr}
+
     # Train the model
     results = model.train(
         data=os.path.join(dataset_location, "data.yaml"),
@@ -149,6 +168,7 @@ def train_detector(
         patience=patience,
         optimizer=optimizer,
         lr0=lr0,
+        **extra,
     )
     print("Training complete.")
     print(f"Model and results saved to: {results.save_dir}")
@@ -270,6 +290,13 @@ if __name__ == "__main__":
         default=0.01,
         help="Initial LR (ignored by --optimizer auto).",
     )
+    parser.add_argument(
+        "--warmup-bias-lr",
+        type=float,
+        default=None,
+        help="Bias-group warmup LR. Default: 0.0 with an explicit --optimizer (ultralytics would "
+        "keep 0.1); with 'auto' ultralytics sets it itself.",
+    )
 
     args = parser.parse_args()
 
@@ -292,4 +319,5 @@ if __name__ == "__main__":
         patience=args.patience,
         optimizer=args.optimizer,
         lr0=args.lr0,
+        warmup_bias_lr=args.warmup_bias_lr,
     )
