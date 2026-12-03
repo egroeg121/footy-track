@@ -73,9 +73,10 @@ def video_dirs() -> list[Path]:
 
 
 def eval_clip_games(dv: DatasetVersion, split: str = "eval_all") -> dict[str, set[str]]:
-    """``{canonical clip: {game_id (video stem) of its items}}`` for the eval items of ``dv``."""
+    """``{canonical clip: {game_id (video stem) of its items}}`` for the eval items of ``dv``, evaluation-panel
+    items included: ``panel_eval`` needs detections (and tracker context) on every frame of their segment clips."""
     out: dict[str, set[str]] = defaultdict(set)
-    for r in dv.select(split):
+    for r in dv.select(split, panel="include"):
         out[r["clip"]].add(r["game_id"])
     return dict(out)
 
@@ -104,7 +105,7 @@ def plan(dv: DatasetVersion) -> dict[str, Any]:
     games = eval_clip_games(dv)
     videos, missing = resolve_videos(games, video_dirs())
     frames: dict[str, list[int]] = defaultdict(list)
-    for r in dv.select("eval_all"):
+    for r in dv.select("eval_all", panel="include"):
         frames[r["clip"]].append(int(r["frame_index"]))
     return {
         "dataset": dv.dataset, "version": dv.version, "snapshot_dir": str(dv.path),

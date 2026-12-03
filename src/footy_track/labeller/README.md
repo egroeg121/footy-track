@@ -2177,9 +2177,29 @@ A **sampled frame** is a frame of a panel window. `ingest_all --marks-dir` does 
   - Tests: `::test_panel_items_carry_sampling_metadata_and_unlabelled_frames_are_distinct`,
     `::test_hashes_of_other_items_do_not_change_and_rerun_is_idempotent`, `::test_missing_marks_dir_warns_and_keeps_the_stored_panel_rows`
 - **LAB-1503** (MUST) Pooled metrics never include panel items: `DatasetVersion.select` leaves them out unless asked
-  (`panel="only"` / `"include"`), so the eval adapters, contamination counts and the detector GPU pass are unchanged by them. The
-  manifest counts them in `counts.panel_by_split`; the dataset size counts include them.
-  - Tests: `::test_pooled_adapters_and_detector_run_leave_panel_items_out`
+  (`panel="only"` / `"include"`), so the pooled eval adapters and contamination counts are unchanged by them. The detector GPU pass
+  does cover their clips (LAB-1508). The manifest counts them in `counts.panel_by_split`; the dataset size counts include them.
+  - Tests: `::test_pooled_adapters_leave_panel_items_out_but_detector_run_covers_them`
+
+## 19p. Weighted panel scores of the ball detector and trackers (LAB-1504..1508)
+
+Code: `datasets/panel_eval.py`, `ball_eval/panel_score.py`, `datasets/detector_run.py`. Tests: `tests/datasets/test_panel_eval.py`.
+Details and metric names: `docs/design/datasets_and_progress.md` section 9.
+
+- **LAB-1504** (MUST) The panel is scored from the items of one `tracking` version by the `panel_score` estimator (Horvitz-Thompson
+  with `pi = n_windows / n_windows_total`, match-averaged headline, bootstrap CIs, blind-only beside all), giving the same numbers as
+  scoring the panel files and sidecars. Rows go to `eval_result` under split `eval_heldout_match` with a `panel_` metric prefix.
+  - Tests: `::test_scores_from_items_equal_scores_from_the_panel_files`, `::test_pooling_is_match_averaged_and_horvitz_thompson_weighted`
+- **LAB-1505** (MUST) A window counts only when all 5 frames are labelled (`not_broadcast` is a label, and is out of the estimate); a
+  match counts only once at least 90 % of its sampled windows do.
+  - Tests: `::test_only_complete_windows_of_complete_matches_count`
+- **LAB-1506** (MUST) Each score is also recorded on a fixed cohort: the windows that counted in the first version where any match did.
+  - Tests: `::test_cohort_keeps_the_same_windows_while_the_panel_grows`
+- **LAB-1507** (MUST) Trackers are replayed over every frame of each segment clip and read at the sampled frames. A model that did not
+  process every counted frame is not scored (it never scores as a miss).
+  - Tests: `::test_cache_models_replay_the_whole_clip_and_refuse_unprocessed_frames`
+- **LAB-1508** (MUST) The detector GPU pass (`detector_run`) covers every frame of the panel's segment clips.
+  - Tests: `test_eval_panel_ingest.py::test_pooled_adapters_leave_panel_items_out_but_detector_run_covers_them`
 
 ## 15. Traceability summary
 
@@ -2214,7 +2234,8 @@ A **sampled frame** is a frame of a panel window. `ingest_all --marks-dir` does 
 | 19k. Job suggestions (LAB-1479) | 1 | 1 | 0 | 0 |
 | 19l. Panel player pre-fill (LAB-1480..1482) | 3 | 2 | 0 | 1 |
 | 19o. Eval panel in the tracking dataset (LAB-1500..1503) | 4 | 4 | 0 | 0 |
-| **Total** | **184** | **140** | **9** | **35** |
+| 19p. Weighted panel scores (LAB-1504..1508) | 5 | 5 | 0 | 0 |
+| **Total** | **189** | **145** | **9** | **35** |
 
 Open items: 4 (OPEN-1..4) + 1 fixed on main (undo provenance, `95b60cc`).
 Test suite: 138 tests in `tests/labeller/` (all green), plus the

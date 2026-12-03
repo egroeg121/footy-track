@@ -206,7 +206,7 @@ def test_hashes_of_other_items_do_not_change_and_rerun_is_idempotent(
     assert run(panel_world).unchanged
 
 
-def test_pooled_adapters_and_detector_run_leave_panel_items_out(panel_world):
+def test_pooled_adapters_leave_panel_items_out_but_detector_run_covers_them(panel_world):
     run(panel_world)
     res = snap.bump("tracking", panel_world.db, panel_world.ds_root)
     assert res.manifest["counts"]["panel_by_split"] == {splits.EVAL_HELDOUT: 4}
@@ -225,9 +225,8 @@ def test_pooled_adapters_and_detector_run_leave_panel_items_out(panel_world):
         dv.select(panel="yes")
     gts = ea.BallTrackerAdapter()._gts(ea._items(dv, splits.EVAL_HELDOUT, None))  # noqa: SLF001
     assert PANEL_CLIP not in gts and set(gts[CLIP].marks["human"]) == {0}
-    assert (
-        PANEL_CLIP not in eval_clip_games(dv) and PANEL_CLIP not in plan(dv)["missing"]
-    )
+    # the detector pass does cover panel clips: panel_eval needs predictions on their frames
+    assert PANEL_CLIP in eval_clip_games(dv) and PANEL_CLIP in plan(dv)["missing"]
 
 
 def test_non_heldout_panel_is_refused_before_anything_is_written(panel_world):
