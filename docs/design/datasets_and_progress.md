@@ -261,6 +261,36 @@ python -m footy_track.datasets.panel_eval --version N --cache <FOOTY_DATA>/ball_
 
 The nightly (jobs repo `footy_nightly_eval.py eval-cpu`) records the rows.
 
+### Eval panel players (tracking)
+
+`datasets/panel_players_eval.py` scores the detector's player-side classes on the same panel windows, on the CPU,
+from the stored all-class detections (`dets/<clip>.npz`) of the same detector pass. Sample, weights
+(`pi = n_windows / n_windows_total`), match-averaged headline, 90 % match rule and cohorts are as above.
+
+* **Ground truth.** Only frames with the explicit `players_complete` marker ("all players boxed", `P`) and no
+  unconfirmed machine box. Boxes alone prove nothing: pre-filled frames have them before anyone looks.
+  `not_broadcast` frames are dropped. The `player_label` job of a match covers every sampled frame (a window that is
+  all `not_broadcast` is left out of the job and needs no work), so no second sampling stage exists.
+* **Missing data.** As for the ball, incomplete windows of a counted match (at most 10 %) are treated as missing at
+  random. Blind windows take far longer to label, so finish a match before reading its numbers.
+* **Classes.** `player`, `referee`, `coach`: ground-truth label against the detector label of the same name.
+  `player_sub` / `person` ground truth is an ignore region. Jobs ask for every player, referee and coach; matches
+  labelled before this asked for players and referees, so coach precision there is only a lower bound.
+* **Matching.** Greedy IoU >= 0.5; precision / recall at confidence >= 0.3; AP50 (101-point) over all detections.
+* **Blind control and anchoring.** `payload.panel.player_prefill` = `blind` windows were never pre-filled
+  (`ball_eval/player_regime.py`). Pre-filled boxes came from the production detector at 1280 px, and an accepted
+  proposal matches it exactly, so for that detector and its relatives **only the blind numbers are honest**.
+  `panel_players_anchor_gap_<class>_<metric>` = shown minus blind, averaged over matches with both. Matches
+  pre-filled before the control have no blind window.
+* **Metrics.** `panel_players_[blind_][fw_]<class>_<precision|recall|ap50>` plus `_lo` / `_hi`;
+  `panel_players_[blind_]<class>_n_gt`, `n_matches`, `n_windows`, `n_frames`; `panel_players_n_matches_incomplete`;
+  `panel_players_n_empty_frames` (complete frames with nobody boxed: check these).
+
+```
+python -m footy_track.datasets.panel_players_eval --status                       # labelling progress per match
+python -m footy_track.datasets.panel_players_eval --version N --dets <FOOTY_DATA>/ball_tracking_cache/<sha12>/dets
+```
+
 ### Broadcast eval: random vs edge strata
 
 Broadcast review frames are not a random sample. `broadcast_select.select` picks the frames nearest

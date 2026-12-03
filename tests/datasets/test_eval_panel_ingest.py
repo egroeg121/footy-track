@@ -10,6 +10,7 @@ from PIL import Image
 
 from footy_track import splits
 from footy_track.ball_eval import panel as P
+from footy_track.ball_eval import player_regime as R  # noqa: N812
 from footy_track.datasets import eval_adapters as ea
 from footy_track.datasets import snapshot as snap
 from footy_track.datasets.detector_run import eval_clip_games, plan
@@ -301,3 +302,22 @@ def test_training_export_never_contains_panel_frames(panel_world, tmp_path):
     exported = [p.name for p in (tmp_path / "out" / "images").rglob("*.jpg")]
     assert exported and not any(n.startswith("hmatch") for n in exported)
     assert not {CLIP, PANEL_CLIP} & (set(m["train_clips"]) | set(m["val_clips"]))
+
+
+def test_player_prefill_regime_reaches_the_payload_and_a_dirty_blind_window_is_demoted(panel_world):
+    root = panel_world.root
+    doc = json.loads(P.panel_path("hmatch", "ball-eval-v1", root).read_text())
+    w0, w1 = (w["window_id"] for w in doc["windows"])
+    # window 0 has a hand-drawn player box only; window 1 holds a machine box (frame 20 of the panel-only clip)
+    record = R.record_path("hmatch", "ball-eval-v1", root)
+    record.parent.mkdir(parents=True)
+    record.write_text(json.dumps({"schema": R.SCHEMA, "windows": {w0: "blind", w1: "blind"}}))
+    report = run(panel_world)
+    payloads = {
+        (i.game_id, i.frame_index): json.loads(i.payload)
+        for i in items(panel_world).values()
+        if is_panel_item({"payload": i.payload})
+    }
+    assert payloads[CLIP, 10]["panel"]["player_prefill"] == "blind"
+    assert payloads[PANEL_CLIP, 20]["panel"]["player_prefill"] == "shown"
+    assert any("recorded blind" in w for w in report.warnings)

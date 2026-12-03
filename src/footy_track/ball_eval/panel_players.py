@@ -27,6 +27,10 @@ for person boxes) to the dataset's sidecars as MACHINE rows::
 * Writes use the same temp file + fsync + ``os.replace`` as ``/review/correct`` (the labeller takes no file
   lock on sidecars), after re-checking that the file did not change while we merged (retry otherwise).
 
+BLIND CONTROL: a seeded share of the windows (``player_regime.BLIND_FRAC``, ``--blind-frac``) is never pre-filled,
+so anchoring on the machine boxes can be measured. The draw is stored before any box is written
+(``player_regime``); ``job`` copies it onto each item (``sampling.player_prefill``) and refuses a match without it.
+
 HELDOUT RULE: the frames are eval-only inference; nothing is trained or cached. ``prefill`` refuses a match
 that is not registered heldout.
 
@@ -48,6 +52,7 @@ from pathlib import Path
 
 from footy_track.ball_eval import panel as P  # noqa: N812
 from footy_track.ball_eval import panel_suggest as PS  # noqa: N812
+from footy_track.ball_eval import player_regime as R  # noqa: N812
 from footy_track.labeller.constants import (
     NOT_BROADCAST_TAG,
     PLAYERS_COMPLETE_TAG,
@@ -55,7 +60,7 @@ from footy_track.labeller.constants import (
     PROV_YOLO,
 )
 
-PREFILL_TAG = "prefill:rtdetr"
+PREFILL_TAG = R.PREFILL_TAG
 PERSON_CONF = 0.3
 LABELS = ("player", "referee")
 IMGSZ = 1280
@@ -224,12 +229,20 @@ def prefill_match(
     detect: DetectFn,
     root: Path | None = None,
     log: Callable[[str], None] = print,
+    blind_frac: float = R.BLIND_FRAC,
 ) -> dict:
-    """Detect + write for every window frame of ``match``'s panel. Returns a per-clip report."""
+    """Detect + write for every frame of ``match``'s panel windows outside the blind control. Returns a per-clip
+    report. ``blind_frac`` only applies when the match has no stored draw yet."""
     P.require_heldout(match)
     doc = P.read_panel(P.panel_path(match, panel_version, root))
+    regimes = R.ensure(doc, marks_dir, root=root, blind_frac=blind_frac)["windows"]  # stored before any write
     targets = PS.panel_frames(doc)  # windows only: the ``__b`` QA aliases are not in here
-    report: dict = {"match": match, "clips": {}, "frames": 0, "players": 0, "referees": 0}
+    blind = {(w["clip"], int(f)) for w in doc["windows"] if regimes.get(w["window_id"]) == R.BLIND for f in w["frames"]}
+    targets = {c: kept for c, fr in targets.items() if (kept := [f for f in fr if (c, f) not in blind])}
+    report: dict = {
+        "match": match, "clips": {}, "frames": 0, "players": 0, "referees": 0, "blind_frames": len(blind),
+        "blind_windows": sorted(w for w, r in regimes.items() if r == R.BLIND),
+    }
     for clip, frames in targets.items():
         sidecar = marks_dir / f"{clip}.jsonl"
         if not sidecar.exists():
@@ -267,11 +280,14 @@ def not_broadcast_frames(marks_dir: Path, clip: str) -> set[int]:
     return out
 
 
-def job_body(doc: dict, not_broadcast: dict[str, set[int]] | None = None) -> dict:
+def job_body(
+    doc: dict, not_broadcast: dict[str, set[int]] | None = None, regimes: dict[str, str] | None = None
+) -> dict:
     """One ``player_label`` job per panel: one item per window (``frame_start..frame_end`` step).
 
     A window whose frames are ALL ``not_broadcast`` (George marked them so) is left out: those frames can never be
-    completed, and the job would sit below 100 % forever. ``not_broadcast`` is ``{clip: {frames}}``."""
+    completed, and the job would sit below 100 % forever. ``not_broadcast`` is ``{clip: {frames}}``.
+    ``regimes`` (``player_regime.window_regimes``) records each item's ``sampling.player_prefill``."""
     nb = not_broadcast or {}
     windows = [w for w in doc["windows"] if not set(w["frames"]) <= nb.get(w["clip"], set())]
     n_frames = sum(len(w["frames"]) for w in windows)
@@ -282,19 +298,30 @@ def job_body(doc: dict, not_broadcast: dict[str, set[int]] | None = None) -> dic
             "frame_end": w["frame_end"],
             "step": w["step"],
             "stratum": doc["match"],
-            "sampling": {"regime": "eval", "panel": doc["panel_version"], "match": doc["match"], "window_id": w["window_id"]},
+            "sampling": {
+                "regime": "eval", "panel": doc["panel_version"], "match": doc["match"], "window_id": w["window_id"],
+                "player_prefill": (regimes or {}).get(w["window_id"], R.SHOWN),
+            },
         }
         for w in windows
     ]
+    n_blind = sum(i["sampling"]["player_prefill"] == R.BLIND for i in items)
+    blind_note = (
+        f" {n_blind} of the {len(windows)} windows have NO pre-filled boxes on purpose (blind control): draw every "
+        "person there before pressing P."
+        if n_blind
+        else ""
+    )
     return {
         "title": f"Player boxes (eval): {doc['match']}",
         "kind": "player_label",
         "dataset": P.dataset_name(doc["panel_version"]),
         "items": items,
         "why": (
-            f"Box every player and referee on the {n_frames} ball-panel frames of {doc['match']} "
+            f"Box every player, referee and coach on the {n_frames} ball-panel frames of {doc['match']} "
             f"({len(windows)} windows). Machine boxes (RT-DETR, conf >= 0.3) are pre-filled and drawn dotted: "
             "fix them (drag, delete, add), then P when every person is boxed. Eval data: never training."
+            + blind_note
         ),
         "device": "laptop",  # ~15 tiny boxes per full 1920 px frame: fixing them needs a laptop
         "priority": 2,
@@ -325,6 +352,10 @@ def main(argv: list[str] | None = None) -> int:
             sp.add_argument("--weights", type=Path, default=None)
             sp.add_argument("--device", default="cpu")
             sp.add_argument("--report", type=Path, default=None, help="write the JSON report here")
+            sp.add_argument(
+                "--blind-frac", type=float, default=R.BLIND_FRAC,
+                help="share of windows without pre-fill (only for a match with no stored draw)",
+            )
         else:
             sp.add_argument("--url", default=None, help="labeller URL (default $FOOTY_LABELLER_URL)")
     a = ap.parse_args(argv)
@@ -335,7 +366,10 @@ def main(argv: list[str] | None = None) -> int:
         det = RtDetrPersons(a.weights, device=a.device)
         reports = []
         for m in a.match:
-            rep = prefill_match(m, panel_version=a.panel_version, marks_dir=marks, clips_dir=clips, detect=det, root=a.root)
+            rep = prefill_match(
+                m, panel_version=a.panel_version, marks_dir=marks, clips_dir=clips, detect=det, root=a.root,
+                blind_frac=a.blind_frac,
+            )
             rep["detector_sha8"] = det.sha8
             rep["dropped_other_classes"] = dict(det.dropped)
             reports.append(rep)
@@ -352,7 +386,11 @@ def main(argv: list[str] | None = None) -> int:
     for m in a.match:
         doc = P.read_panel(P.panel_path(m, a.panel_version, a.root))
         marks, _clips = _dataset_dirs(a.dataset)
-        body = job_body(doc, {c: not_broadcast_frames(marks, c) for c in {w["clip"] for w in doc["windows"]}})
+        regimes = R.window_regimes(m, a.panel_version, a.root)
+        if not regimes:
+            print(f"{m}: no blind-control record; run `panel_players prefill --match {m}` first", file=sys.stderr)
+            return 1
+        body = job_body(doc, {c: not_broadcast_frames(marks, c) for c in {w["clip"] for w in doc["windows"]}}, regimes)
         job = jobs_client.submit(
             body["title"], body["kind"], body["items"], dataset=a.dataset, why=body["why"],
             device=body["device"], priority=body["priority"], key=body["key"],

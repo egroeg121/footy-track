@@ -90,6 +90,9 @@ def test_hidden_machine_boxes_never_undo_no_ball_or_not_broadcast():
     html = (Path(__file__).resolve().parents[2] / "src/footy_track/labeller/web/index.html").read_text()
     assert "skipMarked" in html and "(visibleOnly || skipMarked) ? vis : vis.concat(hiddenMachine)" in html
     assert 'if (boxLayer.find(".box").length || hiddenMachine.length)' not in html
+    # a no_ball mark is about the ball only: player boxes neither clear it nor are dropped with it
+    assert "hiddenMachine = hiddenMachine.filter(o => !BALL_LABELS.has(o.label))" in html
+    assert 'some(r => BALL_LABELS.has(r.getAttr("label")))) noBallFrames.delete(viewFrame)' in html
 
 
 def test_job_bar_layout_is_stable_between_job_and_non_job_frames():
