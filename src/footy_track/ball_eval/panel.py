@@ -631,6 +631,21 @@ def _atomic_write(
         raise
 
 
+def _refuse_track_windows(doc: dict, root: Path | None) -> None:
+    """A frame cannot be in the ball panel and in a track window (``ball_eval.track_windows``): ingest would abort."""
+    from footy_track.ball_eval import track_windows as W  # noqa: N812, PLC0415
+
+    taken: dict[str, set[int]] = {}
+    for other in W.all_docs(root):
+        for w in other["windows"]:
+            taken.setdefault(canonical_clip_id(w["clip"]), set()).update(W.frames_of(w))
+    for w in doc["windows"]:
+        if both := taken.get(canonical_clip_id(w["clip"]), set()) & {int(f) for f in w["frames"]}:
+            raise PanelError(
+                f"{doc['match']}: panel frames {sorted(both)[:5]} of {w['clip']} are already in a track window"
+            )
+
+
 def write_panel(
     doc: dict, *, root: Path | None = None, force: bool = False
 ) -> tuple[Path, str]:
@@ -639,6 +654,7 @@ def write_panel(
     An existing file is never changed silently: an identical build is ``unchanged`` (idempotent), a different one
     raises :class:`PanelError` unless ``force`` (then the old file is kept as ``<match>.json.prev-<stamp>``).
     """
+    _refuse_track_windows(doc, root)
     path = panel_path(doc["match"], doc["panel_version"], root)
     path.parent.mkdir(parents=True, exist_ok=True)
     with open(path.with_name(path.name + ".lock"), "a") as lf:

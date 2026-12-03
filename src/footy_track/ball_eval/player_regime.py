@@ -16,6 +16,7 @@ The record sits in a sub-directory so code that lists the panel dir's ``*.json``
 from __future__ import annotations
 
 import json
+import math
 import random
 from collections.abc import Iterable
 from hashlib import sha1
@@ -53,6 +54,13 @@ def draw(doc: dict, blind_frac: float = BLIND_FRAC) -> set[str]:
     n = round(blind_frac * len(ids))  # 0 switches the control off
     rng = random.Random(seed(doc["panel_version"], doc["match"]))
     return {ids[i] for i in rng.sample(range(len(ids)), n)}
+
+
+def blind_position(index: int, blind_frac: float = BLIND_FRAC) -> bool:
+    """Whether the ``index``-th entry (0-based) of a RANDOMLY ORDERED, growing sample is blind: the positions are
+    fixed (at 25 %: 1, 5, 9, ...), so growth never changes an earlier draw, ``n`` entries hold ``round(frac * n)``
+    blind ones (halves round up: one of a 2-window pilot) and the random order makes the choice random."""
+    return math.floor((index + 1) * blind_frac + 0.5) > math.floor(index * blind_frac + 0.5)
 
 
 def _player_rows(lines: Iterable[str], frames: set[int]):

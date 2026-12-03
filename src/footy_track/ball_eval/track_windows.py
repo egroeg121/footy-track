@@ -5,23 +5,27 @@ The sampler (separate) emits one **window spec** per match; nothing here chooses
     {"schema": "track-window-spec/v1",
      "set": "track-eval-v1",            # sampling frame
      "match": "<match key>",            # stratum; must be a held-out match
-     "windows": [                       # ALL windows sampled in this match (n_windows = len)
+     "windows": [                       # ALL windows sampled in this match so far (n_windows = len)
        {"window_id": "<unique within the set>",
         "clip": "<clip stem>",          # sidecar / video name; frames index this video
         "video": "/path/to/<clip>.mp4",
         "frame_start": 0, "frame_end": 297, "step": 3,   # inclusive; 25 / 30 fps footage at about 10 Hz: 2 or 3
         "pi_window": 0.02}],            # inclusion probability, 0 < pi <= 1
-     "sampler": {...}}                  # optional provenance, stored unchanged
+     "sampler": {...}}                  # optional provenance, stored unchanged (``ball_eval.track_sampler``)
 
 Commands (``python -m footy_track.ball_eval.track_windows <cmd>``):
 
 ``create --spec F``      validate, draw the blind control once (``player_regime``: the same seeded share as the panel),
                          store ``<FD>/track_eval/<set>/<match>.json`` (append-only), link the clips and register the
-                         labeller dataset ``track_eval_v1`` (``"ingest": "track_eval"``).
+                         labeller dataset ``track_eval_v1`` (``"ingest": "track_eval"``). A spec that repeats the
+                         stored windows and appends more is a new **release**: the stored windows keep everything but
+                         ``pi_window``, which takes the spec's (larger) value; ``n_windows`` becomes the new total.
 ``prefill --match M``    propose boxes and ids on the non-blind windows nobody has worked on, from a stored pipeline run
                          (``--runs <out>/<weights sha12>/<config>``) or by running ``LapTracker`` over stored detections
-                         (``--dets <detector_run dets dir>``). Never runs a model.
-``job --match M``        submit the ``track_label`` job (``--dry-run`` prints it).
+                         (``--dets <detector_run dets dir>``). Never runs a model. ``--only-unfilled`` leaves windows
+                         that already got proposals alone.
+``job --match M``        submit one ``track_label`` job per release, holding that release's windows (a release that
+                         has its job already is not submitted again). ``--release R`` picks one, ``--dry-run`` prints.
 
 Rules (fail closed): match and clips held out; windows of all sets disjoint, and disjoint from the ball evaluation
 panel's sampled frames (one item cannot belong to both).
@@ -30,9 +34,12 @@ panel's sampled frames (one item cannot belong to both).
 from __future__ import annotations
 
 import argparse
+import contextlib
+import fcntl
 import json
 import os
 import sys
+from collections.abc import Iterator
 from pathlib import Path
 
 from footy_track import splits
@@ -53,7 +60,8 @@ PREFILL_PIPELINE = "prefill:pipeline"
 PREFILL_LAP = "prefill:lap"
 #: detections below this are not proposed (the pipeline's own player threshold)
 PREFILL_CONF = 0.5
-_CORE = ("window_id", "clip", "frame_start", "frame_end", "step", "pi_window")
+#: what makes a stored window the same window in a later release
+_IDENTITY = ("window_id", "clip", "frame_start", "frame_end", "step")
 
 
 class TrackWindowError(P.PanelError):
@@ -88,6 +96,21 @@ def frames_of(window: dict) -> list[int]:
             int(window["step"]),
         )
     )
+
+
+@contextlib.contextmanager
+def locked(path: Path) -> Iterator[None]:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "a") as f:
+        fcntl.flock(f, fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(f, fcntl.LOCK_UN)
+
+
+def _match_lock(match: str, track_set: str, root: Path | None):
+    return locked(set_dir(track_set, root) / f"{match}.json.lock")
 
 
 def read_doc(path: Path) -> dict:
@@ -239,7 +262,8 @@ def _sidecar_lines(path: Path) -> list[str]:
 def create(
     spec: dict, *, root: Path | None = None, blind_frac: float = R.BLIND_FRAC
 ) -> dict:
-    """Store the window set of ``spec`` (once) and make it labellable. The same spec again is a no-op."""
+    """Store the window set of ``spec`` and make it labellable. The same spec again is a no-op; a spec that appends
+    windows to the stored ones is the next release (module docstring); anything else is refused."""
     if not isinstance(spec, dict) or spec.get("schema") != SPEC_SCHEMA:
         raise TrackWindowError(f"the spec must have schema {SPEC_SCHEMA!r}")
     track_set, match = str(spec.get("set") or ""), str(spec.get("match") or "")
@@ -249,52 +273,127 @@ def create(
         raise TrackWindowError(f"blind fraction {blind_frac} is not within 0..1")
     windows = [_check_window(w, i) for i, w in enumerate(spec["windows"])]
     require_heldout(match, {w["clip"] for w in windows})
-    path = doc_path(match, track_set, root)
-    if path.is_file():
-        old = read_doc(path)
-        if [[w[k] for k in _CORE] for w in old["windows"]] != [
-            [w[k] for k in _CORE] for w in windows
-        ]:
-            raise TrackWindowError(
-                f"{path} already holds a different window set (append-only: use a new set name)"
+    with _match_lock(match, track_set, root):
+        path = doc_path(match, track_set, root)
+        old = read_doc(path) if path.is_file() else None
+        kept = old["windows"] if old else []
+        if old:
+            _check_growth(path, old, windows, spec)
+        if old and len(windows) == len(kept):
+            _link_clips(kept, clips_dir(track_set, root))
+            register_dataset(track_set, root)
+            return old
+        _check_disjoint(match, track_set, windows, root)
+        new = windows[len(kept) :]
+        for w in new:
+            info = probe(Path(w["video"]))
+            if w["frame_end"] >= info["frames"]:
+                raise TrackWindowError(
+                    f"{w['window_id']}: frame {w['frame_end']} is past the video ({info['frames']})"
+                )
+            w.update(
+                width=info["width"], height=info["height"], fps=round(info["fps"], 3)
             )
-        _link_clips(old["windows"], clips_dir(track_set, root))
+        frac = old["blind_frac"] if old else blind_frac
+        blind = _blind_ids(spec, old, windows, track_set, match, frac)
+        marks = marks_dir(track_set, root)
+        release = len(_releases(old)) + 1 if old else 1
+        for w in new:
+            machine = R.has_machine_boxes(
+                _sidecar_lines(marks / f"{w['clip']}.jsonl"), set(frames_of(w))
+            )
+            w["prefill"] = (
+                R.BLIND if w["window_id"] in blind and not machine else R.SHOWN
+            )
+            w["prefill_source"] = None
+            w["release"] = release
+        # the weights of the earlier windows are those of the sample as it now is
+        stored = [
+            {**o, "pi_window": w["pi_window"]}
+            for o, w in zip(kept, windows, strict=False)
+        ] + new
+        now, sha = P.now_iso(), P.code_sha()
+        entry = {
+            "release": release,
+            "n_windows": len(stored),
+            "added": len(new),
+            "created_at": now,
+            "code_sha": sha,
+        }
+        doc = {
+            "schema": SET_SCHEMA,
+            "set": track_set,
+            "match": match,
+            "n_windows": len(stored),
+            "windows": stored,
+            "sampler": spec.get("sampler"),
+            "blind_frac": frac,
+            "seed": R.seed(track_set, match),
+            "created_at": old["created_at"] if old else now,
+            "code_sha": sha,
+            "releases": [*(_releases(old) if old else []), entry],
+        }
+        _link_clips(stored, clips_dir(track_set, root))
+        P._atomic_write(path, doc, exclusive=old is None)  # noqa: SLF001
         register_dataset(track_set, root)
-        return old
-    _check_disjoint(match, track_set, windows, root)
-    for w in windows:
-        info = probe(Path(w["video"]))
-        if w["frame_end"] >= info["frames"]:
-            raise TrackWindowError(
-                f"{w['window_id']}: frame {w['frame_end']} is past the video ({info['frames']})"
-            )
-        w.update(width=info["width"], height=info["height"], fps=round(info["fps"], 3))
-    blind = R.draw(
-        {"panel_version": track_set, "match": match, "windows": windows}, blind_frac
-    )
-    marks = marks_dir(track_set, root)
-    for w in windows:
-        machine = R.has_machine_boxes(
-            _sidecar_lines(marks / f"{w['clip']}.jsonl"), set(frames_of(w))
+        return read_doc(path)
+
+
+def _releases(doc: dict) -> list[dict]:
+    return doc.get("releases") or [{"release": 1, "n_windows": doc["n_windows"]}]
+
+
+def _check_growth(path: Path, old: dict, windows: list[dict], spec: dict) -> None:
+    """``windows`` is the stored set, unchanged, optionally with more windows appended."""
+    kept = old["windows"]
+
+    def identity(rows: list[dict]) -> list[list]:
+        return [[w[k] for k in _IDENTITY] for w in rows]
+
+    if len(windows) < len(kept) or identity(windows[: len(kept)]) != identity(kept):
+        raise TrackWindowError(
+            f"{path} already holds a different window set (append-only: only new windows after the stored ones)"
         )
-        w["prefill"] = R.BLIND if w["window_id"] in blind and not machine else R.SHOWN
-        w["prefill_source"] = None
-    doc = {
-        "schema": SET_SCHEMA,
-        "set": track_set,
-        "match": match,
-        "n_windows": len(windows),
-        "windows": windows,
-        "sampler": spec.get("sampler"),
-        "blind_frac": blind_frac,
-        "seed": R.seed(track_set, match),
-        "created_at": P.now_iso(),
-        "code_sha": P.code_sha(),
+    pairs = [
+        (o["pi_window"], w["pi_window"]) for o, w in zip(kept, windows, strict=False)
+    ]
+    if len(windows) == len(kept):
+        if any(a != b for a, b in pairs):
+            raise TrackWindowError(
+                f"{path}: append-only: pi_window changes only when windows are added"
+            )
+        return
+    if any(b < a for a, b in pairs):
+        raise TrackWindowError(
+            f"{path}: adding windows cannot lower an inclusion probability"
+        )
+    frozen = (old.get("sampler") or {}).get("population_sha")
+    if frozen and (spec.get("sampler") or {}).get("population_sha") != frozen:
+        raise TrackWindowError(
+            f"{path}: the spec was drawn from another population than the stored windows"
+        )
+
+
+def _blind_ids(
+    spec: dict,
+    old: dict | None,
+    windows: list[dict],
+    track_set: str,
+    match: str,
+    frac: float,
+) -> set[str]:
+    """Blind-control window ids among the NEW windows. A randomly ordered spec (``sampler.order``) and every later
+    release go by position (``player_regime.blind_position``); another first spec by the seeded draw."""
+    if old is None and (spec.get("sampler") or {}).get("order") != "permutation":
+        return R.draw(
+            {"panel_version": track_set, "match": match, "windows": windows}, frac
+        )
+    first = len(old["windows"]) if old else 0
+    return {
+        w["window_id"]
+        for i, w in enumerate(windows)
+        if i >= first and R.blind_position(i, frac)
     }
-    _link_clips(windows, clips_dir(track_set, root))
-    P._atomic_write(path, doc, exclusive=True)  # noqa: SLF001
-    register_dataset(track_set, root)
-    return read_doc(path)
 
 
 # --------------------------------------------------------------------------------------------
@@ -401,14 +500,21 @@ def prefill(
     dets: Path | None = None,
     conf: float = PREFILL_CONF,
     marks: Path | None = None,
+    only_unfilled: bool = False,
 ) -> dict:
-    """Write proposals for every non-blind window nobody has worked on. Re-running replaces untouched proposals."""
-    from footy_track.labeller.review import _write_text_atomic  # noqa: PLC0415
-
+    """Write proposals for every non-blind window nobody has worked on. Re-running replaces untouched proposals
+    (unless ``only_unfilled``)."""
     if (runs is None) == (dets is None):
         raise TrackWindowError(
             "give exactly one of runs (pipeline outputs) and dets (stored detections)"
         )
+    with _match_lock(match, track_set, root):
+        return _prefill(match, track_set, root, runs, dets, conf, marks, only_unfilled)
+
+
+def _prefill(match, track_set, root, runs, dets, conf, marks, only_unfilled) -> dict:  # noqa: ANN001
+    from footy_track.labeller.review import _write_text_atomic  # noqa: PLC0415
+
     path = doc_path(match, track_set, root)
     doc = read_doc(path)
     marks = Path(marks or marks_dir(track_set, root))
@@ -423,6 +529,8 @@ def prefill(
     for w in doc["windows"]:
         if w["prefill"] == R.BLIND:
             report["blind"].append(w["window_id"])
+            continue
+        if only_unfilled and w.get("prefill_source"):
             continue
         sidecar = marks / f"{w['clip']}.jsonl"
         lines = _sidecar_lines(sidecar)
@@ -460,7 +568,39 @@ def prefill(
 # --------------------------------------------------------------------------------------------
 # job
 # --------------------------------------------------------------------------------------------
-def job_body(doc: dict) -> dict:
+def window_status(doc: dict, *, root: Path | None = None) -> list[dict]:
+    """Per window: ``{window_id, release, done, filled, blind}``; done = every frame is done in the track sidecar."""
+    marks = marks_dir(doc["set"], root)
+    out = []
+    for w in doc["windows"]:
+        frames = frames_of(w)
+        states = track_gt.parse_frames(
+            _sidecar_lines(marks / f"{w['clip']}.jsonl"), set(frames)
+        )
+        out.append(
+            {
+                "window_id": w["window_id"],
+                "release": w.get("release", 1),
+                "done": all(track_gt.frame_done(states.get(f)) for f in frames),
+                "filled": bool(w.get("prefill_source")),
+                "blind": w["prefill"] == R.BLIND,
+            }
+        )
+    return out
+
+
+def releases_of(doc: dict) -> list[int]:
+    return sorted({w.get("release", 1) for w in doc["windows"]})
+
+
+def job_body(doc: dict, release: int | None = None) -> dict:
+    """The ``track_label`` job of one release (default: the latest), holding only that release's windows."""
+    release = releases_of(doc)[-1] if release is None else release
+    windows = [w for w in doc["windows"] if w.get("release", 1) == release]
+    if not windows:
+        raise TrackWindowError(
+            f"{doc['match']}: no release {release} (there are {releases_of(doc)})"
+        )
     items = [
         {
             "clip": w["clip"],
@@ -473,17 +613,18 @@ def job_body(doc: dict) -> dict:
                 "player_prefill": w["prefill"],
             },
         }
-        for w in doc["windows"]
+        for w in windows
     ]  # fmt: skip
-    n_frames = sum(w["n_frames"] for w in doc["windows"])
-    n_blind = sum(w["prefill"] == R.BLIND for w in doc["windows"])
+    n_frames = sum(w["n_frames"] for w in windows)
+    n_blind = sum(w["prefill"] == R.BLIND for w in windows)
     blind = (
         f" {n_blind} window(s) have NO proposals on purpose (blind control): draw every player and referee there."
         if n_blind
         else ""
     )
     return {
-        "title": f"Player track ids (eval): {doc['match']}",
+        "title": f"Player track ids (eval): {doc['match']}"
+        + (f" (release {release})" if release > 1 else ""),
         "kind": "track_label",
         "dataset": dataset_name(doc["set"]),
         "items": items,
@@ -494,7 +635,8 @@ def job_body(doc: dict) -> dict:
         ),
         "device": "laptop",
         "priority": 2,
-        "key": f"track-label/{doc['set']}/{doc['match']}",
+        "key": f"track-label/{doc['set']}/{doc['match']}"
+        + (f"/r{release}" if release > 1 else ""),
     }
 
 
@@ -529,7 +671,14 @@ def main(argv: list[str] | None = None) -> int:
                 help="detector_run dets/ directory (LapTracker over it)",
             )
             sp.add_argument("--conf", type=float, default=PREFILL_CONF)
+            sp.add_argument("--only-unfilled", action="store_true")
         else:
+            sp.add_argument(
+                "--release",
+                type=int,
+                default=None,
+                help="only this release (default: all)",
+            )
             sp.add_argument(
                 "--url", default=None, help="labeller URL (default $FOOTY_LABELLER_URL)"
             )
@@ -556,32 +705,39 @@ def main(argv: list[str] | None = None) -> int:
                         runs=a.runs,
                         dets=a.dets,
                         conf=a.conf,
+                        only_unfilled=a.only_unfilled,
                     )
                 )
             )
         else:
-            body = job_body(read_doc(doc_path(a.match, a.track_set, a.root)))
+            doc = read_doc(doc_path(a.match, a.track_set, a.root))
+            wanted = [a.release] if a.release is not None else releases_of(doc)
+            bodies = [job_body(doc, r) for r in wanted]
             if a.dry_run:
-                print(json.dumps(body, indent=2))
+                print(json.dumps(bodies[0] if len(bodies) == 1 else bodies, indent=2))
                 return 0
             from footy_track.labeller import jobs_client  # noqa: PLC0415
 
             if a.url:
                 os.environ["FOOTY_LABELLER_URL"] = a.url
                 jobs_client.DEFAULT_URL = a.url
-            job = jobs_client.submit(
-                body["title"], body["kind"], body["items"], dataset=body["dataset"], why=body["why"],
-                device=body["device"], priority=body["priority"], key=body["key"],
-            )  # fmt: skip
-            print(
-                json.dumps(
-                    {
-                        "id": job.get("id"),
-                        "status": job.get("status"),
-                        "url": job.get("url"),
-                    }
+            for release, body in zip(wanted, bodies, strict=True):
+                job = jobs_client.submit(
+                    body["title"], body["kind"], body["items"], dataset=body["dataset"], why=body["why"],
+                    device=body["device"], priority=body["priority"], key=body["key"],
+                )  # fmt: skip
+                print(
+                    json.dumps(
+                        {
+                            "match": a.match,
+                            "release": release,
+                            "id": job.get("id"),
+                            "status": job.get("status"),
+                            "url": job.get("url"),
+                            "created": job.get("created"),
+                        }
+                    )
                 )
-            )
     except (P.PanelError, OSError, ValueError) as e:
         print(f"error: {e}", file=sys.stderr)
         return 1
