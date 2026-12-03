@@ -121,7 +121,7 @@ def emit(kind: str, *, clip: str, unit: Any = None, verdict: str | None = None, 
     """Report one label write. Cheap, non-blocking, never raises (see the module docstring).
 
     ``kind`` is the store that was written: ``ball_check``, ``ball_place``, ``calibration_gt``,
-    ``frame_type``, ``identity``, ``broadcast_review``. ``dataset`` defaults to the request's.
+    ``frame_type``, ``identity``, ``broadcast_review``, ``track_label``. ``dataset`` defaults to the request's.
     """
     if not enabled():
         return
@@ -241,7 +241,7 @@ def event_matches(job: dict, ev: LabelEvent) -> bool:  # noqa: PLR0911, PLR0912
     for it in job.get("items") or []:
         if not _same_clip(kind, it.get("clip", ""), ev.clip):
             continue
-        if kind in ("ball_place", "calibration", "frame_type"):
+        if kind in ("ball_place", "calibration", "frame_type", "track_label"):
             u = ev.unit
             if not isinstance(u, int):
                 continue

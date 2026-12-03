@@ -56,6 +56,7 @@ from footy_track.labeller.jobs_routes import router as jobs_router  # noqa: E402
 from footy_track.labeller.review import router as review_router  # noqa: E402
 from footy_track.labeller.series_review import router as series_review_router  # noqa: E402
 from footy_track.labeller.tasks import router as tasks_router  # noqa: E402
+from footy_track.labeller.track_label import router as track_label_router  # noqa: E402
 from footy_track.labeller.run_stream import stream_frames  # noqa: E402
 from footy_track.labeller.session import (  # noqa: E402
     Session,
@@ -169,6 +170,18 @@ async def root() -> HTMLResponse:
 @app.get("/labeller", response_class=HTMLResponse)
 async def labeller_page() -> HTMLResponse:
     return HTMLResponse((_STATIC_DIR / "index.html").read_text())
+
+
+@app.get("/track_label", response_class=HTMLResponse)
+async def track_label_page() -> HTMLResponse:
+    return HTMLResponse((_STATIC_DIR / "track_label.html").read_text(), headers={"Cache-Control": "no-store, max-age=0"})
+
+
+def sessions_of(dataset: str) -> list[Session]:
+    """The live sessions of ``dataset`` (``track_label`` keeps them in step with the sidecar it writes)."""
+    with _SESSIONS_LOCK:
+        others = [s for name, s in _SESSIONS.items() if name == dataset]
+    return others + ([SESSION] if datasets.default_name() == dataset else [])
 
 
 @app.get("/object_review", response_class=HTMLResponse)
@@ -746,6 +759,7 @@ app.include_router(calibration_match_router)
 app.include_router(ingest_router)
 app.include_router(tasks_router)
 app.include_router(jobs_router)
+app.include_router(track_label_router)
 
 
 async def _jobs_gc_loop(interval: float) -> None:

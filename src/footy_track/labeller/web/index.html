@@ -262,6 +262,7 @@ function boxesNorm(visibleOnly) {
     model: r.getAttr("source") || "labeller",
     conf: r.getAttr("conf") !== undefined ? r.getAttr("conf") : 1.0,
     markers: r.getAttr("markers") || [],     // audit markers (accepted_suggestion): the server whitelists them
+    track_id: r.getAttr("trackId"),          // track-window id (/track_label): moving a box must not lose it
     x: r.x()/dispW, y: r.y()/dispH,
     w: (r.width()*r.scaleX())/dispW, h: (r.height()*r.scaleY())/dispH,
   }));
@@ -380,7 +381,7 @@ function drawBoxes(objs, editable){
     const keep = [];
     objs.forEach(o => {
       if (isHumanBox(o)) keep.push(o);
-      else hiddenMachine.push({label:o.label, model:o.source, conf:o.conf !== undefined ? o.conf : 1.0, x:o.x, y:o.y, w:o.w, h:o.h});
+      else hiddenMachine.push({label:o.label, model:o.source, conf:o.conf !== undefined ? o.conf : 1.0, x:o.x, y:o.y, w:o.w, h:o.h, track_id:o.track_id});
     });
     objs = keep;
   }
@@ -394,6 +395,7 @@ function drawBoxes(objs, editable){
     const r = addRect(o.label, o.x*dispW, o.y*dispH, o.w*dispW, o.h*dispH, editable, o.source);
     if (o.conf !== undefined) r.setAttr("conf", o.conf);
     if (o.markers && o.markers.length) r.setAttr("markers", o.markers);
+    if (o.track_id) r.setAttr("trackId", o.track_id);
     if (JOB_ID && !isHumanBox(o)) {                                            // shown machine proposal: clearly not a label
       if (isPlayerJob()) { r.opacity(0.95); r.lineCap("round"); r.dash([0.1,6]); }   // dotted outline (player_label)
       else { r.opacity(0.35); r.dash([3,5]); }
@@ -1257,7 +1259,7 @@ function undoLast(){
   if(!undoStack.length){ setStatus("Nothing to undo"); return; }
   const snapshot = undoStack.pop();
   clearBoxes();
-  snapshot.forEach(o => addRect(o.label, o.x*dispW, o.y*dispH, o.w*dispW, o.h*dispH, tool==="edit", o.model));
+  snapshot.forEach(o => { const r = addRect(o.label, o.x*dispW, o.y*dispH, o.w*dispW, o.h*dispH, tool==="edit", o.model); if (o.track_id) r.setAttr("trackId", o.track_id); });
   refreshNumbers(); boxLayer.draw(); renderList();
   frameDirty = true;
   syncTimelineSets();

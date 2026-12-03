@@ -9,6 +9,8 @@ Kept apart from :mod:`footy_track.feature_store.schema` (the pydantic-backed cor
                       ``not_broadcast``), which the detection spine drops
 ``panel_frame``       every frame the ball evaluation panel sampled (labelled or not) with its sampling
                       metadata (``ingest_panel``); marks the items pooled metrics must leave out
+``track_frame``       every frame of a track-labelling window (``ingest_track``); marks the items that carry
+                      ``payload.track``, which pooled metrics leave out too
 ``dataset_version``   index of the immutable dataset snapshots (the files are authoritative)
 ``eval_result``       model metrics per (dataset version x model x split / cohort); append-only
 """
@@ -60,6 +62,23 @@ EXTRA_DDL: tuple[str, ...] = (
     )
     """,
     "ALTER TABLE panel_frame ADD COLUMN IF NOT EXISTS player_prefill VARCHAR",
+    """
+    CREATE TABLE IF NOT EXISTS track_frame (
+        game_id          VARCHAR NOT NULL,
+        frame_index      BIGINT  NOT NULL,
+        track_set        VARCHAR NOT NULL,   -- sampling set, e.g. track-eval-v1
+        match_key        VARCHAR NOT NULL,   -- the stratum
+        window_id        VARCHAR NOT NULL,   -- scope of track ids
+        pi_window        DOUBLE  NOT NULL,
+        n_windows        INTEGER NOT NULL,   -- windows sampled in the match
+        n_frames         INTEGER NOT NULL,   -- frames in this window
+        width            INTEGER NOT NULL,
+        height           INTEGER NOT NULL,
+        players_complete BOOLEAN NOT NULL,   -- explicit "all players boxed" marker
+        prefill          VARCHAR NOT NULL,   -- blind | shown: boxes and ids pre-filled? (ball_eval.player_regime)
+        PRIMARY KEY (game_id, frame_index)
+    )
+    """,
     """
     CREATE TABLE IF NOT EXISTS dataset_version (
         dataset         VARCHAR NOT NULL,
