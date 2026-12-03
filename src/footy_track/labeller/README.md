@@ -2198,7 +2198,8 @@ Details and metric names: `docs/design/datasets_and_progress.md` section 9.
 - **LAB-1507** (MUST) Trackers are replayed over every frame of each segment clip and read at the sampled frames. A model that did not
   process every counted frame is not scored (it never scores as a miss).
   - Tests: `::test_cache_models_replay_the_whole_clip_and_refuse_unprocessed_frames`
-- **LAB-1508** (MUST) The detector GPU pass (`detector_run`) covers every frame of the panel's segment clips.
+- **LAB-1508** (MUST) The detector GPU pass (`detector_run`) covers every frame of the panel's segment clips. Its plan marks the
+  clips only the panel needs (`panel_only`), so the nightly can keep their failures from stopping the pooled eval.
   - Tests: `test_eval_panel_ingest.py::test_pooled_adapters_leave_panel_items_out_but_detector_run_covers_them`
 
 ## 15. Traceability summary

@@ -101,16 +101,18 @@ def resolve_videos(clip_games: dict[str, set[str]], dirs: list[Path]) -> tuple[d
 
 
 def plan(dv: DatasetVersion) -> dict[str, Any]:
-    """What a GPU run needs: eval clips, their videos (on THIS host) and sizes, the frames labelled per clip."""
+    """What a GPU run needs: eval clips, their videos (on THIS host) and sizes, the frames labelled per clip.
+    ``panel_only`` marks the clips no pooled item needs: their failure must not stop the pooled eval."""
     games = eval_clip_games(dv)
     videos, missing = resolve_videos(games, video_dirs())
+    pooled = {r["clip"] for r in dv.select("eval_all")}
     frames: dict[str, list[int]] = defaultdict(list)
     for r in dv.select("eval_all", panel="include"):
         frames[r["clip"]].append(int(r["frame_index"]))
     return {
         "dataset": dv.dataset, "version": dv.version, "snapshot_dir": str(dv.path),
         "clips": {c: {"video": str(p), "bytes": p.resolve().stat().st_size, "games": sorted(games[c]),
-                      "labelled_frames": len(frames[c])} for c, p in videos.items()},
+                      "labelled_frames": len(frames[c]), "panel_only": c not in pooled} for c, p in videos.items()},
         "missing": missing,
     }
 
