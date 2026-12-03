@@ -19,7 +19,10 @@ directories is read; the existing per-source ingesters do the parsing:
 ``<marks>`` is every ``marks_dir`` of ``labeller_datasets.json`` (the live labeller's registry:
 the calib set, the held-out Nottingham Forest sets, the broadcast-review set), so backup copies
 next to them (``ball_gt_marks.bak-*``, ``ball_gt_marks_MERGED``) are never read. A registry entry with
-``"ingest": false`` (the ball evaluation panel's blind placements) is skipped.
+``"ingest": false`` is skipped. ``"ingest": "eval_panel"`` (the ball evaluation panel) is not a marks
+dir like the others: its sidecars are merged by (stem, frame) on the sampled frames only, where they win,
+and every sampled frame gets a ``panel_frame`` row (see :mod:`footy_track.feature_store.ingest_panel`;
+``--marks-dir`` does not read panels).
 
 Idempotent: every ingester replaces its own rows per clip / file, so a re-run with unchanged
 sources leaves the store byte-for-byte equal in content; the run reports a content fingerprint
@@ -43,6 +46,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from footy_track import splits
+from footy_track.feature_store import ingest_panel
 from footy_track.feature_store.ball_checks import import_ball_checks
 from footy_track.feature_store.broadcast_labels import import_broadcast_reviews
 from footy_track.feature_store.ingest_calibration import ingest_calibration_dir
@@ -67,6 +71,7 @@ FINGERPRINT_TABLES = (
     "calibration",
     "pitch_keypoint",
     "gt_frame",
+    "panel_frame",
     "frame_label_state",  # ingest_gt (sidecar_marker / inferred_gt) and ball-check verdict states
     "broadcast_label",
 )
@@ -98,6 +103,10 @@ class IngestAllReport:
     calibration_proposal_frames: int = 0
     broadcast_files: int = 0
     broadcast_labels: int = 0
+    panel_frames: int = 0
+    panel_labelled: int = 0
+    panel_replaced_frames: int = 0  # sampled frames whose rows from other marks dirs were dropped
+    panel_unsampled_frames: int = 0  # frames in panel sidecars outside the sample, not ingested
     warnings: list[str] = field(default_factory=list)
     fingerprint_before: str = ""
     fingerprint_after: str = ""
@@ -116,6 +125,9 @@ class IngestAllReport:
             f"calibration: games={self.calibration_games} gt_frames={self.calibration_gt_frames} "
             f"proposal/flag_frames={self.calibration_proposal_frames}",
             f"broadcast review: files={self.broadcast_files} labels={self.broadcast_labels}",
+            f"eval panel: frames={self.panel_frames} labelled={self.panel_labelled} "
+            f"unlabelled={self.panel_frames - self.panel_labelled} replaced_other_labels={self.panel_replaced_frames} "
+            f"unsampled_skipped={self.panel_unsampled_frames}",
             "store totals: " + " ".join(f"{k}={v}" for k, v in self.totals.items()),
             f"content fingerprint: {self.fingerprint_after[:16]} "
             + ("(unchanged)" if self.unchanged else f"(was {self.fingerprint_before[:16] or 'empty'})"),
@@ -131,6 +143,13 @@ def _registry_path(root: Path) -> Path:
     return Path(os.environ.get("FOOTY_LABELLER_DATASETS") or root / "labeller_datasets.json")
 
 
+def _registry_datasets(root: Path) -> dict:
+    try:
+        return json.loads(_registry_path(root).read_text()).get("datasets") or {}
+    except (OSError, ValueError):
+        return {}
+
+
 def discover_sources(
     root: Path, marks_dirs: list[Path] | None = None
 ) -> tuple[list[Path], list[Path]]:
@@ -138,15 +157,9 @@ def discover_sources(
     registry (``labeller_datasets.json``), else ``<root>/ball_gt_marks``."""
     video: list[Path] = []
     marks: list[Path] = list(marks_dirs or [])
-    reg = _registry_path(root)
-    datasets: dict = {}
-    try:
-        datasets = json.loads(reg.read_text()).get("datasets") or {}
-    except (OSError, ValueError):
-        pass
-    for spec in datasets.values():
-        # ``"ingest": false`` (the ball evaluation panel): evaluation labels with QA alias clips, not GT
-        if not marks_dirs and spec.get("marks_dir") and spec.get("ingest", True) is not False:
+    for spec in _registry_datasets(root).values():
+        # only plain entries are GT dirs: ``false`` is skipped, ``"eval_panel"`` is read by ingest_panel
+        if not marks_dirs and spec.get("marks_dir") and spec.get("ingest", True) is True:
             marks.append(Path(spec["marks_dir"]))
         if spec.get("clips_dir"):
             video.append(Path(spec["clips_dir"]))
@@ -198,6 +211,7 @@ def _ingest_sidecars(
     marks: list[Path],
     video_dirs: list[Path],
     rep: IngestAllReport,
+    panel: ingest_panel.PanelPlan,
     *,
     infer_player_complete: bool = True,
 ) -> None:
@@ -215,25 +229,36 @@ def _ingest_sidecars(
     if not use_video:
         rep.warnings.append("cv2 unavailable: GT games use default fps / frame size")
     empty = Path(tempfile.gettempdir()) / "footy-no-videos"
-    for stem, path in sorted(seen.items()):
-        vdir = next(
-            (v for v in video_dirs if use_video and _find_video(v, stem)), empty
-        )
-        r = ingest_gt_jsonl(
-            store, path, video_dir=vdir, infer_player_complete=infer_player_complete
-        )
-        rep.player_inferred_complete += r.players_inferred_complete
-        rep.gt_clips += 1
-        rep.gt_frames += r.frames_written
-        rep.gt_detections += r.detections_written
-        markers = _sidecar_markers(path)
-        with store.transaction():
-            store._conn.execute("DELETE FROM gt_frame WHERE game_id = ?", [stem])  # noqa: SLF001
-            if markers:
-                store._conn.executemany(  # noqa: SLF001
-                    "INSERT INTO gt_frame VALUES (?,?,?)",
-                    [(stem, fi, m) for fi, m in sorted(markers.items())],
-                )
+    with tempfile.TemporaryDirectory(prefix="gt-panel-") as tmp:
+        for stem in sorted(set(seen) | set(panel.lines)):
+            path = seen.get(stem)
+            sampled = panel.frames.get(stem, set())
+            if sampled:  # panel rows win on sampled frames, other dirs keep the rest
+                lines, dropped = ingest_panel.drop_frames(path.read_text() if path else "", sampled)
+                rep.panel_replaced_frames += len(dropped)
+                path = Path(tmp) / f"{stem}.jsonl"
+                path.write_text("".join(f"{ln}\n" for ln in lines + panel.lines.get(stem, [])))
+            vdir = next(
+                (v for v in video_dirs if use_video and _find_video(v, stem)), empty
+            )
+            r = ingest_gt_jsonl(
+                store, path, video_dir=vdir, infer_player_complete=infer_player_complete,
+                no_infer_frames=sampled,
+            )
+            rep.player_inferred_complete += r.players_inferred_complete
+            rep.gt_clips += 1
+            rep.gt_frames += r.frames_written
+            rep.gt_detections += r.detections_written
+            markers = _sidecar_markers(path)
+            with store.transaction():
+                store._conn.execute("DELETE FROM gt_frame WHERE game_id = ?", [stem])  # noqa: SLF001
+                if markers:
+                    store._conn.executemany(  # noqa: SLF001
+                        "INSERT INTO gt_frame VALUES (?,?,?)",
+                        [(stem, fi, m) for fi, m in sorted(markers.items())],
+                    )
+                if not sampled:  # the clip's rows now come from plain marks dirs only
+                    store._conn.execute("DELETE FROM panel_frame WHERE game_id = ?", [stem])  # noqa: SLF001
 
 
 def _merge_ball_check_logs(marks: list[Path], out_dir: Path) -> None:
@@ -282,9 +307,16 @@ def ingest_all(
     rep = IngestAllReport(db=db_label, marks_dirs=[str(m) for m in marks])
     rep.fingerprint_before = fingerprint(store)
 
+    # read (and heldout-check) the panels before anything is written
+    panel = ingest_panel.load_plan({} if marks_dirs else _registry_datasets(root))
+    rep.warnings += panel.warnings
+    rep.panel_frames, rep.panel_labelled = len(panel.rows), panel.n_labelled
+    rep.panel_unsampled_frames = panel.unsampled_frames
+
     _ingest_sidecars(
-        store, marks, video_dirs, rep, infer_player_complete=infer_player_complete
+        store, marks, video_dirs, rep, panel, infer_player_complete=infer_player_complete
     )
+    ingest_panel.write_rows(store, panel)
 
     with tempfile.TemporaryDirectory(prefix="ball-checks-") as tmp:
         _merge_ball_check_logs(marks, Path(tmp))
@@ -324,6 +356,7 @@ def ingest_all(
             "calibration",
             "pitch_keypoint",
             "gt_frame",
+            "panel_frame",
             "frame_label_state",
             "broadcast_label",
         )

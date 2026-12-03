@@ -1950,8 +1950,8 @@ confidence intervals. Per match (the only stratum in v1):
 - **QA cards** (about 8 %, excluded from every estimate): 5 % repeats of panel frames and 3 % gold frames taken from existing tier-1
   (`labeller`) GT of the match. They sit on alias clips `<clip>__b` (symlinks to the same video), so each gets its own sidecar and a
   repeat is an independent second placement. They go last in the job, shuffled.
-- **Job.** `job` registers the labeller dataset `ball_eval_v1` (own `marks_dir` `ball_gt_marks_ball_eval_v1`, `"ingest": false` so
-  `feature_store.ingest_all` skips it), links the clips and submits a `ball_place` job with key `ball-eval-panel/<version>/<match>`
+- **Job.** `job` registers the labeller dataset `ball_eval_v1` (own `marks_dir` `ball_gt_marks_ball_eval_v1`, `"ingest": "eval_panel"`, see
+  19o), links the clips and submits a `ball_place` job with key `ball-eval-panel/<version>/<match>`
   (re-submitting returns the same job). The job is **blind**: job mode shows no detector box and has autodetect off, the dataset's
   sidecars start empty, and items carry only `clip`, frame range, `stratum` and `sampling` (no model box, score or reason). Each item
   has `sampling = {regime:"eval", panel, match, stratum, window_id, pi_window, pi_frame, seed, code_sha, qa: null|"repeat"|"gold", of?}`;
@@ -1973,10 +1973,10 @@ confidence intervals. Per match (the only stratum in v1):
   writes are atomic.
   - Tests: `::test_write_is_atomic_idempotent_and_refuses_changes`, `::test_changed_segmentation_is_refused_not_silently_resampled`,
     `::test_cli_build_twice_is_idempotent`
-- **LAB-1437** (MUST) The panel job is blind, idempotently keyed, carries `sampling` on its items and label rows, and its labels stay out
-  of the feature store; QA cards use alias clips with their own sidecars.
+- **LAB-1437** (MUST) The panel job is blind, idempotently keyed, carries `sampling` on its items and label rows, and its labels reach
+  the feature store only as panel frames (19o); QA cards use alias clips with their own sidecars.
   - Tests: `::test_job_is_blind_idempotent_keyed_and_carries_sampling`, `::test_repeats_are_5_percent_of_panel_frames_on_alias_clips_at_the_end`,
-    `::test_gold_comes_from_tier1_labeller_marks_of_this_match_only`, `::test_ingest_all_skips_registry_entries_marked_ingest_false`,
+    `::test_gold_comes_from_tier1_labeller_marks_of_this_match_only`, `::test_ingest_all_skips_registry_entries_marked_ingest_false` (the `false` value still skips),
     `test_jobs.py::test_item_sampling_is_kept_and_copied_onto_label_rows`
 - **LAB-1438** (MUST) The estimator is Horvitz-Thompson (unbiased with unequal pi), its cluster-bootstrap CIs cover about nominally, and QA
   cards never enter an estimate.
@@ -2153,6 +2153,34 @@ Prev / Next job frame = K / J, auto-advance, progress from the store) on exactly
   `players_complete` marker AND no store player `complete`. Picks are spread evenly in time within each clip and the limit is shared across clips.
   - Tests: `tests/labeller/test_jobs_player_label.py`
 
+## 19o. Eval panel labels in the `tracking` dataset (LAB-1500..1503)
+
+Code: `feature_store/ingest_panel.py`, `ingest_all`, `datasets/items.py`, `datasets/snapshot.py`. Tests: `tests/datasets/test_eval_panel_ingest.py`.
+
+The panel's blind labels (ball and player boxes) are part of the versioned `tracking` dataset, kept apart from hand-picked labels.
+A **sampled frame** is a frame of a panel window. `ingest_all --marks-dir` does not read panels.
+
+- **LAB-1500** (MUST) For a registry entry with `"ingest": "eval_panel"`, `ingest_all` merges its sidecars with the other marks dirs by
+  (stem, frame): on sampled frames only the panel's rows count; other frames keep the other dirs' rows. QA alias clips (`__b`: repeats
+  and gold) and unsampled frames of panel sidecars are not ingested. `panel.register_dataset` writes `eval_panel` and switches an
+  existing `false` entry.
+  - Tests: `::test_panel_rows_merge_by_frame_and_win_on_sampled_frames`, `test_panel.py::test_clip_links_and_dataset_registration_are_idempotent`
+- **LAB-1501** (MUST) A panel match or sampled clip that is not heldout, or a frame sampled by two panels, aborts the ingest before any
+  write. Panel frames never reach a training export.
+  - Tests: `::test_non_heldout_panel_is_refused_before_anything_is_written`, `::test_heldout_match_with_a_train_clip_name_is_refused`,
+    `::test_two_panels_cannot_claim_one_frame`, `::test_training_export_never_contains_panel_frames`
+- **LAB-1502** (MUST) Every sampled frame has a `panel_frame` row and a `tracking` item with `payload.panel` (`panel`, `match`,
+  `window_id`, `pi_window`, `pi_frame`, `n_windows`, `n_windows_total`, `width`, `height`, `suggest` = `blind` / `blind_equiv` / `shown`,
+  `labelled`, `players_complete`, `accepted_suggestion`). A frame with no ball decision has `label_kind` `unlabelled`. Other items are
+  byte-for-byte unchanged. `players_complete` is the explicit marker only (no `inferred_gt` on panel frames). A missing panel marks dir
+  warns and does not remove the flags of panel-only clips.
+  - Tests: `::test_panel_items_carry_sampling_metadata_and_unlabelled_frames_are_distinct`,
+    `::test_hashes_of_other_items_do_not_change_and_rerun_is_idempotent`, `::test_missing_marks_dir_warns_and_keeps_the_stored_panel_rows`
+- **LAB-1503** (MUST) Pooled metrics never include panel items: `DatasetVersion.select` leaves them out unless asked
+  (`panel="only"` / `"include"`), so the eval adapters, contamination counts and the detector GPU pass are unchanged by them. The
+  manifest counts them in `counts.panel_by_split`; the dataset size counts include them.
+  - Tests: `::test_pooled_adapters_and_detector_run_leave_panel_items_out`
+
 ## 15. Traceability summary
 
 | Section | Requirements | Tested | UNTESTED | UNTESTED-FRONTEND |
@@ -2185,7 +2213,8 @@ Prev / Next job frame = K / J, auto-advance, progress from the store) on exactly
 | 19g. Ball Check card reason (LAB-1478) | 1 | 1 | 0 | 0 |
 | 19k. Job suggestions (LAB-1479) | 1 | 1 | 0 | 0 |
 | 19l. Panel player pre-fill (LAB-1480..1482) | 3 | 2 | 0 | 1 |
-| **Total** | **180** | **136** | **9** | **35** |
+| 19o. Eval panel in the tracking dataset (LAB-1500..1503) | 4 | 4 | 0 | 0 |
+| **Total** | **184** | **140** | **9** | **35** |
 
 Open items: 4 (OPEN-1..4) + 1 fixed on main (undo provenance, `95b60cc`).
 Test suite: 138 tests in `tests/labeller/` (all green), plus the

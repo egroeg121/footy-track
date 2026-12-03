@@ -317,6 +317,7 @@ def ingest_gt_jsonl(  # noqa: PLR0912, PLR0915 - one parse-then-write pass; stat
     replace: bool = True,
     legacy_complete: bool = False,
     infer_player_complete: bool = False,
+    no_infer_frames: frozenset[int] | set[int] = frozenset(),
 ) -> GtImportReport:
     """Import one ``<clip_stem>.jsonl`` GT-marks file into the store.
 
@@ -327,6 +328,7 @@ def ingest_gt_jsonl(  # noqa: PLR0912, PLR0915 - one parse-then-write pass; stat
     (roboflow, sam3, ...) are untouched. ``replace=False`` keeps the old
     merge-only upsert behaviour. ``legacy_complete`` back-fills player ``complete`` on frames with a
     hand-label player box (see module docstring); the caller passes it only for explicitly named clips.
+    ``no_infer_frames`` never get an ``inferred_gt`` row (evaluation-panel frames: only the explicit marker counts).
     """
     stem = jsonl_path.stem
     report = GtImportReport()
@@ -424,7 +426,7 @@ def ingest_gt_jsonl(  # noqa: PLR0912, PLR0915 - one parse-then-write pass; stat
 
     if infer_player_complete:
         inferred = infer_player_complete_frames(
-            human_any_player_frames, human_ball_frames, no_ball_frames, not_broadcast_frames
+            human_any_player_frames - set(no_infer_frames), human_ball_frames, no_ball_frames, not_broadcast_frames
         )
         report.players_inferred_complete = len(inferred)
         report.inferred_frames[stem] = inferred

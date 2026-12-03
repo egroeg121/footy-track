@@ -30,6 +30,8 @@ from footy_track.feature_store.lock import default_db_path, store_lock
 
 def _fmt_counts(c: dict) -> list[str]:
     out = [f"  items: {c['n_items']}"]
+    if c.get("panel_by_split"):
+        out.append("  of which eval panel: " + ", ".join(f"{s}={n}" for s, n in c["panel_by_split"].items()))
     for split, n in c["by_split"].items():
         kinds = ", ".join(f"{k}={v}" for k, v in c["by_split_kind"].get(split, {}).items())
         out.append(f"  {split:20s} {n:6d}  clips={c['clips_by_split'].get(split, 0):3d}  [{kinds}]")
