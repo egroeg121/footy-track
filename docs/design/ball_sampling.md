@@ -60,6 +60,12 @@ Rule zero: **a heldout match never feeds training.** That includes pseudo-labels
 - **Labels placed before suggestions existed** (George's first Forest cards) are unsuggested: the suggest meta file records them and the scorer counts them as blind-equivalent.
 - **Live jobs** keep their items. The flag is also derived from the panel file at request time (same seeded rule), so no job mutation is needed; new panels get it in `sampling.suggest`.
 
+#### 2.2.2 Player boxes on the panel: its own blind control (LAB-1509..1510)
+The same frames are also labelled for players, from boxes pre-filled by the production detector. A random 25% of each
+panel's windows is never pre-filled, drawn with its own seed (independent of the ball's blind windows) and stored in
+`<FD>/ball_eval_panel/<version>/player_prefill/<match>.json`. Matches pre-filled before this have no blind window.
+Scoring: `datasets_and_progress.md` section 9.
+
 ### 2.3 Design: stratified two-stage sample with logged π
 - **Strata = heldout match × difficulty band.** Allocation is **equal per match**, because per-match CIs are the deliverable.
 - Difficulty bands come from a **reference model frozen at panel creation**: the current detector plus tracker on the window, using the existing easy / gappy / contested / low_evidence buckets. Hard bands are oversampled toward Neyman allocation, n_h ∝ N_h·√(p_h(1−p_h)), with p_h from the Forest pilot.

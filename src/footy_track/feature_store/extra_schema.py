@@ -55,9 +55,11 @@ EXTRA_DDL: tuple[str, ...] = (
         labelled            BOOLEAN NOT NULL,   -- the panel pass made a ball decision on the frame
         players_complete    BOOLEAN NOT NULL,   -- explicit "all players boxed" marker
         accepted_suggestion BOOLEAN NOT NULL,   -- the ball label is an accepted detector suggestion
+        player_prefill      VARCHAR,            -- blind | shown: player boxes pre-filled? (ball_eval.player_regime)
         PRIMARY KEY (game_id, frame_index)
     )
     """,
+    "ALTER TABLE panel_frame ADD COLUMN IF NOT EXISTS player_prefill VARCHAR",
     """
     CREATE TABLE IF NOT EXISTS dataset_version (
         dataset         VARCHAR NOT NULL,

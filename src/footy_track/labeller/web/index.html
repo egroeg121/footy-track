@@ -265,9 +265,12 @@ function boxesNorm(visibleOnly) {
     x: r.x()/dispW, y: r.y()/dispH,
     w: (r.width()*r.scaleX())/dispW, h: (r.height()*r.scaleY())/dispH,
   }));
-  // A no_ball / not_broadcast frame holds no boxes in the sidecar (flush skips them), and a non-empty /edit
-  // would make the server drop that mark: never send hidden machine boxes for such a frame.
-  const skipMarked = viewFrame != null && (noBallFrames.has(viewFrame) || notBroadcastFrames.has(viewFrame));
+  // A not_broadcast frame holds no boxes in the sidecar (flush skips them), and a non-empty /edit would make the
+  // server drop that mark: never send hidden machine boxes for it. A no_ball mark is about the ball only: player
+  // boxes are kept, hidden machine BALL boxes are not sent.
+  const skipMarked = viewFrame != null && notBroadcastFrames.has(viewFrame);
+  if (viewFrame != null && noBallFrames.has(viewFrame))
+    hiddenMachine = hiddenMachine.filter(o => !BALL_LABELS.has(o.label));
   return (visibleOnly || skipMarked) ? vis : vis.concat(hiddenMachine);
 }
 // Job mode: machine proposals (anything not human-drawn / human_checked) are not drawn by default.
@@ -668,6 +671,9 @@ async function markPlayersComplete() {
     setStatus(`Frame ${viewFrame} all-players-boxed cleared`);
   } else {
     if (isPlayerJob()) {                // P on a player_label frame = accept every remaining dotted player proposal
+      // a frame without a single player box (blind-control window, close-up): P asserts "nobody here", so ask
+      if (!boxLayer.find(".box").some(r => PLAYER_LABELS.has(r.getAttr("label")))
+          && !confirm("No player boxes on this frame. Mark it as having NO players?")) return;
       let n = 0;
       boxLayer.find(".box").forEach(r => { if (PLAYER_LABELS.has(r.getAttr("label")) && acceptProposalBox(r)) n++; });
       if (n) { pushUndo(); frameDirty = true; boxLayer.draw(); renderList(); }
@@ -813,7 +819,8 @@ function jobSyncCurrent() {
   }
   const humanBall = boxLayer.find(".box").some(r => r.getAttr("source") === "labeller" && BALL_LABELS.has(r.getAttr("label")));
   // only boxes the user can see clear a skip mark: hidden machine boxes must not undo N / B
-  if (boxLayer.find(".box").length) { noBallFrames.delete(viewFrame); notBroadcastFrames.delete(viewFrame); }
+  if (boxLayer.find(".box").length) notBroadcastFrames.delete(viewFrame);
+  if (boxLayer.find(".box").some(r => BALL_LABELS.has(r.getAttr("label")))) noBallFrames.delete(viewFrame);
   const key = jobKey(stemOf(loadedPath), viewFrame);
   if (humanBall || noBallFrames.has(viewFrame) || notBroadcastFrames.has(viewFrame)) jobDone.add(key);
   else jobDone.delete(key);

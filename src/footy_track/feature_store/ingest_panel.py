@@ -9,6 +9,8 @@ The panel (``ball_eval.panel``) is a probability sample of frames from **heldout
   frames never reach the store;
 * every sampled frame, labelled or not, gets a ``panel_frame`` row with its sampling metadata, keyed by
   ``(game_id, frame_index)``. That row is what makes an item a panel item;
+* ``player_prefill`` says whether a window's player boxes were pre-filled (``shown``) or labelled from scratch
+  (``blind``, the control of ``ball_eval.player_regime``); a recorded blind window holding machine boxes is ``shown``;
 * a panel match or clip that the split authority does not call heldout aborts the ingest before anything is written.
 """
 
@@ -21,6 +23,7 @@ from pathlib import Path
 from footy_track import splits
 from footy_track.ball_eval import panel as P  # noqa: N812
 from footy_track.ball_eval import panel_score as PS  # noqa: N812
+from footy_track.ball_eval import player_regime as R  # noqa: N812
 from footy_track.feature_store.store import FeatureStore
 from footy_track.labeller.constants import PLAYERS_COMPLETE_TAG
 
@@ -31,6 +34,7 @@ INGEST_MODE = P.INGEST_EVAL_PANEL
 COLUMNS = (
     "game_id", "frame_index", "panel", "match_key", "window_id", "pi_window", "pi_frame", "n_windows",
     "n_windows_total", "width", "height", "suggest", "labelled", "players_complete", "accepted_suggestion",
+    "player_prefill",
 )  # fmt: skip
 
 
@@ -133,10 +137,18 @@ def _add_match(plan: PanelPlan, doc: dict, marks: Path, root: Path) -> None:
             )
             plan.unsampled_frames += len(unsampled)
 
+    regimes = R.window_regimes(match, version, root)
     for w in doc["windows"]:
         clip = w["clip"]
         if clip.endswith(P.QA_SUFFIX):
             continue
+        prefill = regimes.get(w["window_id"], R.SHOWN)
+        if prefill == R.BLIND and R.has_machine_boxes(plan.lines.get(clip, []), {int(f) for f in w["frames"]}):
+            plan.warnings.append(
+                f"eval panel {match}: window {w['window_id']} is recorded blind but holds machine player boxes; "
+                "counted as shown"
+            )
+            prefill = R.SHOWN
         for f in w["frames"]:
             h = human.get((clip, int(f)))
             plan.rows.append(
@@ -156,6 +168,7 @@ def _add_match(plan: PanelPlan, doc: dict, marks: Path, root: Path) -> None:
                     h is not None,
                     int(f) in complete.get(clip, set()),
                     bool(h and h.accepted),
+                    prefill,
                 )  # fmt: skip
             )
 
