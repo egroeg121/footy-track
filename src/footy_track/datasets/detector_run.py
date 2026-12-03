@@ -73,9 +73,10 @@ def video_dirs() -> list[Path]:
 
 
 def eval_clip_games(dv: DatasetVersion, split: str = "eval_all") -> dict[str, set[str]]:
-    """``{canonical clip: {game_id (video stem) of its items}}`` for the eval items of ``dv``."""
+    """``{canonical clip: {game_id (video stem) of its items}}`` for the eval items of ``dv``, evaluation-panel
+    items included: ``panel_eval`` needs detections (and tracker context) on every frame of their segment clips."""
     out: dict[str, set[str]] = defaultdict(set)
-    for r in dv.select(split):
+    for r in dv.select(split, panel="include"):
         out[r["clip"]].add(r["game_id"])
     return dict(out)
 
@@ -100,16 +101,18 @@ def resolve_videos(clip_games: dict[str, set[str]], dirs: list[Path]) -> tuple[d
 
 
 def plan(dv: DatasetVersion) -> dict[str, Any]:
-    """What a GPU run needs: eval clips, their videos (on THIS host) and sizes, the frames labelled per clip."""
+    """What a GPU run needs: eval clips, their videos (on THIS host) and sizes, the frames labelled per clip.
+    ``panel_only`` marks the clips no pooled item needs: their failure must not stop the pooled eval."""
     games = eval_clip_games(dv)
     videos, missing = resolve_videos(games, video_dirs())
+    pooled = {r["clip"] for r in dv.select("eval_all")}
     frames: dict[str, list[int]] = defaultdict(list)
-    for r in dv.select("eval_all"):
+    for r in dv.select("eval_all", panel="include"):
         frames[r["clip"]].append(int(r["frame_index"]))
     return {
         "dataset": dv.dataset, "version": dv.version, "snapshot_dir": str(dv.path),
         "clips": {c: {"video": str(p), "bytes": p.resolve().stat().st_size, "games": sorted(games[c]),
-                      "labelled_frames": len(frames[c])} for c, p in videos.items()},
+                      "labelled_frames": len(frames[c]), "panel_only": c not in pooled} for c, p in videos.items()},
         "missing": missing,
     }
 
