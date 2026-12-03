@@ -5,6 +5,9 @@ Item granularity (see ``docs/design/datasets_and_progress.md``):
 ``tracking``     one labelled *frame* of a clip: its boxes (players, referees, ball, ...) with
                  provenance tier, the Ball Check verdicts on that frame, and the sidecar's skip
                  marker (``no_ball`` / ``not_broadcast``). ``item_id = <game_id>:<frame>``.
+                 A frame sampled by the ball evaluation panel also has ``payload["panel"]`` (sampling
+                 metadata; absent on every other item) and is an item even when not yet labelled
+                 (``label_kind = unlabelled``). Pooled metrics leave panel items out.
 ``broadcast``    one human *frame verdict* (yes / no / unsure) with the classifier's stored call.
                  ``item_id = <video stem>:<frame>``.
 ``calibration``  one *frame correspondence set*: the human-placed image <-> pitch point pairs and
@@ -95,6 +98,22 @@ class _SplitCache:
         return self._memo[key]
 
 
+def is_panel_item(row: Any) -> bool:
+    """Whether an item row (dict with ``payload``) is a frame of the ball evaluation panel."""
+    return "panel" in json.loads(row["payload"])
+
+
+def _panel_frames(conn: Any) -> dict[tuple[str, int], dict]:
+    if "panel_frame" not in _tables(conn):
+        return {}
+    cur = conn.execute(
+        "SELECT game_id, frame_index, panel, match_key AS match, window_id, pi_window, pi_frame, n_windows, "
+        "n_windows_total, width, height, suggest, labelled, players_complete, accepted_suggestion FROM panel_frame"
+    )
+    names = [d[0] for d in cur.description]
+    return {(r[0], r[1]): dict(zip(names[2:], r[2:], strict=True)) for r in cur.fetchall()}
+
+
 def _tier_of(source: str, reviewed: bool) -> int:
     """1 = human-placed, 2 = machine box a human confirmed, 3 = machine only."""
     if source == "hand_label":
@@ -152,7 +171,8 @@ def _tracking_items(conn: Any) -> list[Item]:
         markers = {
             (g, f): m for g, f, m in conn.execute("SELECT game_id, frame_index, marker FROM gt_frame").fetchall()
         }
-    keys = sorted(set(boxes) | set(checks) | set(markers))
+    panel = _panel_frames(conn)
+    keys = sorted(set(boxes) | set(checks) | set(markers) | set(panel))
     split_of = _SplitCache()
     items: list[Item] = []
     for game, fi in keys:
@@ -162,6 +182,10 @@ def _tracking_items(conn: Any) -> list[Item]:
         )
         ck = sorted(checks.get((game, fi), []), key=lambda c: (c["vsource"], c["box_index"]))
         marker = markers.get((game, fi))
+        sample = panel.get((game, fi))
+        if sample:  # Ball Check verdicts are on other label sources: a panel frame is the blind pass only
+            ck = []
+            bx = [{**b, "rejected": False} for b in bx]
         live_ball = [b for b in bx if b["label"].lower() in BALL_LABELS and not b["rejected"]]
         if marker == "not_broadcast":
             kind = "not_broadcast"
@@ -173,6 +197,11 @@ def _tracking_items(conn: Any) -> list[Item]:
             kind = "other_boxes"
         else:
             kind = "check_only" if ck else "empty"
+        payload = {"boxes": bx, "checks": ck, "marker": marker}
+        if sample:
+            payload["panel"] = sample
+            if not sample["labelled"]:
+                kind = "unlabelled"
         pool = live_ball or bx
         tier = min((b["tier"] for b in pool), default=None)
         match, clip, split = split_of(game)
@@ -186,7 +215,7 @@ def _tracking_items(conn: Any) -> list[Item]:
                 frame_index=int(fi),
                 label_kind=kind,
                 tier=tier,
-                payload=canonical_json({"boxes": bx, "checks": ck, "marker": marker}),
+                payload=canonical_json(payload),
             )
         )
     return items

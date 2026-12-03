@@ -7,6 +7,8 @@ Kept apart from :mod:`footy_track.feature_store.schema` (the pydantic-backed cor
 ``broadcast_label``   human broadcast-review verdicts (``broadcast_review_labels/**/<video>.json``)
 ``gt_frame``          every frame a ball-GT sidecar mentions, with its skip marker (``no_ball`` /
                       ``not_broadcast``), which the detection spine drops
+``panel_frame``       every frame the ball evaluation panel sampled (labelled or not) with its sampling
+                      metadata (``ingest_panel``); marks the items pooled metrics must leave out
 ``dataset_version``   index of the immutable dataset snapshots (the files are authoritative)
 ``eval_result``       model metrics per (dataset version x model x split / cohort); append-only
 """
@@ -33,6 +35,26 @@ EXTRA_DDL: tuple[str, ...] = (
         game_id      VARCHAR NOT NULL,
         frame_index  BIGINT  NOT NULL,
         marker       VARCHAR,            -- NULL | no_ball | not_broadcast
+        PRIMARY KEY (game_id, frame_index)
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS panel_frame (
+        game_id             VARCHAR NOT NULL,
+        frame_index         BIGINT  NOT NULL,
+        panel               VARCHAR NOT NULL,   -- panel version, e.g. ball-eval-v1
+        match_key           VARCHAR NOT NULL,   -- the stratum
+        window_id           VARCHAR NOT NULL,   -- the sampled cluster
+        pi_window           DOUBLE  NOT NULL,   -- inclusion probability (= n_windows / n_windows_total)
+        pi_frame            DOUBLE  NOT NULL,
+        n_windows           INTEGER NOT NULL,   -- windows sampled in the match
+        n_windows_total     INTEGER NOT NULL,   -- windows in the match's population
+        width               INTEGER,            -- clip frame size the estimator scores in
+        height              INTEGER,
+        suggest             VARCHAR NOT NULL,   -- blind | blind_equiv | shown (panel_score.window_groups)
+        labelled            BOOLEAN NOT NULL,   -- the panel pass made a ball decision on the frame
+        players_complete    BOOLEAN NOT NULL,   -- explicit "all players boxed" marker
+        accepted_suggestion BOOLEAN NOT NULL,   -- the ball label is an accepted detector suggestion
         PRIMARY KEY (game_id, frame_index)
     )
     """,
@@ -85,6 +107,7 @@ EXTRA_DDL: tuple[str, ...] = (
 EXTRA_TABLES: tuple[str, ...] = (
     "broadcast_label",
     "gt_frame",
+    "panel_frame",
     "dataset_version",
     "eval_result",
 )

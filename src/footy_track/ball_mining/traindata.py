@@ -9,7 +9,7 @@ of its own, laid out like the ball evaluation panel's (``ball_eval.panel.link_cl
     <root>/ball_gt_marks_ball_train_v1/         verdicts (``ball_checks/<clip>.jsonl``), state, round logs
 
 Unlike the panel's, the dataset keeps ``ingest`` on: the verdicts are training data, and ``feature_store.ingest_all`` reads
-every registered marks dir that does not say ``"ingest": false`` (sidecars, ``ball_checks/`` via ``import_ball_checks``).
+every plain registered marks dir (no ``"ingest": false`` / ``"eval_panel"``; sidecars, ``ball_checks/`` via ``import_ball_checks``).
 
 Clip names. A pool card keeps its pool clip name (``<match>_segNNN``: unique per match, and the file name it already has)
 when that is a valid labeller clip name (``[A-Za-z0-9._-]+``, the ``jobs._clip`` rule). Seed matches have segments with
