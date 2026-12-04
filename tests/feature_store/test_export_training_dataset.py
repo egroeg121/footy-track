@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import json
 
+import pytest
 import yaml
 from PIL import Image
 
+from footy_track import eval_registry
 from footy_track.feature_store import FeatureStore, import_labeller_json
 from footy_track.feature_store.ingest_gt import ingest_gt_jsonl
 from footy_track.scripts.export_training_dataset import (
@@ -230,6 +232,34 @@ def test_export_excludes_eval_clips(tmp_path) -> None:
     assert "eval_clip" not in all_split_clips
     assert "eval_clip" in manifest["excluded_eval_clips"]
     assert manifest["excluded_ball_boxes"] == 2  # eval_clip's two ball boxes
+
+
+def test_export_excludes_clips_of_the_new_eval_registry(tmp_path, monkeypatch) -> None:
+    """A clip registered for sparse eval labelling is an eval clip before it has any
+    sidecar: the export leaves it out, by canonical id, via the flag or the env var."""
+    images_dir = tmp_path / "imgs"
+    images_dir.mkdir()
+    store = FeatureStore.open(":memory:")
+    _seed_clip(store, tmp_path, "train_clip", images_dir, frames=(0, 1))
+    _seed_clip(store, tmp_path, "arsenal_mancity_20250925_seg044", images_dir, (0, 1))
+    eval_dir = tmp_path / "eval"
+    eval_dir.mkdir()
+    reg = tmp_path / "reg.json"
+    eval_registry.register_clips(reg, ["mancity_seg044"])  # another alias
+    kw = {"video_dir": tmp_path, "eval_dir": eval_dir, "extra_exclude": set()}
+    kw |= {"val_fraction": 0.5, "tag": "t"}
+    manifest = export(store, out_dir=tmp_path / "o1", eval_registry=reg, **kw)
+    got = set(manifest["train_clips"]) | set(manifest["val_clips"])
+    assert got == {"train_clip"} and manifest["excluded_ball_boxes"] == 2
+    monkeypatch.setenv("FOOTY_EVAL_REGISTRY", str(reg))
+    manifest = export(store, out_dir=tmp_path / "o2", **kw)
+    assert "arsenal_mancity_20250925_seg044" not in manifest["train_clips"]
+    monkeypatch.delenv("FOOTY_EVAL_REGISTRY")
+    manifest = export(
+        store, out_dir=tmp_path / "o3", **kw
+    )  # no registry: it is exported
+    got = set(manifest["train_clips"]) | set(manifest["val_clips"])
+    assert "arsenal_mancity_20250925_seg044" in got
 
 
 def _split_of(manifest: dict, clip: str) -> str:
@@ -626,3 +656,63 @@ def test_cli_classes_all_and_sources(tmp_path) -> None:
     manifest = yaml.safe_load((out / "manifest.yaml").read_text())
     assert manifest["sources"] == ["hand_label", "vittrack"]
     assert manifest["train"]["boxes"] + manifest["val"]["boxes"] == 3
+
+
+# ---------------------------------------------------------------------------
+# Auto-labelling loop provenance: claude_auto is tier 3 and stays out of the export
+# ---------------------------------------------------------------------------
+
+
+def _seed_loop_clip(store, tmp_path, stem, images_dir, rows):
+    """rows: (frame, tags). Same idea as _seed_clip, with explicit tags."""
+    records = [
+        {
+            "frame_index": fi,
+            "bbox": {"x": 0.5, "y": 0.5, "w": 0.02, "h": 0.03},
+            "tags": tags,
+        }
+        for fi, tags in rows
+    ]
+    path = tmp_path / f"{stem}.jsonl"
+    path.write_text("\n".join(json.dumps(r) for r in records) + "\n")
+    ingest_gt_jsonl(store, path, video_dir=tmp_path)
+    for fi, _ in rows:
+        img = images_dir / f"{stem}_{fi:06d}.jpg"
+        Image.new("RGB", (64, 48)).save(img)
+        store.query(
+            "UPDATE frame SET frame_uri = ? WHERE game_id = ? AND frame_index = ?",
+            [str(img), stem, fi],
+        )
+
+
+def test_ingest_maps_loop_tags_to_tiers_and_export_excludes_auto_by_default(tmp_path):
+    store = FeatureStore.open(tmp_path / "fs.duckdb")
+    images = tmp_path / "imgs"
+    images.mkdir()
+    rows = [
+        (0, ["in_play_ball", "claude_auto"]),
+        (1, ["in_play_ball", "claude", "human_checked"]),
+        (2, ["in_play_ball", "claude_auto"]),
+    ]
+    _seed_loop_clip(store, tmp_path, "newclip_seg001", images, rows)
+    got = store.query(
+        "SELECT frame_index, source, reviewed FROM detection ORDER BY frame_index"
+    )
+    assert [tuple(r) for r in got.itertuples(index=False)] == [
+        (0, "claude_auto", False),
+        (1, "claude", True),
+        (2, "claude_auto", False),
+    ]
+    kw = {
+        "video_dir": tmp_path,
+        "eval_dir": tmp_path / "no_eval",
+        "extra_exclude": set(),
+        "val_fraction": 0.0,
+        "tag": "t",
+    }
+    m = export(store, out_dir=tmp_path / "out_default", **kw)
+    assert m["train"]["boxes"] == 1  # the person-confirmed box only
+    m = export(store, out_dir=tmp_path / "out_auto", include_auto=True, **kw)
+    assert m["train"]["boxes"] == 3
+    with pytest.raises(ValueError, match="include_auto"):
+        export(store, out_dir=tmp_path / "o3", sources=["claude_auto"], **kw)
