@@ -60,6 +60,7 @@ Details that matter when reading the numbers:
   items, and only they, have `payload.panel` (sampling metadata). They are a probability sample, so
   `DatasetVersion.select` leaves them out of every pooled metric unless asked for (labeller README 19o).
   Compute inclusion probabilities from `n_windows / n_windows_total` (payload floats are rounded to 6 places).
+  They are scored by `datasets/panel_eval.py` (section 9, "Eval panel").
 - **tracking.** The frame set is every frame a ball-GT sidecar mentions (`gt_frame`) plus every frame
   with a Ball Check verdict. `ball` = at least one ball box that no Ball Check rejected. `no_ball` and
   `not_broadcast` are the sidecar's own skip markers (the detection table drops them, so ingest keeps
@@ -198,11 +199,12 @@ contamination flags and records the rows.
 | `CalibrationAdapter` | calibration | **works, CPU** | `success_at_5px`, `success_at_10px`, `mean_/median_reprojection_px`, `mean_reprojection_m`, `failed_rate`, `keypoint_agreement`, `coverage` | `ProposalRunModel(run_id, gt_dirs)`: a stored proposals run in `calibration_proposals/` (reuses `prelabel.evaluate.eval_frame`); any object with `.proposal(item)` works |
 | `BroadcastAdapter` | broadcast | **works, CPU** | Headline (random stratum): `accuracy`, `precision_yes`, `recall_yes`, `f1_yes`, `n_yes`, `n_no`, `n_random`, plus `accuracy_random`, `f1_yes_random`. Diagnostic: `accuracy_edge`, `f1_yes_edge`, `n_edge`, `accuracy_all_biased`, `f1_yes_all_biased`, `n_unknown` | `StoredPredictionModel`: the classifier's call recorded with each frame when it was queued for review (the number the review page shows). Any object with `.says_yes(item)` works |
 | `BallTrackerAdapter` | tracking | **works on CPU given a candidate cache** | `ball_precision_/recall_/wrong_per_prediction_` at 10 px and 25 px, `clips_scored`, `clips_without_cache` | `BallTrackerReplay(kind, cache_dir, ...)`: replays `online`/`bidirectional`/`viterbi` over `<clip>.jsonl` caches from `ball_tracking_eval cache` (reuses `ball_eval.detection_replay`) |
+| `PanelBallAdapter` | tracking | **works, CPU** (eval panel only) | `panel_*`, see "Eval panel" below | `panel_eval.cache_models(cache_dir, sha)`: detector top-1 and the replayed trackers |
 | `DetectorAdapter` | tracking | **works, CPU** (scores stored GPU detections) | per class `player_/referee_`: `ap50`, `precision`, `recall`, `f1`, `f1_max`; ball (`ball_` = tier-1 human GT, `ball_t12_` = human + confirmed): `ap_iou50`, `ap_10px`, `ap_25px` and precision / recall / F1 per rule; `map50`, `coverage`, `*_n_gt` | `DetectionStore(dir)`: `<canonical clip>.npz` per eval clip, written by `datasets/detector_run.py` |
 
 ### Detector eval (tracking)
 
-`datasets/detector_run.py` runs the detector **once over every frame of every eval clip** (GPU) and stores
+`datasets/detector_run.py` runs the detector **once over every frame of every eval clip**, panel clips included (GPU) and stores
 the raw detections (conf >= 0.1, all classes, `dets/<clip>.npz`) plus the ball candidates in the
 `ball_tracking_eval cache` format (`cache/<clip>.jsonl`); `DetectorAdapter` scores the stored detections
 on the CPU and `BallTrackerAdapter` replays trackers over the cache. Resumable per clip; a new dataset
@@ -228,6 +230,36 @@ version only needs inference for clips with no detections yet.
 The Prefect side (jobs repo `footy_nightly_datasets.py`, `footy-nightly-gpu`) stages the weights / snapshot /
 videos to the desktop, runs this, pushes the cache to `ball_tracking_cache/<sha12>/` on the mini and hands the
 rows to the mini (`gpu_eval_results/pending/` then `record-rows`; the desktop never opens the store).
+
+### Eval panel (tracking)
+
+`datasets/panel_eval.py` scores the ball detector and the three ball trackers on the panel items of a version,
+on the CPU, from the candidate cache of the same detector pass. `PanelBallAdapter` is an ordinary eval adapter
+(split `eval_heldout_match` only); the estimator is `ball_eval/panel_score.py`.
+
+* **Predictions.** Detector: the top-1 ball candidate per frame at confidence >= 0.1 (the panel's convention,
+  not the 0.3 of the pooled `ball_*` rows, so the two are not comparable). Trackers (`online`,
+  `bidirectional`, `viterbi`): replayed over the whole segment clip, then read at the sampled frames;
+  detected and interpolated points both count. Input size is the pass's `imgsz` (nightly: 1280 px), so
+  numbers made at 1920 px differ.
+* **What counts.** A window with all 5 frames labelled; `not_broadcast` frames are then dropped by the
+  estimator. A match counts once >= 90 % of its sampled windows are complete (a few unlabelled frames do not
+  hide a match; a half-labelled one would not be a random sample of itself).
+* **Cohorts.** `cohort_version` NULL = everything that counts in this version; `cohort_version = k` = only the
+  windows that counted in version `k`, the first version where any match did (`panel_eval.cohorts`), with
+  today's labels. Compare models and versions on the cohort line.
+* **Coverage.** If any counted frame was not processed, nothing is recorded for that model
+  (`PanelCoverageError`). The panel's clips need one GPU pass per detector weights.
+* **Metrics.** `panel_[blind_][fw_]<recall|precision|false_ball>_r<10|25>` plus `_lo` / `_hi` (95 % cluster
+  bootstrap). No `fw_` = match-averaged (the headline); `fw_` = frame-weighted; `blind_` = only windows that
+  never showed a detector suggestion. Sizes: `panel_[blind_]n_matches`, `n_windows`, `n_frames`, and
+  `panel_n_matches_incomplete`. `n_items` = scored frames of all windows.
+
+```
+python -m footy_track.datasets.panel_eval --version N --cache <FOOTY_DATA>/ball_tracking_cache/<sha12>   # prints only
+```
+
+The nightly (jobs repo `footy_nightly_eval.py eval-cpu`) records the rows.
 
 ### Broadcast eval: random vs edge strata
 

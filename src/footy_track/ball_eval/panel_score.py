@@ -431,6 +431,7 @@ def score(
     blind_only: bool = False,
     root: Path | None = None,
     require_predictions: bool = False,
+    groups: dict[str, dict[str, str]] | None = None,
 ) -> dict:
     """The full score report (see the module docstring). Deterministic for a given ``seed``.
 
@@ -440,8 +441,12 @@ def score(
     library callers that really mean "the model predicted nothing" leave it off.
 
     ``blind_only`` scores the model on blind windows only (the random blind control and labels placed before
-    suggestions existed): the suggesting detector is the model most favoured by its own suggestions."""
-    groups = {p["match"]: window_groups(p, human, root) for p in panels}
+    suggestions existed): the suggesting detector is the model most favoured by its own suggestions.
+
+    ``groups`` (``{match: {window_id: blind | blind_equiv | shown}}``) replaces :func:`window_groups`, which
+    reads the panel's suggest files, for callers that already have it (the ``tracking`` dataset's panel items)."""
+    if groups is None:
+        groups = {p["match"]: window_groups(p, human, root) for p in panels}
     scored = panels
     if blind_only:
         scored = [
