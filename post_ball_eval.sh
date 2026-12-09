@@ -19,7 +19,7 @@ RPY='~/code/jobs-cache/footy-venv/bin/python'
 STAGE='~/footy/eval_pilot'                                   # desktop scratch (mirrors the data-root layout)
 OUT=/home/george/pilot_eval; mkdir -p $OUT
 MATCHES=(arsenal_nottinghamforest brentford-vs-chelsea-2026-27 everton-vs-crystal-palace-2026-27 ipswich-town-vs-liverpool-2026-27 manchester-united-vs-manchester-city-2026-27 nottingham-forest-vs-leeds-united-2026-27 sunderland-vs-fulham-2026-27)
-TAG=${TAG:-ball_v3_a}; SESSION=${SESSION:-$TAG}; DATASET=${DATASET:-/mnt/storage/footy_data/training_datasets/ball_v3}
+TAG=${TAG:-ball_v3_a}; SESSION=${SESSION:-$TAG}; DATASET=${DATASET:-/mnt/storage/footy_data/training_datasets/$(echo "$TAG" | sed -E "s/^(ball_v[0-9]+).*/\1/")}
 
 # 0. training must be finished, weights must exist
 if ssh $D "tmux has-session -t $SESSION 2>/dev/null"; then echo "$SESSION still running; wait"; exit 1; fi
