@@ -2,11 +2,15 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import httpx
 import pytest
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, Response
 
+from footy_track.inference.jobs import JobRunner, fake_detector_factory
+from footy_track.inference.web.app import create_app
 from footy_track.labeller import infer_proxy
 
 VIDEO = bytes(range(256)) * 40  # 10240 bytes
@@ -214,6 +218,20 @@ def test_upstream_redirect_not_followed_and_rewritten(net, monkeypatch):
 def test_banner_script_served(net):
     r = net.client.get("/infer-proxy/banner.js")
     assert r.status_code == 200 and "merlin CPU" in r.text
+
+
+def test_pitch_view_assets_pass_through_the_proxy(net, tmp_path):
+    """The 3D pitch view loads its scripts from /infer/static/... (vendored three.js, no CDN): they must come through."""
+    runner = JobRunner(tmp_path / "jobs", detector_factory=fake_detector_factory, start_worker=False)
+    net.apps["gpu"] = httpx.ASGITransport(app=create_app(runner))  # the real inference app as the primary
+    c = net.client
+    page = c.get("/infer/jobs/abcdef012345")
+    assert page.status_code == 200 and "/infer/static/pitch.js" in page.text
+    for path in ("pitch.js", "vendor/three.min.js", "vendor/OrbitControls.js"):
+        r = c.get(f"/infer/static/{path}")
+        assert r.status_code == 200 and len(r.content) > 1000, path
+    direct = (Path(infer_proxy.__file__).parents[1] / "inference" / "web" / "vendor" / "three.min.js").read_bytes()
+    assert c.get("/infer/static/vendor/three.min.js").content == direct
 
 
 def test_home_card_links_to_relative_infer(client, monkeypatch):

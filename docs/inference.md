@@ -44,6 +44,82 @@ All files are in `--out`. `frame_index` is the index in the source video.
 
 Bounding boxes are normalised `x, y, w, h` with `(x, y)` the top-left corner.
 
+## Calibration and pitch positions
+
+Opt-in (`--calibrate`, default off; with it off nothing above changes and no extra file is written).
+It runs the PTZ temporal solver (`calibration/ptz_temporal.py`, "PTZ V3") per clip, then projects
+players, referees and the ball onto the pitch (metres, origin at the centre spot, +x along the pitch,
++y towards the far touchline, z up).
+
+| Flag | Meaning |
+|---|---|
+| `--calibrate` | Turn the stage on. |
+| `--ground emirates\|vitality\|auto` | Ground whose camera rig to use. `auto` takes it from the video name when the name starts with a known prefix (`arsenal_<opponent>`, `arsenal-vs-...`, `bournemouth-vs-...`). Anything else is an unknown ground. |
+| `--rig-json PATH` | Use this rig file instead. |
+| `--calibration-recover` | Run the solver's slower recovery pass. |
+
+### Which rig, and how sure we are
+
+The camera sits at a fixed point and pans, tilts and zooms, so the solver needs that point (the rig).
+Rigs exist for Emirates and Vitality only. The summary says which was used:
+
+| `rig.source` | Meaning | Confidence |
+|---|---|---|
+| `known` | Rig of a known ground. It was fitted from hand-labelled frames (`label_derived: true`), which the label-free design of inference does not otherwise allow; kept because it is the only accurate option. | normal |
+| `given` | `--rig-json`. | as the file |
+| `estimated` | Fitted from the job's own clips by the label-free rig search (`ptz_rig_search`); needs at least 20 anchored clips. Web jobs only. | low |
+| `generic` | Generic gantry prior (a guess). | low |
+
+A ground without a rig is never guessed from the pictures. Low-confidence rigs give status
+`low_confidence`, and the position sigma is multiplied by 2.5. Of the held-out matches only
+`arsenal_nottinghamforest` has a rig (Emirates); the other eight (`-2026-27` matches at other grounds)
+run as `estimated` (web, enough clips) or `generic`.
+
+### Per-frame quality
+
+Quality `q` is the lower line-F1 (rendered pitch lines against detected lines) of the evidence frames on
+either side of a frame. States: `accepted` (q >= 0.5), `unconfirmed` (0.3 <= q < 0.5, still projected
+with a larger sigma), `low_quality` (q < 0.3, not projected), `not_main_camera` (replay, close-up; not
+projected), `no_calibration` (the solver gave nothing). Clip `status`: `ok`, `low_confidence`,
+`not_calibrated`, `failed` (the solver crashed; the tracking outputs are still written).
+
+### Files (only with `--calibrate`)
+
+`calibration.json`: `{status, confidence, reasons[], rig{source, ground, confidence, label_derived, note},
+frames{accepted, unconfirmed, low_quality, not_main_camera, no_calibration, accepted_frac,
+projectable_frac}, quality{median_q}, solver{...}, seconds, cpu_seconds}`.
+
+`calibration_frames.jsonl`, one row per frame: `{frame_index, state, q, pan_deg, tilt_deg, f_px, H[9]}`
+(`H` only for projectable frames; normalised undistorted image to pitch metres).
+
+`pitch_positions.jsonl`, one row per frame: `{frame_index, t_s, cal, q, objects[], ball}`.
+
+- `objects[]`: `{id, kind: player|referee, x, y, sigma_m, in_pitch, flag}`. `(x, y)` is the foot point
+  (bottom centre of the box) on the ground. `sigma_m` is a 1-sigma radius: box-edge jitter pushed through
+  the homography plus a floor of 0.4 m (accepted) or 1.5 m (unconfirmed). `flag` is `out_of_bounds` when
+  more than 5 m outside the pitch (kept, not dropped).
+- `ball`: `{source, conf, x, y, sigma_m, shift_per_m, height}`, null when there is no ball. `(x, y)` is
+  where the camera ray meets the grass, the *apparent* position: right for a ball on the ground, wrong for
+  one in the air. `shift_per_m` is how far that point moves per metre of height. `height` is
+  `{state: ground|airborne|unresolved, reason, z, z_sigma_m, x, y}`; `z`, `z_sigma_m` and the shadow point
+  `(x, y)` are present only for `airborne`.
+
+`summary.json` gains `calibration`, `pitch` (coverage, `in_pitch_frac`, player speed median / p95 / max
+and `frac_over_plausible` above 12.5 m/s, ball height-state counts) and `calibrate_seconds`.
+
+### Ball height: method and limits
+
+One camera at a fixed point gives no parallax, so height cannot come from geometry alone. Over a window of
+detected ball positions two models are fitted to the pixels: GROUND (z = 0.11 m, constant horizontal
+acceleration) and FLIGHT (free 3D start and velocity plus gravity). `airborne` needs FLIGHT to beat GROUND
+by delta-chi2 >= 25, a median z sigma <= 1.5 m and no part below the ground. Windows are grown greedily
+(10 frames minimum, 2.8 s maximum) and closed when the fit breaks. Interpolated ball frames count only
+when both neighbours are in the same window. Everything else is `unresolved`, with a reason and no number.
+It was checked on synthetic cameras only (lob and low kick recovered to under 1 m, a rolling ball is
+classed ground); there is no 3D ground truth for real clips, so treat real `airborne` heights as
+unvalidated. It will fail on deflections, on balls undetected for several frames, and on a wrong
+calibration (it is not independent of it).
+
 ## Thresholds and why
 
 Players and referees reuse the measured defaults in `scripts/track_detections.py`
@@ -96,7 +172,8 @@ use their own tuned defaults (the `--ball-*` flags above configure only
 - A persistent false positive can capture the ball track. In the 60-frame demo the
   track sat on a player's head at confidence 0.7-0.8 for 50 frames while the
   camera panned; nothing here checks whether the "ball" moves with a player.
-- No projection to pitch coordinates, no team assignment, no re-identification.
+- No team assignment and no re-identification. Pitch projection exists but is opt-in (see
+  [Calibration and pitch positions](#calibration-and-pitch-positions)).
 - Without a GPU the detector runs at well under 1 frame per second.
 
 ### Open decisions / revisit later

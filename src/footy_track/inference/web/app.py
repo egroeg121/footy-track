@@ -31,6 +31,7 @@ from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
+from footy_track.inference.calibration import known_grounds
 from footy_track.inference.heldout import clip_times, list_heldout
 from footy_track.inference.jobs import (
     ALLOWED_EXTENSIONS,
@@ -70,6 +71,27 @@ def _token_ok(request: Request, token: str | None) -> bool:
 def _safe_ext(name: str) -> str:
     ext = Path(name).suffix.lower()
     return ext if ext in ALLOWED_EXTENSIONS else ".mp4"
+
+
+def _calibration_options(
+    calibrate: bool, ground: str | None, source_key: str | None = None
+) -> dict:
+    """Job options for the optional calibration stage; empty (so old behaviour and old job files are unchanged) when off."""
+    if not calibrate:
+        return {}
+    g = (ground or "").strip().lower()
+    if g in ("", "unknown"):
+        g = ""
+    elif g != "auto" and g not in known_grounds():
+        raise HTTPException(
+            400,
+            f"Unknown ground {ground!r}; use one of {known_grounds()}, 'auto' or 'unknown'.",
+        )
+    return {
+        "calibrate": True,
+        "ground": g or None,
+        **({"source_key": source_key} if source_key else {}),
+    }
 
 
 def _clean_name(name: str) -> str:
@@ -157,6 +179,7 @@ def create_router(  # noqa: PLR0915 - one flat list of routes
             "extensions": list(ALLOWED_EXTENSIONS),
             "fake": fake,
             "preview": runner.preview,
+            "grounds": known_grounds(),
             **demo.config(),
         }
 
@@ -166,6 +189,12 @@ def create_router(  # noqa: PLR0915 - one flat list of routes
         name: str = "video.mp4",
         max_frames: int | None = Query(None, ge=1, le=10_000_000),
         stride: int = Query(1, ge=1, le=1000),
+        calibrate: bool = Query(
+            False, description="calibrate the camera and project onto the pitch"
+        ),
+        ground: str | None = Query(
+            None, description="ground with a camera rig, or 'auto' / 'unknown'"
+        ),
     ) -> dict:
         """Upload a video as the raw request body (``curl --data-binary @file.mp4 URL``)."""
         declared = request.headers.get("content-length")
@@ -173,7 +202,11 @@ def create_router(  # noqa: PLR0915 - one flat list of routes
             raise HTTPException(
                 413, f"File too large (limit {max_upload_bytes >> 20} MB)."
             )
-        options = {"max_frames": max_frames, "stride": stride}
+        options = {
+            "max_frames": max_frames,
+            "stride": stride,
+            **_calibration_options(calibrate, ground),
+        }
         job_id, dest = runner.allocate(_clean_name(name), _safe_ext(name), options)
         size = 0
         try:
@@ -199,11 +232,20 @@ def create_router(  # noqa: PLR0915 - one flat list of routes
     async def create_demo_job(
         max_frames: int | None = Query(None, ge=1, le=10_000_000),
         stride: int = Query(1, ge=1, le=1000),
+        calibrate: bool = Query(False),
+        ground: str | None = Query(None),
     ) -> dict:
         """Start a normal job from the configured demo clip (no upload)."""
         if not demo.available():
             raise HTTPException(404, "No demo clip is available on this server.")
-        return demo.start(runner, {"max_frames": max_frames, "stride": stride})
+        return demo.start(
+            runner,
+            {
+                "max_frames": max_frames,
+                "stride": stride,
+                **_calibration_options(calibrate, ground),
+            },
+        )
 
     @router.get("/api/heldout", dependencies=auth)
     async def list_heldout_matches() -> dict:
@@ -219,6 +261,15 @@ def create_router(  # noqa: PLR0915 - one flat list of routes
         max_frames: int | None = Query(None, ge=1, le=10_000_000),
         stride: int = Query(1, ge=1, le=1000),
         max_clips: int | None = Query(None, ge=1, le=100_000),
+        calibrate: bool = Query(
+            False, description="calibrate the camera and project onto the pitch"
+        ),
+        ground: str | None = Query(
+            None, description="override the ground (default: from the match name)"
+        ),
+        estimate_rig: bool = Query(
+            True, description="unknown ground: estimate the rig from this match's clips"
+        ),
     ) -> dict:
         """Start a job on a held-out match from the server's own video (no upload)."""
         try:
@@ -229,7 +280,13 @@ def create_router(  # noqa: PLR0915 - one flat list of routes
             raise HTTPException(404, "Not a held-out match.")
         if source.kind is None:
             raise HTTPException(409, "No video is available for this match.")
-        options = {"max_frames": max_frames, "stride": stride}
+        options = {
+            "max_frames": max_frames,
+            "stride": stride,
+            **_calibration_options(calibrate, ground or "auto", key),
+        }
+        if calibrate and not estimate_rig:
+            options["estimate_rig"] = False
         if source.kind == "clips":
             options["max_clips"] = max_clips
             job_id = runner.allocate_clips(

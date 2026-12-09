@@ -55,11 +55,26 @@
       <p id="clipError" class="err"></p>
       <div id="stats" class="grid"></div>
     </div>
+    <div class="panel hidden" id="pitchPanel">
+      <h2 style="margin-top:0">Pitch view <span class="muted">(synced to the video; drag the 3D pitch to orbit)</span></h2>
+      <p id="pitchNote" class="muted"></p>
+      <div class="pitchgrid"><div id="pitch2d"></div><div id="pitch3d"></div></div>
+      <p class="muted"><span class="swatch" style="background:#3aa0ff"></span>player
+        <span class="swatch" style="background:#ffb020"></span>referee
+        <span class="swatch" style="background:#ffe600"></span>ball (drawn larger than life);
+        the ring under a person is the position uncertainty. A <b>dashed ball</b> means its height could not be
+        estimated: it is shown at the point where the camera ray meets the grass (in 3D, with that ray), which is
+        <b>not</b> where an airborne ball is. Players are projected from the feet point of their box; they are exact
+        on the ground only if the calibration is right (see the note above).</p>
+    </div>
     <h2>Downloads</h2>
     <div class="row" id="downloads"></div>
   </div>
 </main>
 <script src="/infer/static/infer.js"></script>
+<script src="/infer/static/vendor/three.min.js"></script>
+<script src="/infer/static/vendor/OrbitControls.js"></script>
+<script src="/infer/static/pitch.js"></script>
 <script>
 renderHeader("Results");
 const $ = (id) => document.getElementById(id);
@@ -92,6 +107,33 @@ function setSrc(url, sel) {
     }, { once: true });
   }
 }
+// ---- pitch view: which clip is on screen and where in it the video is
+let pitch = null;
+function pitchSource() {  // -> {clip, secs} or null
+  const t = $("player").currentTime;
+  if (selected === FULL) {
+    const s = spanAt(t);
+    return s && s.kind === "tracked" && s.clip ? { clip: s.clip, secs: t - s.start_s } : null;
+  }
+  return selected ? { clip: selected, secs: t } : null;
+}
+async function syncPitch() {
+  if (!job || !job.options || !job.options.calibrate) { $("pitchPanel").classList.add("hidden"); return; }
+  if (!pitch) pitch = new PitchView($("pitch2d"), $("pitch3d"), $("pitchNote"));
+  const src = pitchSource();
+  const c = src && job.clips.find((x) => x.id === src.clip);
+  const has = c && c.status === "done" && c.summary && c.summary.calibration;
+  $("pitchPanel").classList.toggle("hidden", !(selected === FULL || has));
+  if (!has) { if (selected === FULL) { pitch.rows = []; pitch.cal = null; pitch.key = null; pitch.setNote(); pitch.draw2d();
+    $("pitchNote").textContent = src ? "No pitch data for this clip." : "Cutaway: not tracked, nothing to project."; } return; }
+  const ok = await pitch.load(job.id + "/" + c.id, API + "/jobs/" + jobId + "/clips/" + c.id,
+    c.summary.video_fps);
+  if (ok !== false) pitch.update(src.secs);
+}
+function pitchLoop() { const v = $("player"); if (!v.paused && !v.ended) syncPitch(); requestAnimationFrame(pitchLoop); }
+["timeupdate", "seeking", "seeked", "loadedmetadata", "play"].forEach((ev) => $("player").addEventListener(ev, syncPitch));
+requestAnimationFrame(pitchLoop);
+
 function showQuality(sel) {
   const has = hasPreview(sel);
   $("quality").classList.toggle("hidden", !has);
@@ -158,6 +200,7 @@ function showFull() {
   $("timelineKey").classList.remove("hidden");
   buildTimeline();
   updateCutaway();
+  syncPitch();
   const dl = $("downloads");
   dl.replaceChildren(el("a", { class: "btn secondary", href: fullUrl(), download: "full.mp4" }, "full.mp4"));
   if (hasPreview(FULL)) dl.append(el("a", { class: "btn secondary", href: fullPreviewUrl(), download: "full_preview.mp4" }, "full_preview.mp4"));
@@ -196,11 +239,20 @@ function showClip(c) {
       stat("ball interpolated", b.interpolated),
       stat("ball none", b.none),
       stat("ball coverage", Math.round(b.coverage * 100) + "%"));
+    const cal = s.calibration;
+    if (cal) {
+      st.append(stat("calibration", cal.status), stat("rig", cal.rig ? cal.rig.source : "-"));
+      if (cal.frames) st.append(stat("frames confirmed", Math.round(cal.frames.accepted_frac * 100) + "%"));
+      if (s.pitch && s.pitch.player_speed_ms) st.append(stat("player speed p95 (m/s)", s.pitch.player_speed_ms.p95));
+    }
   }
+  syncPitch();
   const dl = $("downloads");
   dl.replaceChildren();
   if (c.status === "done") {
-    for (const n of ["overlay.mp4", ...(hasPreview(c.id) ? ["overlay_preview.mp4"] : []), "clip.mp4", "detections.jsonl", "tracklets.jsonl", "ball_track.jsonl", "summary.json"]) {
+    const cal = s && s.calibration && s.calibration.status !== "failed" && s.calibration.status !== "off";
+    for (const n of ["overlay.mp4", ...(hasPreview(c.id) ? ["overlay_preview.mp4"] : []), "clip.mp4", "detections.jsonl", "tracklets.jsonl", "ball_track.jsonl", "summary.json",
+        ...(cal ? ["calibration.json", "calibration_frames.jsonl", "pitch_positions.jsonl"] : [])]) {
       dl.append(el("a", { class: "btn secondary", href: clipUrl(c, n), download: c.id + "_" + n }, n));
     }
   }

@@ -6,7 +6,10 @@ time (there is one GPU) through these stages:
 1. **segment**: cut the video into broadcast-shot clips. The default segmenter
    runs ``scripts/split_broadcast_segments.py`` in a subprocess (it is a CLI that
    loads the broadcast classifier), then reads the ``segments.json`` it writes.
-2. **track**: ``run_inference`` on every clip, with an overlay video.
+2. **track**: ``run_inference`` on every clip, with an overlay video. With the ``calibrate`` option this also
+   calibrates the camera and projects players, referees and the ball onto the pitch (``inference/calibration.py``).
+   For a ground without a camera rig and at least ``rig_search.MIN_UNITS`` clips, a ``rig`` stage first estimates the
+   rig from the job's own clips; otherwise it falls back to the generic prior, flagged low confidence.
 3. **stitch**: build ``full.mp4``, the whole upload in order, with the overlay on
    tracked clips and plain footage for everything the cutter dropped
    (``inference/stitch.py``). The timeline of tracked and skipped spans is kept in
@@ -74,6 +77,12 @@ CLIP_FILES = {
     "tracklets.jsonl": ("out", "tracklets.jsonl"),
     "ball_track.jsonl": ("out", "ball_track.jsonl"),
     "summary.json": ("out", "summary.json"),
+}
+# Only present when the job asked for calibration (docs/inference.md).
+OPTIONAL_CLIP_FILES = {
+    "calibration.json": ("out", "calibration.json"),
+    "calibration_frames.jsonl": ("out", "calibration_frames.jsonl"),
+    "pitch_positions.jsonl": ("out", "pitch_positions.jsonl"),
 }
 
 QUEUED, RUNNING, DONE, FAILED, CANCELLED = (
@@ -436,11 +445,12 @@ class JobRunner:
     def clip_file(self, job_id: str, clip_id: str, name: str) -> Path:
         """Resolve a downloadable clip file, rejecting anything not allow-listed."""
         job = self.get(job_id)
-        if not CLIP_ID_RE.match(clip_id) or name not in CLIP_FILES:
+        files = CLIP_FILES | OPTIONAL_CLIP_FILES
+        if not CLIP_ID_RE.match(clip_id) or name not in files:
             raise JobNotFound(name)
         if clip_id not in {c["id"] for c in job["clips"]}:
             raise JobNotFound(clip_id)
-        folder, fname = CLIP_FILES[name]
+        folder, fname = files[name]
         base = self.job_dir(job_id)
         path = (
             base / "clips" / f"{clip_id}.mp4"
@@ -542,11 +552,14 @@ class JobRunner:
                     "stitch": {"status": QUEUED, "seconds": None},
                 },
                 "clips": [],
+                "rig": None,
                 "timeline": None,
                 "full_video": None,
                 "full_preview": None,
                 "overlay_note": None,
             }
+            if options.get("calibrate"):
+                job["stages"]["rig"] = {"status": QUEUED, "seconds": None}
             self._jobs[job_id] = job
             self._save(job)
         return job_id, self.jobs_dir / job_id / f"input{ext}"
@@ -772,11 +785,18 @@ class JobRunner:
                 self._update(job, lambda _j: trk.update(status=FAILED))
                 raise RuntimeError(NO_CLIPS_MESSAGE)
 
+            # --- stage 1b: a camera rig for the ground (only when calibrating) ---
+            rig = (
+                self._choose_rig(job, clips, clips_dir, job_dir)
+                if job["options"].get("calibrate")
+                else None
+            )
+
             # --- stage 2: track each clip ---
             self._update(job, lambda _j: trk.update(status=RUNNING))
             t1 = time.time()
             for clip in clips:
-                self._track_clip(job, clip, job_dir)
+                self._track_clip(job, clip, job_dir, rig)
                 self._update(
                     job,
                     lambda _j: trk.update(
@@ -809,6 +829,69 @@ class JobRunner:
             )
         except Exception as exc:  # noqa: BLE001
             self._fail(job, str(exc))
+
+    def _choose_rig(self, job: dict, clips: list[dict], clips_dir: Path, job_dir: Path):
+        """The camera rig of the job's ground: a known one by name, else estimated from the job's clips, else the
+        generic prior. Never raises except ``Cancelled``; the outcome is in ``job["rig"]`` (honest about which)."""
+        from footy_track.calibration import rig_search  # noqa: PLC0415
+        from footy_track.inference import calibration as cb  # noqa: PLC0415
+
+        stage = job["stages"]["rig"]
+        opts = job["options"]
+        t0 = time.time()
+        self._update(job, lambda _j: stage.update(status=RUNNING))
+        rig = cb.resolve_rig(opts.get("ground"), clip_hint=opts.get("source_key"))
+        search = None
+        try:
+            if (
+                rig.source == cb.GENERIC
+                and len(clips) >= rig_search.MIN_UNITS
+                and opts.get("estimate_rig", True)
+            ):
+                files = [
+                    (
+                        f"{c['id']}.mp4",
+                        clips_dir / f"{c['id']}.mp4",
+                        int(c["frame_count"]),
+                    )
+                    for c in clips
+                ]
+                est, search = cb.estimate_rig(
+                    files,
+                    job_dir / "rig_work",
+                    name=f"job{job['id']}",
+                    cancel=self._cancel,
+                )
+                if est is not None:
+                    rig = est
+            elif rig.source == cb.GENERIC:
+                search = {
+                    "status": "skipped",
+                    "reasons": [
+                        f"only {len(clips)} clips; the rig search needs at least {rig_search.MIN_UNITS}"
+                    ],
+                }
+        except RuntimeError as exc:
+            if self._cancel.is_set():
+                raise Cancelled from None
+            search = {"status": "failed", "reasons": [str(exc)[:200]]}
+        except Exception as exc:  # noqa: BLE001 - fall back to the generic prior
+            logger.exception("rig search failed")
+            search = {
+                "status": "failed",
+                "reasons": [f"{type(exc).__name__}: {exc}"[:200]],
+            }
+        brief = {**rig.brief(), "search": search}
+        self._update(
+            job,
+            lambda j: (
+                j.update(rig=brief),
+                stage.update(
+                    status=DONE, seconds=round(time.time() - t0, 2), source=rig.source
+                ),
+            ),
+        )
+        return rig
 
     def _precut_cuts(self, job_dir: Path, precut: dict, options: dict) -> list[dict]:
         """Describe the symlinked pre-cut clips like a segmenter would."""
@@ -915,7 +998,7 @@ class JobRunner:
         cap = options.get("max_frames")
         return min(n, int(cap)) if cap else n
 
-    def _track_clip(self, job: dict, clip: dict, job_dir: Path) -> None:
+    def _track_clip(self, job: dict, clip: dict, job_dir: Path, rig=None) -> None:
         if self._cancel.is_set():
             raise Cancelled
         cid = clip["id"]
@@ -937,7 +1020,14 @@ class JobRunner:
                 max_frames=opts.get("max_frames"),
                 stride=opts.get("stride") or 1,
                 overlay=True,
+                calibrate=bool(opts.get("calibrate")),
+                ground=opts.get("ground"),
             )
+
+            def on_phase(name: str) -> None:
+                clip["phase"] = name
+                self._update(job, lambda _j: None)
+
             summary = run_inference(
                 job_dir / "clips" / f"{cid}.mp4",
                 out_dir,
@@ -946,7 +1036,10 @@ class JobRunner:
                 checkpoint=handle.checkpoint,
                 device=handle.device,
                 source_tag=handle.source_tag,
+                rig=rig,
+                on_phase=on_phase,
             )
+            clip["phase"] = None
             overlay = (
                 make_overlay_browser_playable(out_dir / "overlay.mp4")
                 if (out_dir / "overlay.mp4").exists()
