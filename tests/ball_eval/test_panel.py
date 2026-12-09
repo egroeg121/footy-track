@@ -401,7 +401,15 @@ def test_clip_links_and_dataset_registration_are_idempotent(fd, tmp_path, monkey
     ]
     assert (
         spec["marks_dir"].endswith("ball_gt_marks_ball_eval_v1")
-        and spec["ingest"] is False
+        and spec["ingest"] == "eval_panel"
+    )
+    # an entry registered before eval_panel existed is switched, once
+    reg = fd / "labeller_datasets.json"
+    reg.write_text(reg.read_text().replace('"eval_panel"', "false"))
+    assert P.register_dataset(root=fd) is True and P.register_dataset(root=fd) is False
+    assert (
+        json.loads(reg.read_text())["datasets"]["ball_eval_v1"]["ingest"]
+        == "eval_panel"
     )
 
 

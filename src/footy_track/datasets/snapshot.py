@@ -44,7 +44,14 @@ import pyarrow.parquet as pq
 
 from footy_track import match_splits as ms
 from footy_track import splits
-from footy_track.datasets.items import DATASETS, ITEM_SCHEMA, DatasetBuildError, Item, build_items
+from footy_track.datasets.items import (
+    DATASETS,
+    ITEM_SCHEMA,
+    DatasetBuildError,
+    Item,
+    build_items,
+    is_panel_item,
+)
 from footy_track.feature_store.lock import default_db_path, store_lock
 from footy_track.feature_store.store import FeatureStore
 
@@ -195,7 +202,11 @@ def count_summary(items: list[Item] | list[dict]) -> dict[str, Any]:
         by_kind[g(i, "split")][g(i, "label_kind")] += 1
         by_tier[g(i, "split")][str(g(i, "tier"))] += 1
         clips[g(i, "split")].add(g(i, "clip"))
+    panel = Counter(
+        g(i, "split") for i in items if is_panel_item({"payload": g(i, "payload")})
+    )
     return {
+        **({"panel_by_split": dict(sorted(panel.items()))} if panel else {}),
         "n_items": len(items),
         "by_split": dict(sorted(by_split.items())),
         "by_split_kind": {s: dict(sorted(c.items())) for s, c in sorted(by_kind.items())},
@@ -267,10 +278,20 @@ class DatasetVersion:
     def rows(self) -> list[dict]:
         return self.table.to_pylist()
 
-    def select(self, split: str | None = None, cohort: int | None = None) -> list[dict]:
+    def select(
+        self, split: str | None = None, cohort: int | None = None, *, panel: str = "exclude"
+    ) -> list[dict]:
         """Items of ``split`` (``eval_all`` = both eval tiers; ``None`` = everything), restricted
-        to those first seen at or before version ``cohort``."""
+        to those first seen at or before version ``cohort``.
+
+        ``panel``: evaluation-panel items are a probability sample and must not be pooled with
+        hand-picked labels, so the default ``"exclude"`` leaves them out; ``"only"`` returns just
+        them (for a weighted estimator), ``"include"`` returns everything."""
+        if panel not in ("exclude", "only", "include"):
+            raise ValueError(f"panel={panel!r} not in exclude / only / include")
         rows = self.rows()
+        if panel != "include":
+            rows = [r for r in rows if is_panel_item(r) == (panel == "only")]
         if split == "eval_all":
             rows = [r for r in rows if r["split"] != splits.TRAIN]
         elif split:

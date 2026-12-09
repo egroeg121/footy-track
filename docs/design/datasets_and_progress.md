@@ -50,12 +50,16 @@ a canonical JSON `payload`, an `item_hash` and `first_version`.
 
 | dataset | item (granularity) | `item_id` | label kinds | payload |
 |---|---|---|---|---|
-| `tracking` | one labelled **frame** of a clip | `<game_id>:<frame>` | `ball`, `other_boxes`, `no_ball`, `not_broadcast`, `check_only`, `empty` | every box (`label`, `source`, `tier`, `rejected`, x/y/w/h), the Ball Check verdicts on the frame, the sidecar's skip marker |
+| `tracking` | one labelled **frame** of a clip | `<game_id>:<frame>` | `ball`, `other_boxes`, `no_ball`, `not_broadcast`, `check_only`, `empty`, `unlabelled` (panel only) | every box (`label`, `source`, `tier`, `rejected`, x/y/w/h), the Ball Check verdicts on the frame, the sidecar's skip marker |
 | `broadcast` | one human **frame verdict** | `<video stem>:<frame>` | `yes`, `no`, `unsure` | verdict, plus the classifier's stored call (`pred`, `p_yes`), why it was sampled (`reason`), `ts_s` |
 | `calibration` | one **frame correspondence set** | `<canonical clip>:<frame>` | `homography`, `not_broadcast`, `too_few_points` | the human image to pitch point pairs, the fitted `H` (`norm_image->pitch_m`), `distortion_k1`, image size |
 
 Details that matter when reading the numbers:
 
+- **eval panel.** The held-out ball evaluation panel (`ball_sampling.md` section 2) is part of `tracking`. Its
+  items, and only they, have `payload.panel` (sampling metadata). They are a probability sample, so
+  `DatasetVersion.select` leaves them out of every pooled metric unless asked for (labeller README 19o).
+  Compute inclusion probabilities from `n_windows / n_windows_total` (payload floats are rounded to 6 places).
 - **tracking.** The frame set is every frame a ball-GT sidecar mentions (`gt_frame`) plus every frame
   with a Ball Check verdict. `ball` = at least one ball box that no Ball Check rejected. `no_ball` and
   `not_broadcast` are the sidecar's own skip markers (the detection table drops them, so ingest keeps

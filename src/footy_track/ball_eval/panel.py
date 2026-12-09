@@ -71,6 +71,8 @@ QA_SUFFIX = (
     "__b"  # alias clip for QA cards (neutral on purpose: the labeller sees clip names)
 )
 PANEL_DIRNAME = "ball_eval_panel"
+#: labeller-registry ``"ingest"`` value of a panel dataset (``feature_store.ingest_panel``)
+INGEST_EVAL_PANEL = "eval_panel"
 SEGMENTS_GLOB = "split_video_broadcast_frames*/segments.json"
 JOB_KEY_FMT = "ball-eval-panel/{panel_version}/{match}"
 
@@ -796,8 +798,9 @@ def link_clips(doc: dict, root: Path | None = None) -> int:
 def register_dataset(version: str = PANEL_VERSION, root: Path | None = None) -> bool:
     """Add the panel's labeller dataset to ``labeller_datasets.json`` if missing (the site re-reads it on mtime).
 
-    ``ingest: false`` keeps the panel's sidecars out of the feature store (``ingest_all``): they are evaluation
-    labels with QA alias clips, not training/tracking GT. Returns True when the registry changed.
+    ``"ingest": "eval_panel"`` makes ``ingest_all`` take only the sampled frames of the panel's sidecars and mark
+    them as panel frames (``feature_store.ingest_panel``): they are evaluation labels with QA alias clips, never
+    training GT. An existing entry with the old ``"ingest": false`` is switched. Returns True when the registry changed.
     """
     reg = Path(
         os.environ.get("FOOTY_LABELLER_DATASETS")
@@ -812,14 +815,18 @@ def register_dataset(version: str = PANEL_VERSION, root: Path | None = None) -> 
                 if reg.exists()
                 else {"default": "calib", "datasets": {}}
             )
-            if name in doc.setdefault("datasets", {}):
-                return False
-            doc["datasets"][name] = {
-                "label": f"Ball eval panel {version} (blind placement, heldout matches)",
-                "clips_dir": str(clips_dir(version, root)),
-                "marks_dir": str(marks_dir(version, root)),
-                "ingest": False,
-            }
+            existing = doc.setdefault("datasets", {}).get(name)
+            if existing is not None:
+                if existing.get("ingest") is not False:
+                    return False
+                existing["ingest"] = INGEST_EVAL_PANEL
+            else:
+                doc["datasets"][name] = {
+                    "label": f"Ball eval panel {version} (blind placement, heldout matches)",
+                    "clips_dir": str(clips_dir(version, root)),
+                    "marks_dir": str(marks_dir(version, root)),
+                    "ingest": INGEST_EVAL_PANEL,
+                }
             marks_dir(version, root).mkdir(parents=True, exist_ok=True)
             _atomic_write(reg, doc, exclusive=False, sort_keys=False)
             return True
