@@ -654,6 +654,15 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#online-pipeline-pipeline-model-tracking" class="md-nav__link">
+    <span class="md-ellipsis">
+      Online pipeline (pipeline model, tracking)
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#broadcast-eval-random-vs-edge-strata" class="md-nav__link">
     <span class="md-ellipsis">
       Broadcast eval: random vs edge strata
@@ -1289,6 +1298,15 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#online-pipeline-pipeline-model-tracking" class="md-nav__link">
+    <span class="md-ellipsis">
+      Online pipeline (pipeline model, tracking)
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#broadcast-eval-random-vs-edge-strata" class="md-nav__link">
     <span class="md-ellipsis">
       Broadcast eval: random vs edge strata
@@ -1685,6 +1703,13 @@ contamination flags and records the rows.</p>
 <td><code>BallTrackerReplay(kind, cache_dir, ...)</code>: replays <code>online</code>/<code>bidirectional</code>/<code>viterbi</code> over <code>&lt;clip&gt;.jsonl</code> caches from <code>ball_tracking_eval cache</code> (reuses <code>ball_eval.detection_replay</code>)</td>
 </tr>
 <tr>
+<td><code>TrackAdapter</code></td>
+<td>tracking</td>
+<td><strong>works, CPU</strong>; needs track ground truth and the <code>track-metrics</code> extra</td>
+<td><code>track_*</code>, see "Online pipeline" below</td>
+<td><code>pipeline_eval.PipelineRun</code></td>
+</tr>
+<tr>
 <td><code>PanelBallAdapter</code></td>
 <td>tracking</td>
 <td><strong>works, CPU</strong> (eval panel only)</td>
@@ -1779,6 +1804,38 @@ from the stored all-class detections (<code>dets/&lt;clip&gt;.npz</code>) of the
 </ul>
 <div class="highlight"><pre><span></span><code>python -m footy_track.datasets.panel_players_eval --status                       # labelling progress per match
 python -m footy_track.datasets.panel_players_eval --version N --dets &lt;FOOTY_DATA&gt;/ball_tracking_cache/&lt;sha12&gt;/dets
+</code></pre></div>
+<h3 id="online-pipeline-pipeline-model-tracking">Online pipeline (<code>pipeline</code> model, tracking)<a class="headerlink" href="#online-pipeline-pipeline-model-tracking" title="Permanent link">&para;</a></h3>
+<p>The other tracking models score parts (detector boxes, a tracker replayed over a cache). <code>pipeline</code> is the served system:
+<code>inference/pipeline.py::run_inference</code>, default config (online <code>DetectionBallTracker</code>, <code>LapTracker</code> on players / referees;
+the offline ball trackers are not online and are not scored here).</p>
+<ul>
+<li><strong>Run.</strong> <code>datasets/pipeline_run.py</code> runs it over every frame of every held-out clip holding a panel or track item, into
+  <code>&lt;out&gt;/&lt;weights sha12&gt;/&lt;config hash8&gt;/&lt;clip&gt;/</code>. The hash covers the <code>InferenceConfig</code> values that shape output and the
+  syntax trees of <code>pipeline_run.CODE_FILES</code>; <code>model_version = &lt;sha12&gt;-&lt;hash8&gt;</code>. With the detector pass's stored <code>dets/</code>
+  (same size, floor and NMS) the detector is replayed instead of run, so a pipeline change costs CPU only.</li>
+<li><strong>Panel scores.</strong> <code>datasets/pipeline_eval.py</code>: the ball and player estimators above, as <code>panel_*</code> and <code>panel_players_*</code>
+  rows of model <code>pipeline</code>. The pipeline outputs no coach and drops boxes under <code>player_conf</code> = 0.5, so player rows are
+  precision / recall of <code>player</code> and <code>referee</code> only (no AP).</li>
+<li><strong>Track scores.</strong> <code>datasets/track_eval.py</code>: <code>track_[fw_]&lt;hota|deta|assa|idf1|idp|idr&gt;</code> plus <code>_lo</code> / <code>_hi</code>, and
+  <code>track_n_matches</code>, <code>n_windows</code>, <code>n_frames</code>, <code>n_gt_boxes</code>, <code>n_gt_tracks</code>, <code>n_matches_incomplete</code>. TrackEval 1.3.0 (MIT) is the
+  optional extra <code>track-metrics</code>. There is no track ground truth yet, so no track rows are recorded.</li>
+<li><strong>Track ground truth contract.</strong> One <code>tracking</code> item per window frame, split <code>eval_heldout_match</code>:</li>
+</ul>
+<div class="highlight"><pre><span></span><code>payload.track = {set: &quot;track-eval-v1&quot;, match, window_id, pi_window (0..1], n_windows (sampled in the match),
+                 n_frames (in the window), width, height, complete}
+payload.boxes[i] = {label, tier, rejected, x, y, w, h, track_id}   # normalised top-left xywh
+</code></pre></div>
+<p><code>track_id</code>: integer &gt;= 1 on every <code>player</code> / <code>referee</code> box, the same person throughout the window, unique within a
+  frame, meaningless across windows. <code>coach</code> / <code>player_sub</code> / <code>person</code> need none (ignore regions). <code>complete</code> = a human
+  boxed everyone and set the ids; a frame with a tier-3 player box is not complete; <code>marker = "not_broadcast"</code> frames are
+  dropped. <code>game_id</code> / <code>frame_index</code> index the clip video. Whatever ingests these items must also keep them out of the
+  pooled metrics (as <code>panel</code> items are); <code>DatasetVersion.select</code> does not yet know about <code>track</code>.
+* <strong>Combination.</strong> Each window is one TrackEval sequence. Counts (HOTA TP / FN / FP and TP-weighted AssA per alpha, IDTP /
+  IDFN / IDFP) are summed with weight <code>1 / pi_window</code>, then divided; headline = mean over matches, <code>fw_</code> = one pool; CIs
+  bootstrap windows within matches. <code>--export-mot DIR</code> writes MOTChallenge files per window.</p>
+<div class="highlight"><pre><span></span><code>python -m footy_track.datasets.pipeline_run run --version N --weights best.pt --dets DIR/dets --out &lt;FOOTY_DATA&gt;/pipeline_runs
+python -m footy_track.datasets.track_eval --version N --run &lt;FOOTY_DATA&gt;/pipeline_runs/&lt;sha12&gt;/&lt;hash8&gt;   # prints only
 </code></pre></div>
 <h3 id="broadcast-eval-random-vs-edge-strata">Broadcast eval: random vs edge strata<a class="headerlink" href="#broadcast-eval-random-vs-edge-strata" title="Permanent link">&para;</a></h3>
 <p>Broadcast review frames are not a random sample. <code>broadcast_select.select</code> picks the frames nearest
