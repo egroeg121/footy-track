@@ -189,6 +189,19 @@ def test_roundtrip_no_ball_and_not_broadcast_sets(gt_marks_dir):
     assert restored.timeline[2][0].model == PROV_LABELLER
 
 
+def test_roundtrip_no_ball_frame_keeps_player_boxes_but_no_ball_box(gt_marks_dir):
+    session = _make_session("clip_nb", total_frames=3)
+    session.timeline[1] = [_box("player", PROV_LABELLER, 1.0, x=0.1), _box("in_play_ball", PROV_LABELLER, 1.0, x=0.5)]
+    session.no_ball_frames = {1}
+    session.players_complete_frames = {1}
+    session._do_flush()
+
+    restored = _make_session("clip_nb", total_frames=3)
+    restored._load_existing_marks()
+    assert restored.no_ball_frames == {1} and restored.players_complete_frames == {1}
+    assert [b.label for b in restored.timeline[1]] == ["player"]
+
+
 def test_flush_writes_skip_markers_with_null_bbox(gt_marks_dir):
     session = _make_session("clip_e", total_frames=3)
     session.no_ball_frames = {0}
