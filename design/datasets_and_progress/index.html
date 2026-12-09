@@ -636,6 +636,15 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#eval-panel-tracking" class="md-nav__link">
+    <span class="md-ellipsis">
+      Eval panel (tracking)
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#broadcast-eval-random-vs-edge-strata" class="md-nav__link">
     <span class="md-ellipsis">
       Broadcast eval: random vs edge strata
@@ -1253,6 +1262,15 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#eval-panel-tracking" class="md-nav__link">
+    <span class="md-ellipsis">
+      Eval panel (tracking)
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#broadcast-eval-random-vs-edge-strata" class="md-nav__link">
     <span class="md-ellipsis">
       Broadcast eval: random vs edge strata
@@ -1423,7 +1441,8 @@ a canonical JSON <code>payload</code>, an <code>item_hash</code> and <code>first
 <li><strong>eval panel.</strong> The held-out ball evaluation panel (<code>ball_sampling.md</code> section 2) is part of <code>tracking</code>. Its
   items, and only they, have <code>payload.panel</code> (sampling metadata). They are a probability sample, so
   <code>DatasetVersion.select</code> leaves them out of every pooled metric unless asked for (labeller README 19o).
-  Compute inclusion probabilities from <code>n_windows / n_windows_total</code> (payload floats are rounded to 6 places).</li>
+  Compute inclusion probabilities from <code>n_windows / n_windows_total</code> (payload floats are rounded to 6 places).
+  They are scored by <code>datasets/panel_eval.py</code> (section 9, "Eval panel").</li>
 <li><strong>tracking.</strong> The frame set is every frame a ball-GT sidecar mentions (<code>gt_frame</code>) plus every frame
   with a Ball Check verdict. <code>ball</code> = at least one ball box that no Ball Check rejected. <code>no_ball</code> and
   <code>not_broadcast</code> are the sidecar's own skip markers (the detection table drops them, so ingest keeps
@@ -1648,6 +1667,13 @@ contamination flags and records the rows.</p>
 <td><code>BallTrackerReplay(kind, cache_dir, ...)</code>: replays <code>online</code>/<code>bidirectional</code>/<code>viterbi</code> over <code>&lt;clip&gt;.jsonl</code> caches from <code>ball_tracking_eval cache</code> (reuses <code>ball_eval.detection_replay</code>)</td>
 </tr>
 <tr>
+<td><code>PanelBallAdapter</code></td>
+<td>tracking</td>
+<td><strong>works, CPU</strong> (eval panel only)</td>
+<td><code>panel_*</code>, see "Eval panel" below</td>
+<td><code>panel_eval.cache_models(cache_dir, sha)</code>: detector top-1 and the replayed trackers</td>
+</tr>
+<tr>
 <td><code>DetectorAdapter</code></td>
 <td>tracking</td>
 <td><strong>works, CPU</strong> (scores stored GPU detections)</td>
@@ -1657,7 +1683,7 @@ contamination flags and records the rows.</p>
 </tbody>
 </table>
 <h3 id="detector-eval-tracking">Detector eval (tracking)<a class="headerlink" href="#detector-eval-tracking" title="Permanent link">&para;</a></h3>
-<p><code>datasets/detector_run.py</code> runs the detector <strong>once over every frame of every eval clip</strong> (GPU) and stores
+<p><code>datasets/detector_run.py</code> runs the detector <strong>once over every frame of every eval clip</strong>, panel clips included (GPU) and stores
 the raw detections (conf &gt;= 0.1, all classes, <code>dets/&lt;clip&gt;.npz</code>) plus the ball candidates in the
 <code>ball_tracking_eval cache</code> format (<code>cache/&lt;clip&gt;.jsonl</code>); <code>DetectorAdapter</code> scores the stored detections
 on the CPU and <code>BallTrackerAdapter</code> replays trackers over the cache. Resumable per clip; a new dataset
@@ -1683,6 +1709,32 @@ version only needs inference for clips with no detections yet.</p>
 <p>The Prefect side (jobs repo <code>footy_nightly_datasets.py</code>, <code>footy-nightly-gpu</code>) stages the weights / snapshot /
 videos to the desktop, runs this, pushes the cache to <code>ball_tracking_cache/&lt;sha12&gt;/</code> on the mini and hands the
 rows to the mini (<code>gpu_eval_results/pending/</code> then <code>record-rows</code>; the desktop never opens the store).</p>
+<h3 id="eval-panel-tracking">Eval panel (tracking)<a class="headerlink" href="#eval-panel-tracking" title="Permanent link">&para;</a></h3>
+<p><code>datasets/panel_eval.py</code> scores the ball detector and the three ball trackers on the panel items of a version,
+on the CPU, from the candidate cache of the same detector pass. <code>PanelBallAdapter</code> is an ordinary eval adapter
+(split <code>eval_heldout_match</code> only); the estimator is <code>ball_eval/panel_score.py</code>.</p>
+<ul>
+<li><strong>Predictions.</strong> Detector: the top-1 ball candidate per frame at confidence &gt;= 0.1 (the panel's convention,
+  not the 0.3 of the pooled <code>ball_*</code> rows, so the two are not comparable). Trackers (<code>online</code>,
+  <code>bidirectional</code>, <code>viterbi</code>): replayed over the whole segment clip, then read at the sampled frames;
+  detected and interpolated points both count. Input size is the pass's <code>imgsz</code> (nightly: 1280 px), so
+  numbers made at 1920 px differ.</li>
+<li><strong>What counts.</strong> A window with all 5 frames labelled; <code>not_broadcast</code> frames are then dropped by the
+  estimator. A match counts once &gt;= 90 % of its sampled windows are complete (a few unlabelled frames do not
+  hide a match; a half-labelled one would not be a random sample of itself).</li>
+<li><strong>Cohorts.</strong> <code>cohort_version</code> NULL = everything that counts in this version; <code>cohort_version = k</code> = only the
+  windows that counted in version <code>k</code>, the first version where any match did (<code>panel_eval.cohorts</code>), with
+  today's labels. Compare models and versions on the cohort line.</li>
+<li><strong>Coverage.</strong> If any counted frame was not processed, nothing is recorded for that model
+  (<code>PanelCoverageError</code>). The panel's clips need one GPU pass per detector weights.</li>
+<li><strong>Metrics.</strong> <code>panel_[blind_][fw_]&lt;recall|precision|false_ball&gt;_r&lt;10|25&gt;</code> plus <code>_lo</code> / <code>_hi</code> (95 % cluster
+  bootstrap). No <code>fw_</code> = match-averaged (the headline); <code>fw_</code> = frame-weighted; <code>blind_</code> = only windows that
+  never showed a detector suggestion. Sizes: <code>panel_[blind_]n_matches</code>, <code>n_windows</code>, <code>n_frames</code>, and
+  <code>panel_n_matches_incomplete</code>. <code>n_items</code> = scored frames of all windows.</li>
+</ul>
+<div class="highlight"><pre><span></span><code>python -m footy_track.datasets.panel_eval --version N --cache &lt;FOOTY_DATA&gt;/ball_tracking_cache/&lt;sha12&gt;   # prints only
+</code></pre></div>
+<p>The nightly (jobs repo <code>footy_nightly_eval.py eval-cpu</code>) records the rows.</p>
 <h3 id="broadcast-eval-random-vs-edge-strata">Broadcast eval: random vs edge strata<a class="headerlink" href="#broadcast-eval-random-vs-edge-strata" title="Permanent link">&para;</a></h3>
 <p>Broadcast review frames are not a random sample. <code>broadcast_select.select</code> picks the frames nearest
 the decision boundary (<code>edge_mid</code>, <code>edge_boundary</code>; legacy value <code>edge</code>) plus a few <code>random</code> ones, and the
