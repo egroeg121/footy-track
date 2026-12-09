@@ -46,6 +46,9 @@ scripts.footy-track = "footy_track:main"
 [project.optional-dependencies]
 # Claude pre-labelling of pitch calibration (footy_track.calibration.prelabel); imported lazily.
 llm = ["anthropic>=1.0"]
+# HOTA / IDF1 of the pipeline's tracks (footy_track.datasets.track_eval); imported lazily, skipped when absent.
+# TrackEval (MIT). 1.3.0 is the PyPI release of the kovalp fork; JonathonLuiten/TrackEval itself has no commits since 2024-07.
+track-metrics = ["trackeval==1.3.0"]
 
 [dependency-groups]
 dev = [

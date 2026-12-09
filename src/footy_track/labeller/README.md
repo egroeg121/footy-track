@@ -2239,6 +2239,38 @@ Code: `ball_eval/player_regime.py`, `ball_eval/panel_players.py`, `feature_store
   window starts empty).
   - Tests: UNTESTED-FRONTEND
 
+## 19r. Online pipeline and track metrics on the eval items (LAB-1515..1520)
+
+Code: `datasets/pipeline_run.py`, `datasets/pipeline_eval.py`, `datasets/track_eval.py`. Details and the track ground-truth
+format: `docs/design/datasets_and_progress.md` section 9.
+
+- **LAB-1515** (MUST) The `pipeline` model is `inference.pipeline.run_inference` with its default (online) config over every frame
+  of each held-out clip holding a panel or track item. Outputs are stored per weights sha and config hash (config values plus the
+  pipeline modules' code), and `model_version` is `<sha12>-<hash8>`. Another config's outputs are never scored.
+  - Tests: `tests/datasets/test_pipeline_eval.py::test_a_config_or_code_change_is_a_new_model_version`,
+    `::test_an_unprocessed_clip_or_another_config_is_never_scored`
+- **LAB-1516** (MUST) Stored detector outputs are used in place of the model only when made with the pipeline's detector
+  settings, and give the same pipeline outputs. Runs resume per clip; a failed clip does not stop the others.
+  - Tests: `::test_replaying_stored_detections_gives_the_models_outputs_and_runs_resume`,
+    `::test_unusable_detections_fall_back_to_the_model_and_a_failure_is_per_clip`
+- **LAB-1517** (MUST) The pipeline's ball and player boxes are scored on the panel by the estimators of LAB-1504..1513. Players:
+  precision and recall of `player` and `referee` only.
+  - Tests: `::test_pipeline_outputs_are_scored_with_the_panel_estimators`
+- **LAB-1518** (MUST) Track ground truth is `payload.track` plus a window-scoped `track_id` on player / referee boxes. A window
+  counts when all its frames are complete (or `not_broadcast`), a match at 90 % of its windows; invalid ground truth is refused.
+  `coach` / `player_sub` / `person` are ignore regions.
+  - Tests: `tests/datasets/test_track_eval.py::test_only_complete_windows_count_and_not_broadcast_frames_are_dropped`,
+    `::test_ground_truth_that_breaks_the_contract_is_refused`,
+    `::test_ignore_boxes_remove_only_unmatched_predictions_and_ball_labels_are_not_people`
+- **LAB-1519** (MUST) HOTA, DetA, AssA, IDF1, IDP, IDR come from TrackEval's per-window counts summed with weight `1 / pi_window`
+  and only then divided (window scores are never averaged); match-averaged headline, `track_fw_` pooled, CIs bootstrap windows.
+  - Tests: `::test_known_answers`, `::test_windows_are_combined_from_weighted_counts_not_averaged_scores`,
+    `::test_matches_are_averaged_and_the_frame_weighted_pool_uses_pi`, `::test_cohort_keeps_the_same_windows`
+- **LAB-1520** (MUST) No track ground truth, or no TrackEval installed, means nothing is scored and nothing fails. Windows can
+  be exported in MOTChallenge format.
+  - Tests: `::test_without_track_ground_truth_nothing_is_scored_and_nothing_fails`,
+    `::test_missing_trackeval_and_unprocessed_frames_are_reported_not_scored`, `::test_mot_export`
+
 ## 19t. Tests never write real data (LAB-1531)
 
 A debounced sidecar flush that outlived its test once wrote a test marks file into the live marks dir.
@@ -2283,7 +2315,8 @@ A debounced sidecar flush that outlived its test once wrote a test marks file in
 | 19o. Eval panel in the tracking dataset (LAB-1500..1503) | 4 | 4 | 0 | 0 |
 | 19p. Weighted panel scores (LAB-1504..1508) | 5 | 5 | 0 | 0 |
 | 19q. Panel player blind control and scores (LAB-1509..1514) | 6 | 5 | 0 | 1 |
-| **Total** | **195** | **150** | **9** | **36** |
+| 19r. Online pipeline and track metrics (LAB-1515..1520) | 6 | 6 | 0 | 0 |
+| **Total** | **201** | **156** | **9** | **36** |
 
 Open items: 4 (OPEN-1..4) + 1 fixed on main (undo provenance, `95b60cc`).
 Test suite: 138 tests in `tests/labeller/` (all green), plus the

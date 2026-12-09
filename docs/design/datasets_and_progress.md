@@ -199,6 +199,7 @@ contamination flags and records the rows.
 | `CalibrationAdapter` | calibration | **works, CPU** | `success_at_5px`, `success_at_10px`, `mean_/median_reprojection_px`, `mean_reprojection_m`, `failed_rate`, `keypoint_agreement`, `coverage` | `ProposalRunModel(run_id, gt_dirs)`: a stored proposals run in `calibration_proposals/` (reuses `prelabel.evaluate.eval_frame`); any object with `.proposal(item)` works |
 | `BroadcastAdapter` | broadcast | **works, CPU** | Headline (random stratum): `accuracy`, `precision_yes`, `recall_yes`, `f1_yes`, `n_yes`, `n_no`, `n_random`, plus `accuracy_random`, `f1_yes_random`. Diagnostic: `accuracy_edge`, `f1_yes_edge`, `n_edge`, `accuracy_all_biased`, `f1_yes_all_biased`, `n_unknown` | `StoredPredictionModel`: the classifier's call recorded with each frame when it was queued for review (the number the review page shows). Any object with `.says_yes(item)` works |
 | `BallTrackerAdapter` | tracking | **works on CPU given a candidate cache** | `ball_precision_/recall_/wrong_per_prediction_` at 10 px and 25 px, `clips_scored`, `clips_without_cache` | `BallTrackerReplay(kind, cache_dir, ...)`: replays `online`/`bidirectional`/`viterbi` over `<clip>.jsonl` caches from `ball_tracking_eval cache` (reuses `ball_eval.detection_replay`) |
+| `TrackAdapter` | tracking | **works, CPU**; needs track ground truth and the `track-metrics` extra | `track_*`, see "Online pipeline" below | `pipeline_eval.PipelineRun` |
 | `PanelBallAdapter` | tracking | **works, CPU** (eval panel only) | `panel_*`, see "Eval panel" below | `panel_eval.cache_models(cache_dir, sha)`: detector top-1 and the replayed trackers |
 | `DetectorAdapter` | tracking | **works, CPU** (scores stored GPU detections) | per class `player_/referee_`: `ap50`, `precision`, `recall`, `f1`, `f1_max`; ball (`ball_` = tier-1 human GT, `ball_t12_` = human + confirmed): `ap_iou50`, `ap_10px`, `ap_25px` and precision / recall / F1 per rule; `map50`, `coverage`, `*_n_gt` | `DetectionStore(dir)`: `<canonical clip>.npz` per eval clip, written by `datasets/detector_run.py` |
 
@@ -289,6 +290,44 @@ from the stored all-class detections (`dets/<clip>.npz`) of the same detector pa
 ```
 python -m footy_track.datasets.panel_players_eval --status                       # labelling progress per match
 python -m footy_track.datasets.panel_players_eval --version N --dets <FOOTY_DATA>/ball_tracking_cache/<sha12>/dets
+```
+
+### Online pipeline (`pipeline` model, tracking)
+
+The other tracking models score parts (detector boxes, a tracker replayed over a cache). `pipeline` is the served system:
+`inference/pipeline.py::run_inference`, default config (online `DetectionBallTracker`, `LapTracker` on players / referees;
+the offline ball trackers are not online and are not scored here).
+
+* **Run.** `datasets/pipeline_run.py` runs it over every frame of every held-out clip holding a panel or track item, into
+  `<out>/<weights sha12>/<config hash8>/<clip>/`. The hash covers the `InferenceConfig` values that shape output and the
+  syntax trees of `pipeline_run.CODE_FILES`; `model_version = <sha12>-<hash8>`. With the detector pass's stored `dets/`
+  (same size, floor and NMS) the detector is replayed instead of run, so a pipeline change costs CPU only.
+* **Panel scores.** `datasets/pipeline_eval.py`: the ball and player estimators above, as `panel_*` and `panel_players_*`
+  rows of model `pipeline`. The pipeline outputs no coach and drops boxes under `player_conf` = 0.5, so player rows are
+  precision / recall of `player` and `referee` only (no AP).
+* **Track scores.** `datasets/track_eval.py`: `track_[fw_]<hota|deta|assa|idf1|idp|idr>` plus `_lo` / `_hi`, and
+  `track_n_matches`, `n_windows`, `n_frames`, `n_gt_boxes`, `n_gt_tracks`, `n_matches_incomplete`. TrackEval 1.3.0 (MIT) is the
+  optional extra `track-metrics`. There is no track ground truth yet, so no track rows are recorded.
+* **Track ground truth contract.** One `tracking` item per window frame, split `eval_heldout_match`:
+
+  ```
+  payload.track = {set: "track-eval-v1", match, window_id, pi_window (0..1], n_windows (sampled in the match),
+                   n_frames (in the window), width, height, complete}
+  payload.boxes[i] = {label, tier, rejected, x, y, w, h, track_id}   # normalised top-left xywh
+  ```
+
+  `track_id`: integer >= 1 on every `player` / `referee` box, the same person throughout the window, unique within a
+  frame, meaningless across windows. `coach` / `player_sub` / `person` need none (ignore regions). `complete` = a human
+  boxed everyone and set the ids; a frame with a tier-3 player box is not complete; `marker = "not_broadcast"` frames are
+  dropped. `game_id` / `frame_index` index the clip video. Whatever ingests these items must also keep them out of the
+  pooled metrics (as `panel` items are); `DatasetVersion.select` does not yet know about `track`.
+* **Combination.** Each window is one TrackEval sequence. Counts (HOTA TP / FN / FP and TP-weighted AssA per alpha, IDTP /
+  IDFN / IDFP) are summed with weight `1 / pi_window`, then divided; headline = mean over matches, `fw_` = one pool; CIs
+  bootstrap windows within matches. `--export-mot DIR` writes MOTChallenge files per window.
+
+```
+python -m footy_track.datasets.pipeline_run run --version N --weights best.pt --dets DIR/dets --out <FOOTY_DATA>/pipeline_runs
+python -m footy_track.datasets.track_eval --version N --run <FOOTY_DATA>/pipeline_runs/<sha12>/<hash8>   # prints only
 ```
 
 ### Broadcast eval: random vs edge strata
