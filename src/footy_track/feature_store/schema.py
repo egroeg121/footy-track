@@ -63,6 +63,10 @@ The rule:
       populated by either importer today.
 3. **Every row in the winning run_group is canonical** — not just the
    hand-labelled ones. Rows in losing run_groups are all non-canonical.
+4. Exception: rows recovered from Ball Check verdicts (``BALL_CHECK_RUN_ID``)
+   are additive. They are always canonical and take no part in the ranking, so
+   they never demote another batch on the same frame (they exist only where no
+   stored ball box matched the verdict).
 
 This means: a frame touched only by one import (Roboflow-only, or
 sidecar-only with no hand labels) stays fully canonical, unchanged. A frame
@@ -83,6 +87,10 @@ from footy_track.constants import BALL_TAG, IN_PLAY_BALL_TAG, OUT_OF_PLAY_BALL_T
 from footy_track.projection.projector import H_QUALITY_THRESHOLD
 
 SCHEMA_VERSION = "1.0.0"
+
+#: Boxes recovered from Ball Check verdicts that match no stored detection (see feature_store/ball_checks.py).
+BALL_CHECK_SOURCE = "ball_check"
+BALL_CHECK_RUN_ID = "ball_check_verdict"
 
 
 class _Row(BaseModel):
@@ -764,7 +772,7 @@ VIEWS: tuple[str, ...] = (
         FROM frame f
         JOIN game g USING (game_id);
     """,
-    """
+    f"""
     CREATE OR REPLACE VIEW detections_enriched AS
         WITH scored AS (
             SELECT d.*,
@@ -805,6 +813,7 @@ VIEWS: tuple[str, ...] = (
                            max(run_id) DESC
                    ) AS rnk
             FROM scored
+            WHERE run_id <> '{BALL_CHECK_RUN_ID}'
             GROUP BY game_id, frame_index, run_group
         )
         SELECT s.game_id, s.frame_index, s.continuous_time_s, s.detection_id,
@@ -813,11 +822,11 @@ VIEWS: tuple[str, ...] = (
                s.is_interpolated, s.needs_review, s.reviewed, s.dataset_tag,
                f.frame_uri, f.is_broadcast, f.half, f.game_time_s,
                r.stage, r.model_name, r.model_version,
-               (gr.rnk = 1) AS canonical
+               (s.run_id = '{BALL_CHECK_RUN_ID}' OR coalesce(gr.rnk = 1, FALSE)) AS canonical
         FROM scored s
         JOIN frame f USING (game_id, frame_index)
         LEFT JOIN run r USING (run_id)
-        JOIN group_rank gr USING (game_id, frame_index, run_group);
+        LEFT JOIN group_rank gr USING (game_id, frame_index, run_group);
     """,
     """
     CREATE OR REPLACE VIEW frame_complete AS

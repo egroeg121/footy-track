@@ -55,6 +55,7 @@ from footy_track.feature_store.ingest_gt import (
     GT_RUN_PREFIX,  # noqa: F401 - re-exported for tests
     _find_video,
     ingest_gt_jsonl,
+    video_meta_in,
 )
 from footy_track.feature_store.lock import default_db_path, store_lock
 from footy_track.feature_store.store import FeatureStore
@@ -100,6 +101,9 @@ class IngestAllReport:
     gt_frames: int = 0
     ball_check_clips: int = 0
     ball_check_verdicts: int = 0
+    ball_check_recovered_frames: int = 0
+    ball_check_recovered_by_split: dict[str, int] = field(default_factory=dict)
+    ball_check_not_recovered: dict[str, int] = field(default_factory=dict)
     calibration_games: int = 0
     calibration_gt_frames: int = 0
     calibration_proposal_frames: int = 0
@@ -127,6 +131,8 @@ class IngestAllReport:
             f"marks dirs: {', '.join(self.marks_dirs) or '(none)'}",
             f"ball GT: clips={self.gt_clips} frames={self.gt_frames} detections={self.gt_detections} inferred_player_complete={self.player_inferred_complete}",
             f"ball checks: clips={self.ball_check_clips} verdicts={self.ball_check_verdicts}",
+            f"ball checks, unmatched confirmations: recovered_frames={self.ball_check_recovered_frames} "
+            f"by_split={self.ball_check_recovered_by_split} not_recovered={self.ball_check_not_recovered}",
             f"calibration: games={self.calibration_games} gt_frames={self.calibration_gt_frames} "
             f"proposal/flag_frames={self.calibration_proposal_frames}",
             f"broadcast review: files={self.broadcast_files} labels={self.broadcast_labels}",
@@ -342,8 +348,13 @@ def ingest_all(
 
     with tempfile.TemporaryDirectory(prefix="ball-checks-") as tmp:
         _merge_ball_check_logs(marks, Path(tmp))
-        bc = import_ball_checks(store, Path(tmp))
+        bc = import_ball_checks(
+            store, Path(tmp), video_meta=lambda stem: video_meta_in(video_dirs, stem)
+        )
     rep.ball_check_clips, rep.ball_check_verdicts = bc.clips, bc.verdicts
+    rep.ball_check_recovered_frames = bc.recovered_frames
+    rep.ball_check_recovered_by_split = dict(sorted(bc.recovered_by_split.items()))
+    rep.ball_check_not_recovered = dict(sorted(bc.not_recovered.items()))
 
     cal_files: dict[str, Path] = {}
     for d in marks:

@@ -2376,6 +2376,8 @@ docstring is the design). Tests: `tests/datasets/test_track_sampler.py`.
   when the split registers no longer call its match held out.
   - Tests: `::test_heldout_as_test_never_puts_track_window_frames_into_training`
 
+  - Tests: `test_data_guard.py`
+
 ## 15. Traceability summary
 
 | Section | Requirements | Tested | UNTESTED | UNTESTED-FRONTEND |
