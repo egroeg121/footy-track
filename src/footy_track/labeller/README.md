@@ -2335,6 +2335,15 @@ stride grid. Then `prefill --match M --runs <pipeline out>/<sha12>/<config>` (or
   dotted; the side panel lists ids gone since the previous frame and new ids.
   - Tests: UNTESTED-FRONTEND
 
+## 19t. Tests never write real data (LAB-1531)
+
+A debounced sidecar flush that outlived its test once wrote a test marks file into the live marks dir.
+
+- **LAB-1531** (MUST) No test can write under a real data root: every data-location variable is redirected for the whole
+  process, Python-level writes under the real roots are refused and fail the test, and no flush timer outlives its
+  test (`tests/data_guard.py`, `tests/conftest.py`). Native writers (DuckDB, OpenCV) are covered by the redirect only.
+  - Tests: `test_data_guard.py`
+
 ## 15. Traceability summary
 
 | Section | Requirements | Tested | UNTESTED | UNTESTED-FRONTEND |
