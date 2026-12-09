@@ -61,6 +61,29 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--ball-growth-px", type=float, default=d.ball_growth_px)
     ap.add_argument("--ball-max-missed", type=int, default=d.ball_max_missed)
     ap.add_argument(
+        "--calibrate",
+        action="store_true",
+        help="also calibrate the camera (PTZ temporal solver) and project players, referees and "
+        "the ball onto the pitch (writes calibration.json, pitch_positions.jsonl, ...)",
+    )
+    ap.add_argument(
+        "--ground",
+        default=None,
+        help="ground with a camera rig (emirates, vitality), or 'auto' to take it from the video name; "
+        "unknown ground = generic prior, flagged low confidence",
+    )
+    ap.add_argument(
+        "--rig-json",
+        type=Path,
+        default=None,
+        help="explicit rig file (overrides --ground)",
+    )
+    ap.add_argument(
+        "--calibration-recover",
+        action="store_true",
+        help="run the slow weak-segment recovery pass of the solver too",
+    )
+    ap.add_argument(
         "--ball-tracker",
         choices=TRACKER_KINDS,
         default=d.ball_tracker,
@@ -98,6 +121,10 @@ def main(argv: list[str] | None = None) -> int:
         ball_max_missed=args.ball_max_missed,
         ball_tracker=args.ball_tracker,
         overlay=args.overlay,
+        calibrate=args.calibrate,
+        ground=args.ground,
+        rig_json=str(args.rig_json) if args.rig_json else None,
+        calibration_recover=args.calibration_recover,
     )
     source_tag = "rtdetr" if "rtdetr" in str(args.weights).lower() else "yolo"
     summary = run_inference(
@@ -113,8 +140,19 @@ def main(argv: list[str] | None = None) -> int:
         json.dumps(
             {
                 k: summary[k]
-                for k in ("frames_processed", "detect_fps", "players", "ball")
-            },
+                for k in ("frames_processed", "detect_fps", "players", "ball", "pitch")
+                if k in summary
+            }
+            | (
+                {
+                    "calibration": {
+                        k: summary["calibration"].get(k)
+                        for k in ("status", "confidence", "reasons")
+                    }
+                }
+                if "calibration" in summary
+                else {}
+            ),
             indent=2,
         )
     )

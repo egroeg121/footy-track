@@ -33,8 +33,14 @@ video, so ``--start`` / ``--stride`` runs line up with the video):
 ``overlay.mp4``
     Optional (``overlay=True``): boxes, track ids and the ball with a short trail.
 
-Not handled yet: broadcast cuts (tracks and the ball track just break at a cut)
-and any projection to pitch coordinates.
+``calibration.json``, ``calibration_frames.jsonl``, ``pitch_positions.jsonl``
+    Only with ``calibrate=True`` (opt-in, off by default; nothing above changes when it is off). The camera
+    calibration stage (PTZ temporal solver, ``inference/calibration.py``) and the projection of players, referees and
+    the ball onto the pitch in metres (``inference/pitch_track.py``, with a ball height estimate and an uncertainty
+    for everything). Schemas in ``docs/inference.md``; ``summary.json`` gains ``calibration`` and ``pitch`` blocks.
+
+Not handled yet: broadcast cuts (tracks and the ball track just break at a cut; the calibration stage does handle
+shots and marks non-main-camera frames).
 """
 
 from __future__ import annotations
@@ -43,7 +49,7 @@ import collections
 import json
 import subprocess
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import asdict, dataclass
 from datetime import datetime
 from pathlib import Path
@@ -103,6 +109,16 @@ class InferenceConfig:
     # decide once the whole clip's candidates are in; see ball_trackers/)
     ball_tracker: str = "online"
     overlay: bool = False
+    # calibration + projection to the pitch (off by default; see inference/calibration.py)
+    calibrate: bool = False
+    #: a ground with a camera rig ("emirates", "vitality"), "auto" (by the video / match name) or None (unknown: the
+    #: generic gantry prior, flagged low confidence). ``rig_json`` (an explicit rig file) overrides it.
+    ground: str | None = None
+    rig_json: str | None = None
+    calibration_recover: bool = (
+        False  # also run the (slow) weak-segment recovery pass of the solver
+    )
+    keep_calibration_cache: bool = False  # keep the solver's frame caches (~0.6 MB per frame) in <out>/calibration_work
 
 
 def select_device() -> str:
@@ -242,7 +258,58 @@ def write_overlay(
     cap.release()
 
 
-def run_inference(
+def _calibrate_and_project(
+    video: Path,
+    out_dir: Path,
+    tracklets: list[dict],
+    ball: list[BallPoint],
+    frame_indices: list[int],
+    fps: float,
+    config: InferenceConfig,
+    rig,
+) -> tuple[dict, dict | None]:
+    """Calibration stage + projection. Never raises: a failure is recorded as ``status: failed``."""
+    # imported here: the solver pulls in scipy; plain tracking does not need it
+    from footy_track.inference import calibration as cb  # noqa: PLC0415
+    from footy_track.inference import pitch_track as pt  # noqa: PLC0415
+
+    try:
+        rig = rig or cb.resolve_rig(
+            config.ground,
+            clip_hint=video.stem,
+            rig_json=Path(config.rig_json) if config.rig_json else None,
+        )
+        work = out_dir / "calibration_work"
+        n_frames = len(frame_indices)
+        cal = cb.calibrate_clip(
+            video,
+            work,
+            rig,
+            start=frame_indices[0],
+            max_frames=n_frames
+            if (config.max_frames is not None or config.stride > 1)
+            else None,
+            stride=config.stride,
+            recover=config.calibration_recover,
+            keep_cache=config.keep_calibration_cache,
+        )
+    except Exception as exc:  # noqa: BLE001 - calibration is optional; tracking output stays valid
+        summary = cb.failed_summary(
+            rig if isinstance(rig, cb.RigChoice) else None,
+            f"{type(exc).__name__}: {exc}"[:300],
+        )
+        (out_dir / "calibration.json").write_text(json.dumps(summary, indent=2) + "\n")
+        return summary, None
+    pos_rows, cam_rows = pt.build_positions(
+        tracklets, ball, cal, frame_indices, fps, config.stride
+    )
+    pt.write_artifacts(out_dir, pos_rows, cam_rows)
+    pitch = pt.projection_summary(pos_rows, fps, config.stride)
+    (out_dir / "calibration.json").write_text(json.dumps(cal.summary, indent=2) + "\n")
+    return cal.summary, pitch
+
+
+def run_inference(  # noqa: PLR0915
     video: Path,
     out_dir: Path,
     detector: FrameDetector,
@@ -251,9 +318,13 @@ def run_inference(
     checkpoint: str = "unknown",
     device: str = "unknown",
     source_tag: str = "rtdetr",
+    rig=None,
+    on_phase: Callable[[str], None] | None = None,
 ) -> dict:
     """Run the whole pipeline on ``video`` and write its outputs to ``out_dir``.
 
+    ``rig``: a :class:`footy_track.inference.calibration.RigChoice` to calibrate with (the job runner passes the rig it
+    estimated from the job's clips); default: resolved from ``config.rig_json`` / ``config.ground``.
     Returns the ``summary.json`` dict.
     """
     config = config or InferenceConfig()
@@ -334,6 +405,16 @@ def run_inference(
     ball = ball_tracker.points()
     _write_jsonl(out_dir / "ball_track.jsonl", [p.to_row() for p in ball])
 
+    calibration_block, pitch_block, calib_s = None, None, None
+    if config.calibrate and frame_indices:
+        t_cal = time.time()
+        if on_phase:
+            on_phase("calibrating")
+        calibration_block, pitch_block = _calibrate_and_project(
+            video, out_dir, tracklets, ball, frame_indices, fps, config, rig
+        )
+        calib_s = round(time.time() - t_cal, 2)
+
     if config.overlay and frame_indices:
         write_overlay(
             video, out_dir / "overlay.mp4", frame_indices, tracklets, ball,
@@ -359,5 +440,9 @@ def run_inference(
         "git_sha": _git_sha(),
         "config": asdict(config),
     }
+    if config.calibrate:
+        summary["calibration"] = calibration_block
+        summary["pitch"] = pitch_block
+        summary["calibrate_seconds"] = calib_s
     (out_dir / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
     return summary
