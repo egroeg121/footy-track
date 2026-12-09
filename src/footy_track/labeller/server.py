@@ -430,8 +430,9 @@ async def edit_frame(body: dict) -> dict:
     boxes = boxes_from_payload(body.get("objects", []), PROV_LABELLER)
     session.set_frame(idx, boxes, markers_from_payload(body.get("objects", [])))
     if boxes:
-        session.no_ball_frames.discard(idx)
         session.not_broadcast_frames.discard(idx)
+    if any(b.label in BALL_LABELS for b in boxes):  # player boxes say nothing about the ball: keep a no_ball mark
+        session.no_ball_frames.discard(idx)
     session.schedule_flush()
     _emit_mark(session, idx, "ball" if any(b.label in BALL_LABELS for b in boxes) else "edit")
     return {"idx": idx, "boxes": boxes_payload(session.get_frame(idx))}

@@ -20,6 +20,7 @@ import cv2
 
 from footy_track.labeller import datasets
 from footy_track.labeller.constants import (
+    BALL_LABELS,
     KNOWN_BOX_LABELS,
     NO_BALL_TAG,
     NOT_BROADCAST_TAG,
@@ -310,9 +311,9 @@ class Session:
                 if idx in not_broadcast_snapshot:
                     lines.append(_skip_marker_line(idx, NOT_BROADCAST_TAG))
                     continue
-                if idx in no_ball_snapshot:
+                if idx in no_ball_snapshot:  # a statement about the ball only: player boxes are kept
                     lines.append(_skip_marker_line(idx, NO_BALL_TAG))
-                    continue
+                    boxes = [b for b in boxes or () if b.label not in BALL_LABELS]
                 if boxes is None:
                     continue
                 lines.extend(
