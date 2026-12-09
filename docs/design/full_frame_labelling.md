@@ -45,7 +45,7 @@ frame_label_state(game_id, frame_index, cls_group, state,  -- complete|absent|pa
 - `method`: `hand_series` (accept-all), `hand_frame`, `verdict`, `offline_audited`, `sidecar_marker`, `inferred_gt` (rank 0, lowest).
 - `run_id` points at the proposing run (provenance).
 - View `frame_complete(game_id, frame_index)` = both groups in (`complete`,`absent`). Absence of a row means `unreviewed`.
-- Writers: labeller flush writes `no_ball`, plus `complete` for ball when a human box exists. Ball Check verdicts write ball state. The series review (section 4) writes both groups. Existing GT is NOT back-filled as player-complete, except clips the user flags (`--legacy-complete-clips`) and the interim `inferred_gt` rule (section 1b).
+- Writers: labeller flush writes `no_ball`, plus `complete` for ball when a human box exists. Ball Check verdicts write ball state; a `ball` / `corrected` verdict that matches no stored box keeps its box from the verdict log (source `ball_check`, train-pool matches only; rules in `feature_store/ball_checks.py`). The series review (section 4) writes both groups. Existing GT is NOT back-filled as player-complete, except clips the user flags (`--legacy-complete-clips`) and the interim `inferred_gt` rule (section 1b).
 - Missing label never implies background. Only `complete`/`absent` frames reach training. *(Superseded 2026-11-21: per group. Ball-model frames need ball `complete`/`absent`, player-model frames need player `complete`/`absent`; both groups are no longer required.)*
 
 

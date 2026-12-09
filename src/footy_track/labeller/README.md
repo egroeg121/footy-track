@@ -2271,6 +2271,15 @@ format: `docs/design/datasets_and_progress.md` section 9.
   - Tests: `::test_without_track_ground_truth_nothing_is_scored_and_nothing_fails`,
     `::test_missing_trackeval_and_unprocessed_frames_are_reported_not_scored`, `::test_mot_export`
 
+## 19t. Tests never write real data (LAB-1531)
+
+A debounced sidecar flush that outlived its test once wrote a test marks file into the live marks dir.
+
+- **LAB-1531** (MUST) No test can write under a real data root: every data-location variable is redirected for the whole
+  process, Python-level writes under the real roots are refused and fail the test, and no flush timer outlives its
+  test (`tests/data_guard.py`, `tests/conftest.py`). Native writers (DuckDB, OpenCV) are covered by the redirect only.
+  - Tests: `test_data_guard.py`
+
 ## 15. Traceability summary
 
 | Section | Requirements | Tested | UNTESTED | UNTESTED-FRONTEND |
