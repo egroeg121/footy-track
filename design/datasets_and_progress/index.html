@@ -1399,7 +1399,7 @@ a canonical JSON <code>payload</code>, an <code>item_hash</code> and <code>first
 <td><code>tracking</code></td>
 <td>one labelled <strong>frame</strong> of a clip</td>
 <td><code>&lt;game_id&gt;:&lt;frame&gt;</code></td>
-<td><code>ball</code>, <code>other_boxes</code>, <code>no_ball</code>, <code>not_broadcast</code>, <code>check_only</code>, <code>empty</code></td>
+<td><code>ball</code>, <code>other_boxes</code>, <code>no_ball</code>, <code>not_broadcast</code>, <code>check_only</code>, <code>empty</code>, <code>unlabelled</code> (panel only)</td>
 <td>every box (<code>label</code>, <code>source</code>, <code>tier</code>, <code>rejected</code>, x/y/w/h), the Ball Check verdicts on the frame, the sidecar's skip marker</td>
 </tr>
 <tr>
@@ -1420,6 +1420,10 @@ a canonical JSON <code>payload</code>, an <code>item_hash</code> and <code>first
 </table>
 <p>Details that matter when reading the numbers:</p>
 <ul>
+<li><strong>eval panel.</strong> The held-out ball evaluation panel (<code>ball_sampling.md</code> section 2) is part of <code>tracking</code>. Its
+  items, and only they, have <code>payload.panel</code> (sampling metadata). They are a probability sample, so
+  <code>DatasetVersion.select</code> leaves them out of every pooled metric unless asked for (labeller README 19o).
+  Compute inclusion probabilities from <code>n_windows / n_windows_total</code> (payload floats are rounded to 6 places).</li>
 <li><strong>tracking.</strong> The frame set is every frame a ball-GT sidecar mentions (<code>gt_frame</code>) plus every frame
   with a Ball Check verdict. <code>ball</code> = at least one ball box that no Ball Check rejected. <code>no_ball</code> and
   <code>not_broadcast</code> are the sidecar's own skip markers (the detection table drops them, so ingest keeps
