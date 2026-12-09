@@ -31,6 +31,7 @@ from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
+from footy_track.inference.heldout import clip_times, list_heldout
 from footy_track.inference.jobs import (
     ALLOWED_EXTENSIONS,
     BadVideo,
@@ -43,6 +44,7 @@ from footy_track.inference.jobs import (
     make_real_detector_factory,
     probe_video,
 )
+from footy_track.match_splits import RegisterError
 
 WEB_DIR = Path(__file__).parent
 DEFAULT_MAX_UPLOAD_MB = 8192
@@ -202,6 +204,49 @@ def create_router(  # noqa: PLR0915 - one flat list of routes
         if not demo.available():
             raise HTTPException(404, "No demo clip is available on this server.")
         return demo.start(runner, {"max_frames": max_frames, "stride": stride})
+
+    @router.get("/api/heldout", dependencies=auth)
+    async def list_heldout_matches() -> dict:
+        """Held-out matches from the split register and what video each can run on."""
+        try:
+            return {"matches": [m.brief() for m in list_heldout()], "error": None}
+        except RegisterError as exc:
+            return {"matches": [], "error": str(exc)}
+
+    @router.post("/api/heldout/{key}", dependencies=auth, status_code=201)
+    async def create_heldout_job(
+        key: str,
+        max_frames: int | None = Query(None, ge=1, le=10_000_000),
+        stride: int = Query(1, ge=1, le=1000),
+        max_clips: int | None = Query(None, ge=1, le=100_000),
+    ) -> dict:
+        """Start a job on a held-out match from the server's own video (no upload)."""
+        try:
+            source = next((m for m in list_heldout() if m.key == key), None)
+        except RegisterError as exc:
+            raise HTTPException(503, str(exc)) from exc
+        if source is None:
+            raise HTTPException(404, "Not a held-out match.")
+        if source.kind is None:
+            raise HTTPException(409, "No video is available for this match.")
+        options = {"max_frames": max_frames, "stride": stride}
+        if source.kind == "clips":
+            options["max_clips"] = max_clips
+            job_id = runner.allocate_clips(
+                _clean_name(key), options, source.clips, clip_times(source)
+            )
+        else:
+            job_id, dest = runner.allocate(
+                _clean_name(key), _safe_ext(source.video.name), options
+            )
+            dest.symlink_to(source.video.resolve())
+        try:
+            return runner.submit(job_id)
+        except BadVideo as exc:
+            raise HTTPException(400, str(exc)) from exc
+        except BaseException:
+            runner.abort_upload(job_id)
+            raise
 
     @router.get("/api/jobs", dependencies=auth)
     async def list_jobs() -> list[dict]:

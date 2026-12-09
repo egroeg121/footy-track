@@ -209,6 +209,40 @@ curl -X POST "http://host:8080/infer/api/demo?max_frames=200"
 It needs the same token as the rest of the API, and answers 404 when no demo
 clip is available.
 
+## Held-out matches
+
+The upload page also lists the **held-out matches** of the match split register
+(`FOOTY_MATCH_SPLITS`, loaded with `footy_track.match_splits.load_register`; entries
+with `"split": "heldout"`), so one can be run without uploading. For each match the
+server looks under `<FOOTY_DATA, default /mnt/storage/footy_data>/<match key>/`:
+
+1. `split_video_broadcast_frames/<key>_segNNN.mp4`: the pre-cut broadcast clips. The
+   job **skips the cutting stage** and tracks these directly (symlinked into the job
+   folder, never copied or moved). There is no whole video, so the "Full video" stage
+   is skipped too. Clip times come from `segments.json` when it is there, otherwise they
+   are running offsets in clip order (not match time).
+2. else `proxy_1080p25/*`, then `original_video/*`: one whole video, cut like an upload.
+3. else the match is listed greyed out ("no video found").
+
+Currently every held-out match resolves to option 1 (including `arsenal_nottinghamforest`,
+which has both; the pre-cut clips are preferred as they are the same shots the labels use).
+
+- `GET /infer/api/heldout` -> `{"matches": [{key, name, source, clips, note, usable}], "error"}`.
+  `error` is set (and `matches` empty) if the register is missing or invalid.
+- `POST /infer/api/heldout/<key>?max_frames=&stride=&max_clips=` -> 201 and the job, like
+  `/api/demo`. 404 if the key is not held-out, 409 if it has no video. `max_clips` (clip
+  sources only) tracks just the first N clips; combine with `max_frames` for a quick run.
+
+Same token rules as the rest of the API; server paths are never sent to the browser.
+
+## Link from the labeller home page
+
+The labeller home page (`/`) has an **Inference** card. The inference app is a separate
+process (usually on the GPU box), so the card's target is configurable: set
+`FOOTY_INFER_URL` (the full URL of its upload page, e.g. `http://gpu-box:8080/infer`) in
+the labeller's environment; the page reads it from `GET /api/links`. If unset, the card
+falls back to the same host as the labeller on port 8080 (the inference default).
+
 ## Settings
 
 Environment variables, with command-line flags that win over them.
@@ -222,6 +256,7 @@ Environment variables, with command-line flags that win over them.
 | `FOOTY_INFERENCE_TOKEN` | none | unset | Optional shared token, see below |
 | `FOOTY_INFERENCE_DEMO_CLIP` | `--demo-clip` | unset | Sample video for the demo button |
 | `FOOTY_INFERENCE_PREVIEW` | `--preview` / `--no-preview` | on | Also make small preview videos for slow networks |
+| `FOOTY_MATCH_SPLITS` / `FOOTY_DATA` | none | `/mnt/storage/footy_data/...` | Split register and data root for the held-out list |
 | `FOOTY_INFERENCE_FAKE` | `--fake` | off | Dev-only fake detector and cutter |
 
 ## What is stored

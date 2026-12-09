@@ -551,6 +551,33 @@ class JobRunner:
             self._save(job)
         return job_id, self.jobs_dir / job_id / f"input{ext}"
 
+    def allocate_clips(
+        self,
+        display_name: str,
+        options: dict,
+        clips: list[Path],
+        times: dict[str, tuple[float, float]] | None = None,
+    ) -> str:
+        """Create a job over clips that are already cut (the cutting stage is skipped).
+
+        The clips are symlinked (never copied or moved) into ``<job>/precut`` so the job
+        directory is self-contained and deleting the job leaves the sources alone. ``times``
+        maps a clip file name to its (start_s, end_s) in the source match; missing ones fall
+        back to running offsets in clip order.
+        """
+        job_id, _ = self.allocate(display_name, ".mp4", options)
+        job = self._jobs[job_id]
+        pre = self.jobs_dir / job_id / "precut"
+        pre.mkdir()
+        for i, src in enumerate(clips):
+            (pre / f"p{i:05d}.mp4").symlink_to(src.resolve())
+        job["precut"] = {
+            "count": len(clips),
+            "times": [list((times or {}).get(c.name) or []) for c in clips],
+        }
+        job["stages"]["stitch"]["status"] = "skipped"
+        return job_id
+
     def abort_upload(self, job_id: str) -> None:
         with self._lock:
             self._jobs.pop(job_id, None)
@@ -559,7 +586,8 @@ class JobRunner:
     def submit(self, job_id: str) -> dict:
         """Validate the uploaded file and queue the job. Raises ``BadVideo``."""
         job = self._jobs[job_id]
-        inputs = list((self.jobs_dir / job_id).glob("input.*"))
+        precut = sorted((self.jobs_dir / job_id).glob("precut/p*.mp4"))
+        inputs = precut[:1] or list((self.jobs_dir / job_id).glob("input.*"))
         try:
             if not inputs:
                 raise BadVideo("No file was received.")
@@ -678,7 +706,8 @@ class JobRunner:
 
     def _run_job(self, job: dict) -> None:  # noqa: PLR0915
         job_dir = self.jobs_dir / job["id"]
-        video = next(job_dir.glob("input.*"))
+        precut = job.get("precut")
+        video = None if precut else next(job_dir.glob("input.*"))
         seg, trk = job["stages"]["segment"], job["stages"]["track"]
         t_job = time.time()
         self._update(
@@ -698,7 +727,11 @@ class JobRunner:
             clips_dir = job_dir / "clips"
             raw_dir = job_dir / "cut"
             try:
-                cuts = self.segmenter(video, raw_dir, self._cancel)
+                cuts = (
+                    self._precut_cuts(job_dir, precut, job["options"])
+                    if precut
+                    else self.segmenter(video, raw_dir, self._cancel)
+                )
             except Cancelled:
                 raise
             except Exception as exc:
@@ -751,7 +784,7 @@ class JobRunner:
                     ),
                 )
             ok = sum(c["status"] == DONE for c in clips)
-            if ok:
+            if ok and video is not None:  # pre-cut clips have no whole video to rebuild
                 self._stitch(job, video, job_dir)
 
             def finish(j: dict) -> None:
@@ -776,6 +809,32 @@ class JobRunner:
             )
         except Exception as exc:  # noqa: BLE001
             self._fail(job, str(exc))
+
+    def _precut_cuts(self, job_dir: Path, precut: dict, options: dict) -> list[dict]:
+        """Describe the symlinked pre-cut clips like a segmenter would."""
+        files = sorted(job_dir.glob("precut/p*.mp4"))
+        limit = options.get("max_clips")
+        offset = 0.0
+        cuts = []
+        for i, f in enumerate(files[: int(limit) if limit else None]):
+            if self._cancel.is_set():
+                raise Cancelled
+            info = probe_video(f)
+            dur = info["frames"] / info["fps"] if info["fps"] else 0.0
+            times = precut["times"][i] if i < len(precut["times"]) else []
+            start, end = (
+                (times[0], times[1]) if len(times) == 2 else (offset, offset + dur)
+            )
+            offset = end
+            cuts.append(
+                {
+                    "file": f,
+                    "start_s": round(start, 2),
+                    "end_s": round(end, 2),
+                    "frame_count": info["frames"],
+                }
+            )
+        return cuts
 
     def _make_preview(self, src: Path, dst: Path, what: str) -> dict:
         """Best-effort small copy of ``src``. Never raises except ``Cancelled``.

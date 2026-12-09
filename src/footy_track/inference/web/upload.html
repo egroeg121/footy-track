@@ -23,11 +23,18 @@
     <p><strong>No video handy?</strong> <span class="muted" id="demoText"></span></p>
     <button id="demoBtn" class="secondary">Try a demo clip</button>
   </div>
+  <div id="heldoutBox" class="panel hidden" style="margin-top:12px">
+    <p><strong>Held-out matches</strong> <span class="muted">Evaluation-only matches
+      from the split register. Run one without uploading. The quick-run options below apply.</span></p>
+    <p id="heldoutErr" class="err"></p>
+    <ul id="heldoutList" style="list-style:none;padding:0;margin:0"></ul>
+  </div>
   <details class="panel" style="margin-top:12px">
     <summary>Quick-run options (optional)</summary>
     <p class="muted">Leave empty to track every frame of every clip. Use these to
       get a fast preview.</p>
     <div class="row">
+      <label>Max clips (held-out matches) <input id="maxClips" type="number" min="1" /></label>
       <label>Max frames per clip <input id="maxFrames" type="number" min="1" /></label>
       <label>Every Nth frame <input id="stride" type="number" min="1" value="1" /></label>
     </div>
@@ -77,6 +84,41 @@ function queryOptions(q) {
   if ($("maxFrames").value) q.set("max_frames", $("maxFrames").value);
   if ($("stride").value && $("stride").value !== "1") q.set("stride", $("stride").value);
   return q;
+}
+
+api("/heldout").then((h) => {
+  if (h.error) { $("heldoutErr").textContent = h.error; $("heldoutBox").classList.remove("hidden"); }
+  if (!h.matches.length) return;
+  $("heldoutBox").classList.remove("hidden");
+  for (const m of h.matches) {
+    const btn = el("button", { class: "secondary" }, "Run");
+    btn.disabled = !m.usable;
+    btn.addEventListener("click", () => startHeldout(m, btn));
+    $("heldoutList").append(el("li", { class: "row", style: "align-items:center;gap:8px;margin:6px 0" },
+      btn, el("b", {}, m.name), el("span", { class: "muted" }, m.note)));
+  }
+}).catch(() => {});
+
+async function startHeldout(m, btn) {
+  btn.disabled = true;
+  $("progress").classList.remove("hidden");
+  $("fileName").firstChild.textContent = m.name;
+  $("error").textContent = "";
+  $("open").classList.add("hidden");
+  try {
+    const q = queryOptions(new URLSearchParams());
+    if ($("maxClips").value) q.set("max_clips", $("maxClips").value);
+    const job = await api("/heldout/" + encodeURIComponent(m.key) + "?" + q, { method: "POST" });
+    currentJob = job.id;
+    $("open").href = "/infer/jobs/" + currentJob;
+    $("cancel").classList.remove("hidden");
+    renderStages($("stages"), job, 100);
+    poll();
+  } catch (e) {
+    $("error").textContent = "Could not start " + m.name + ": " + e.message;
+  } finally {
+    btn.disabled = false;
+  }
 }
 
 $("demoBtn").addEventListener("click", async () => {
