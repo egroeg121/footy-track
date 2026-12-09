@@ -524,6 +524,24 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#held-out-matches" class="md-nav__link">
+    <span class="md-ellipsis">
+      Held-out matches
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#link-from-the-labeller-home-page" class="md-nav__link">
+    <span class="md-ellipsis">
+      Link from the labeller home page
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#settings" class="md-nav__link">
     <span class="md-ellipsis">
       Settings
@@ -1141,6 +1159,24 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#held-out-matches" class="md-nav__link">
+    <span class="md-ellipsis">
+      Held-out matches
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#link-from-the-labeller-home-page" class="md-nav__link">
+    <span class="md-ellipsis">
+      Link from the labeller home page
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#settings" class="md-nav__link">
     <span class="md-ellipsis">
       Settings
@@ -1389,6 +1425,36 @@ reports only <code>demo</code> (true or false) and, when true, <code>demo_name</
 </code></pre></div>
 <p>It needs the same token as the rest of the API, and answers 404 when no demo
 clip is available.</p>
+<h2 id="held-out-matches">Held-out matches<a class="headerlink" href="#held-out-matches" title="Permanent link">&para;</a></h2>
+<p>The upload page also lists the <strong>held-out matches</strong> of the match split register
+(<code>FOOTY_MATCH_SPLITS</code>, loaded with <code>footy_track.match_splits.load_register</code>; entries
+with <code>"split": "heldout"</code>), so one can be run without uploading. For each match the
+server looks under <code>&lt;FOOTY_DATA, default /mnt/storage/footy_data&gt;/&lt;match key&gt;/</code>:</p>
+<ol>
+<li><code>split_video_broadcast_frames/&lt;key&gt;_segNNN.mp4</code>: the pre-cut broadcast clips. The
+   job <strong>skips the cutting stage</strong> and tracks these directly (symlinked into the job
+   folder, never copied or moved). There is no whole video, so the "Full video" stage
+   is skipped too. Clip times come from <code>segments.json</code> when it is there, otherwise they
+   are running offsets in clip order (not match time).</li>
+<li>else <code>proxy_1080p25/*</code>, then <code>original_video/*</code>: one whole video, cut like an upload.</li>
+<li>else the match is listed greyed out ("no video found").</li>
+</ol>
+<p>Currently every held-out match resolves to option 1 (including <code>arsenal_nottinghamforest</code>,
+which has both; the pre-cut clips are preferred as they are the same shots the labels use).</p>
+<ul>
+<li><code>GET /infer/api/heldout</code> -&gt; <code>{"matches": [{key, name, source, clips, note, usable}], "error"}</code>.
+  <code>error</code> is set (and <code>matches</code> empty) if the register is missing or invalid.</li>
+<li><code>POST /infer/api/heldout/&lt;key&gt;?max_frames=&amp;stride=&amp;max_clips=</code> -&gt; 201 and the job, like
+  <code>/api/demo</code>. 404 if the key is not held-out, 409 if it has no video. <code>max_clips</code> (clip
+  sources only) tracks just the first N clips; combine with <code>max_frames</code> for a quick run.</li>
+</ul>
+<p>Same token rules as the rest of the API; server paths are never sent to the browser.</p>
+<h2 id="link-from-the-labeller-home-page">Link from the labeller home page<a class="headerlink" href="#link-from-the-labeller-home-page" title="Permanent link">&para;</a></h2>
+<p>The labeller home page (<code>/</code>) has an <strong>Inference</strong> card. The inference app is a separate
+process (usually on the GPU box), so the card's target is configurable: set
+<code>FOOTY_INFER_URL</code> (the full URL of its upload page, e.g. <code>http://gpu-box:8080/infer</code>) in
+the labeller's environment; the page reads it from <code>GET /api/links</code>. If unset, the card
+falls back to the same host as the labeller on port 8080 (the inference default).</p>
 <h2 id="settings">Settings<a class="headerlink" href="#settings" title="Permanent link">&para;</a></h2>
 <p>Environment variables, with command-line flags that win over them.</p>
 <table>
@@ -1442,6 +1508,12 @@ clip is available.</p>
 <td><code>--preview</code> / <code>--no-preview</code></td>
 <td>on</td>
 <td>Also make small preview videos for slow networks</td>
+</tr>
+<tr>
+<td><code>FOOTY_MATCH_SPLITS</code> / <code>FOOTY_DATA</code></td>
+<td>none</td>
+<td><code>/mnt/storage/footy_data/...</code></td>
+<td>Split register and data root for the held-out list</td>
 </tr>
 <tr>
 <td><code>FOOTY_INFERENCE_FAKE</code></td>
