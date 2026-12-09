@@ -235,13 +235,49 @@ which has both; the pre-cut clips are preferred as they are the same shots the l
 
 Same token rules as the rest of the API; server paths are never sent to the browser.
 
-## Link from the labeller home page
+## Link from the labeller home page, and the `/infer` proxy
 
-The labeller home page (`/`) has an **Inference** card. The inference app is a separate
-process (usually on the GPU box), so the card's target is configurable: set
-`FOOTY_INFER_URL` (the full URL of its upload page, e.g. `http://gpu-box:8080/infer`) in
-the labeller's environment; the page reads it from `GET /api/links`. If unset, the card
-falls back to the same host as the labeller on port 8080 (the inference default).
+The labeller reverse-proxies `/infer/*` (`labeller/infer_proxy.py`), so
+`http://merlin:8011/infer` works even though the app runs on the desktop GPU box. The home
+page **Inference** card links to the relative `/infer`; set `FOOTY_INFER_URL` (a full URL) in
+the labeller's environment only to override that (`GET /api/links` reports it).
+
+| Variable (labeller) | Default | Meaning |
+|---|---|---|
+| `FOOTY_INFER_UPSTREAM` | `http://100.74.96.107:8080` | Primary: the desktop GPU app (backend `desktop-gpu`) |
+| `FOOTY_INFER_FALLBACK` | `http://127.0.0.1:8090` | Fallback: a CPU instance on merlin (backend `merlin-cpu`); `off` disables |
+
+- Uploads (up to 8 GB) and videos are streamed, never buffered; `Range` requests work (206).
+  Tokens and cookies are forwarded; redirects are passed on with `Location` rewritten.
+- **Backend choice.** A cached (8 s) `GET /infer/api/config` health check on the primary picks the
+  backend for new work (pages, held-out list, new jobs). If the primary refuses the connection the
+  request falls through to the fallback. Both down gives a 503 "Inference box (desktop) is offline".
+- **Jobs live on the instance that ran them.** Requests for an existing job go to the instance that
+  owns it (remembered per job id; unknown ids try the preferred backend, then the other on 404).
+  `GET /infer/api/jobs` merges both lists, and every job gets `"backend": "desktop-gpu" | "merlin-cpu"`.
+  The owner map is in memory: after a labeller restart it is relearnt from the list or by the 404 retry.
+  If the owner is down its jobs answer 503 (they are not on the other machine).
+- `GET /infer-proxy/status` reports the active backend. When the fallback is active the proxy injects a
+  banner into the HTML pages: "Desktop is offline: running on merlin CPU, expect it to be very slow;
+  use Max clips / Max frames".
+
+### The merlin CPU fallback
+
+`deploy/footy-infer-web-cpu.service` is a systemd user unit running the same app on
+`127.0.0.1:8090` with `FOOTY_INFERENCE_DEVICE=cpu`, `nice -n 10` and 4 threads, jobs under
+`~/footy-infer-cpu/runs/web`. merlin has the data root (`/mnt/storage/footy_data`) and the weights
+(`/mnt/storage/models/rtdetr_1920_v11/best.pt`), so every held-out match is runnable there. Install
+(once; nothing does this automatically):
+
+```bash
+mkdir -p ~/.config/systemd/user
+cp deploy/footy-infer-web-cpu.service ~/.config/systemd/user/
+systemctl --user daemon-reload
+systemctl --user enable --now footy-infer-web-cpu   # or just `start` to run it on demand
+```
+
+The proxy needs `httpx` in the labeller's venv (declared in `pyproject.toml`). CPU inference is
+very slow: use Max clips / Max frames.
 
 ## Settings
 

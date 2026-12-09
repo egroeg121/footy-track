@@ -1,0 +1,24 @@
+[Unit]
+Description=Footy inference web app, CPU fallback on merlin (127.0.0.1:8090; the labeller proxies /infer here when the desktop GPU box is offline)
+After=network-online.target
+
+[Service]
+Type=simple
+# Same app as the desktop one, run from the serving checkout with the shared venv. Loopback only:
+# reach it through the labeller (http://merlin:8011/infer), whose FOOTY_INFER_FALLBACK defaults to http://127.0.0.1:8090.
+WorkingDirectory=%h/footy-track-main
+Environment=PYTHONPATH=%h/footy-track-main/src
+Environment=FOOTY_INFERENCE_DEVICE=cpu
+Environment=FOOTY_INFERENCE_WEIGHTS=/mnt/storage/models/rtdetr_1920_v11/best.pt
+Environment=FOOTY_INFERENCE_JOBS_DIR=%h/footy-infer-cpu/runs/web
+# merlin is shared with the labeller and the Prefect workers: cap threads and priority.
+Environment=OMP_NUM_THREADS=4
+Environment=MKL_NUM_THREADS=4
+ExecStartPre=/usr/bin/mkdir -p %h/footy-infer-cpu/runs/web
+ExecStart=%h/footy-track/.venv/bin/python -m footy_track.inference.web --host 127.0.0.1 --port 8090
+Restart=on-failure
+RestartSec=30
+Nice=10
+
+[Install]
+WantedBy=default.target
