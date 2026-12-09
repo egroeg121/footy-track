@@ -144,7 +144,7 @@
     <a class="card" id="inferCard" href="#">
       <div class="icon">&#129504;</div>
       <div class="label">Inference</div>
-      <div class="desc">Track a match video (upload, or run a held-out match) on the GPU box</div>
+      <div class="desc">Track a match video (upload, or run a held-out match) on the GPU box, proxied at /infer</div>
     </a>
   </div>
 
@@ -383,10 +383,10 @@ async function loadDatasets() {
   } catch (e) { /* picker is optional */ }
 }
 
-// The inference app is a separate process: FOOTY_INFER_URL (via /api/links), else this host :8080.
+// The inference app runs on the GPU box; this server proxies it at /infer. FOOTY_INFER_URL (via /api/links) overrides.
 (async function setInferLink() {
   const card = document.getElementById("inferCard");
-  card.href = `${location.protocol}//${location.hostname}:8080/infer`;
+  card.href = "/infer";
   try {
     const j = await getJSON("/api/links");
     if (j.inference_url) card.href = j.inference_url;

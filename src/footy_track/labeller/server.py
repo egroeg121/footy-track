@@ -51,6 +51,7 @@ from footy_track.labeller.constants import (  # noqa: E402
     PROV_YOLO,
     is_suggest_marker,
 )
+from footy_track.labeller.infer_proxy import router as infer_proxy_router  # noqa: E402
 from footy_track.labeller.ingest import router as ingest_router  # noqa: E402
 from footy_track.labeller.jobs_routes import router as jobs_router  # noqa: E402
 from footy_track.labeller.review import router as review_router  # noqa: E402
@@ -161,9 +162,10 @@ async def api_datasets() -> dict:
 async def api_links() -> dict:
     """Where the separate inference web app lives (the home page's Inference card).
 
-    ``FOOTY_INFER_URL`` is the full URL of its upload page, e.g. ``http://gpu-box:8080/infer``.
-    Unset gives ``null``; the page then falls back to this host on port 8080, the
-    inference app's default port.
+    ``FOOTY_INFER_URL`` overrides the card's target with a full URL (e.g.
+    ``http://gpu-box:8080/infer``). Unset gives ``null``; the page then links to the
+    relative ``/infer``, which this server reverse-proxies to ``FOOTY_INFER_UPSTREAM``
+    (see ``labeller/infer_proxy.py``).
     """
     return {"inference_url": os.environ.get("FOOTY_INFER_URL", "").strip() or None}
 
@@ -771,6 +773,7 @@ app.include_router(ingest_router)
 app.include_router(tasks_router)
 app.include_router(jobs_router)
 app.include_router(track_label_router)
+app.include_router(infer_proxy_router)
 
 
 async def _jobs_gc_loop(interval: float) -> None:
