@@ -8,11 +8,15 @@ import contextlib
 import random
 import shutil
 import tempfile
+import threading
 from pathlib import Path
 
 import numpy as np
 import pytest
 import torch
+
+# first: redirects every data location and blocks writes to real data, before any footy_track import reads them
+from tests import data_guard  # isort: skip
 
 from footy_track.constants import ROBOFLOW_BROADCAST_PROJECT_TEST_PROJECT
 from footy_track.scripts import extract_frames
@@ -24,6 +28,22 @@ _LABELLER_ENV = (
     "FOOTY_BALL_CHECK_LIST",
     "FOOTY_CALIB_EXTRA_CLIPS_DIRS",
 )
+
+
+@pytest.fixture(autouse=True)
+def _data_guard(monkeypatch):
+    """No debounced sidecar flush outlives its test, and a refused write to real data fails the test.
+
+    Depending on ``monkeypatch`` makes this teardown run BEFORE the test's env and path overrides are undone."""
+    data_guard.redirect_missing()
+    seen = len(data_guard.violations)
+    yield
+    for t in threading.enumerate():
+        if isinstance(t, threading.Timer) and getattr(t.function, "__name__", "") == "_do_flush":
+            t.cancel()
+            t.join(timeout=5)
+    if new := data_guard.violations[seen:]:
+        pytest.fail(f"test wrote (was refused) under a real data root: {new}")
 
 
 @pytest.fixture(autouse=True)

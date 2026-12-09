@@ -2181,6 +2181,15 @@ A **sampled frame** is a frame of a panel window. `ingest_all --marks-dir` does 
   manifest counts them in `counts.panel_by_split`; the dataset size counts include them.
   - Tests: `::test_pooled_adapters_and_detector_run_leave_panel_items_out`
 
+## 19t. Tests never write real data (LAB-1531)
+
+A debounced sidecar flush that outlived its test once wrote a test marks file into the live marks dir.
+
+- **LAB-1531** (MUST) No test can write under a real data root: every data-location variable is redirected for the whole
+  process, Python-level writes under the real roots are refused and fail the test, and no flush timer outlives its
+  test (`tests/data_guard.py`, `tests/conftest.py`). Native writers (DuckDB, OpenCV) are covered by the redirect only.
+  - Tests: `test_data_guard.py`
+
 ## 15. Traceability summary
 
 | Section | Requirements | Tested | UNTESTED | UNTESTED-FRONTEND |

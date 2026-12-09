@@ -238,9 +238,12 @@ def test_edit_stamps_labeller_and_clears_skip_markers(
     )
     assert r.json()["boxes"][0]["source"] == PROV_LABELLER
     assert fresh_session.timeline[1][0].model == PROV_LABELLER
-    assert fresh_session.no_ball_frames == set()
+    assert fresh_session.no_ball_frames == {1}  # a player box says nothing about the ball
     assert fresh_session.not_broadcast_frames == set()
     assert flushes  # a debounced flush was scheduled
+
+    client.post("/edit", json={"idx": 1, "objects": [{"label": "ball", "x": 0.5, "y": 0.5, "w": 0.01, "h": 0.01}]})
+    assert fresh_session.no_ball_frames == set()
 
 
 def test_edit_with_empty_objects_keeps_skip_markers(client, fresh_session, monkeypatch):
