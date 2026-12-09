@@ -2316,7 +2316,8 @@ stride grid. Then `prefill --match M --runs <pipeline out>/<sha12>/<config>` (or
 - **LAB-1525** (MUST) A labeller session holding the same clip is flushed before a read or save and reloaded after, so
   neither side undoes the other.
   - Tests: `::test_an_open_labeller_session_is_flushed_and_reloaded`
-- **LAB-1526** (MUST) Window sets are held-out only, disjoint from each other and from the ball panel, and stored once.
+- **LAB-1526** (MUST) Window sets are held-out only, disjoint from each other and from the ball panel, and stored
+  append-only (stored windows never change; growth is LAB-1534).
   A seeded share of windows is a blind control without proposals (as LAB-1509); a window with human work is never
   pre-filled again. Pre-fill reads stored pipeline tracks or detections; it never runs a model.
   - Tests: `tests/datasets/test_track_ingest.py::test_create_fails_closed`,
@@ -2342,6 +2343,39 @@ A debounced sidecar flush that outlived its test once wrote a test marks file in
 - **LAB-1531** (MUST) No test can write under a real data root: every data-location variable is redirected for the whole
   process, Python-level writes under the real roots are refused and fail the test, and no flush timer outlives its
   test (`tests/data_guard.py`, `tests/conftest.py`). Native writers (DuckDB, OpenCV) are covered by the redirect only.
+  - Tests: `test_data_guard.py`, `test_job_hide_machine.py`
+
+## 19u. Track-window sampler, growth and releases (LAB-1532..1538)
+
+Set `track-eval-v1`: a random, ever-growing sample of 4 s held-out windows (`ball_eval/track_sampler.py`, whose module
+docstring is the design). Tests: `tests/datasets/test_track_sampler.py`.
+
+- **LAB-1532** (MUST) A match's population is the disjoint 4 s tiles (about 10 Hz) of its segments that hold no
+  ball-panel frame, frozen at the first release. A match that is not held out, or has no ball panel, is refused.
+  - Tests: `::test_population_leaves_out_tiles_with_panel_frames_and_pi_is_n_over_the_rest`,
+    `::test_refuses_matches_that_are_not_held_out_or_have_no_panel`, `::test_the_population_is_frozen_at_the_first_release`
+- **LAB-1533** (MUST) Each match has one seeded permutation of its eligible tiles; a sample of `n` is its first `n`
+  entries with `pi_window = n / N`.
+  - Tests: `::test_every_size_is_a_prefix_of_one_permutation`
+- **LAB-1534** (MUST) A new release only appends windows. Every window of the match, labelled or not, then carries the
+  new `n_windows` and `pi_window` through ingest; a fixed cohort is scored with the weights of its own version. A
+  grown match counts again once the added windows are labelled.
+  - Tests: `::test_growth_keeps_the_released_windows_and_updates_their_weights_and_jobs`, `::test_a_spec_may_only_append`,
+    `::test_growth_reaches_ingest_and_scoring`
+- **LAB-1535** (MUST) Labelling work is created only by an explicit release to a stated total, refused when the set would
+  hold more unlabelled windows than the cap (`--max-pending`, `FOOTY_TRACK_MAX_PENDING_WINDOWS`, default 10).
+  - Tests: `::test_release_is_explicit_bounded_and_dry_run_writes_nothing`
+- **LAB-1536** (MUST) One `track_label` job per release, with that release's windows; submitting again creates nothing.
+  The blind control goes by position in the random order, so a release never changes an earlier window's draw and a
+  2-window pilot has one blind window.
+  - Tests: `::test_blind_positions_are_stable_and_one_of_a_pilot_is_blind`,
+    `::test_growth_keeps_the_released_windows_and_updates_their_weights_and_jobs`
+- **LAB-1537** (MUST) A ball panel is not written over frames of a stored track window.
+  - Tests: `::test_a_later_ball_panel_cannot_take_released_frames`
+- **LAB-1538** (MUST) The training export never writes a track-window or ball-panel frame to `train/` or `val/`, also
+  when the split registers no longer call its match held out.
+  - Tests: `::test_heldout_as_test_never_puts_track_window_frames_into_training`
+
   - Tests: `test_data_guard.py`
 
 ## 15. Traceability summary

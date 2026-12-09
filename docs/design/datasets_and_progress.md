@@ -330,6 +330,29 @@ python -m footy_track.datasets.pipeline_run run --version N --weights best.pt --
 python -m footy_track.datasets.track_eval --version N --run <FOOTY_DATA>/pipeline_runs/<sha12>/<hash8>   # prints only
 ```
 
+### Track windows: sampling and growth (`track-eval-v1`)
+
+`ball_eval/track_sampler.py` (design in its docstring, requirements LAB-1532..1538 in the labeller README) draws the
+windows; `ball_eval/track_windows.py` stores them and makes the labelling jobs.
+
+* Population per held-out match: disjoint 4 s tiles of the main-camera segments without any ball-panel frame, frozen at
+  the first release. `pi_window = n / N` over those tiles; the scores describe them, and carry over to all main-camera
+  time only approximately.
+* One seeded permutation per match; a release takes a longer prefix. Earlier windows keep their labels and get the new
+  `n_windows` / `pi_window`. The match leaves the headline until the new windows are labelled; the cohort stays.
+* Release by hand, capped at `--max-pending` unlabelled windows (default 10). Start with a 2-window pilot to time the
+  labelling before choosing a size.
+
+```
+python -m footy_track.ball_eval.track_sampler status
+python -m footy_track.ball_eval.track_sampler release --match M --n 2 [--dry-run]
+python -m footy_track.ball_eval.track_windows prefill --match M --dets <FOOTY_DATA>/ball_tracking_cache/<sha12>/dets
+python -m footy_track.ball_eval.track_windows job --match M
+```
+
+Pre-fill needs stored detections of the window clips: the nightly GPU pass makes them once the released windows are in a
+`tracking` version.
+
 ### Broadcast eval: random vs edge strata
 
 Broadcast review frames are not a random sample. `broadcast_select.select` picks the frames nearest
