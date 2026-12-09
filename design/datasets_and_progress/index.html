@@ -645,6 +645,15 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#eval-panel-players-tracking" class="md-nav__link">
+    <span class="md-ellipsis">
+      Eval panel players (tracking)
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#broadcast-eval-random-vs-edge-strata" class="md-nav__link">
     <span class="md-ellipsis">
       Broadcast eval: random vs edge strata
@@ -1271,6 +1280,15 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#eval-panel-players-tracking" class="md-nav__link">
+    <span class="md-ellipsis">
+      Eval panel players (tracking)
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#broadcast-eval-random-vs-edge-strata" class="md-nav__link">
     <span class="md-ellipsis">
       Broadcast eval: random vs edge strata
@@ -1735,6 +1753,33 @@ on the CPU, from the candidate cache of the same detector pass. <code>PanelBallA
 <div class="highlight"><pre><span></span><code>python -m footy_track.datasets.panel_eval --version N --cache &lt;FOOTY_DATA&gt;/ball_tracking_cache/&lt;sha12&gt;   # prints only
 </code></pre></div>
 <p>The nightly (jobs repo <code>footy_nightly_eval.py eval-cpu</code>) records the rows.</p>
+<h3 id="eval-panel-players-tracking">Eval panel players (tracking)<a class="headerlink" href="#eval-panel-players-tracking" title="Permanent link">&para;</a></h3>
+<p><code>datasets/panel_players_eval.py</code> scores the detector's player-side classes on the same panel windows, on the CPU,
+from the stored all-class detections (<code>dets/&lt;clip&gt;.npz</code>) of the same detector pass. Sample, weights
+(<code>pi = n_windows / n_windows_total</code>), match-averaged headline, 90 % match rule and cohorts are as above.</p>
+<ul>
+<li><strong>Ground truth.</strong> Only frames with the explicit <code>players_complete</code> marker ("all players boxed", <code>P</code>) and no
+  unconfirmed machine box. Boxes alone prove nothing: pre-filled frames have them before anyone looks.
+  <code>not_broadcast</code> frames are dropped. The <code>player_label</code> job of a match covers every sampled frame (a window that is
+  all <code>not_broadcast</code> is left out of the job and needs no work), so no second sampling stage exists.</li>
+<li><strong>Missing data.</strong> As for the ball, incomplete windows of a counted match (at most 10 %) are treated as missing at
+  random. Blind windows take far longer to label, so finish a match before reading its numbers.</li>
+<li><strong>Classes.</strong> <code>player</code>, <code>referee</code>, <code>coach</code>: ground-truth label against the detector label of the same name.
+  <code>player_sub</code> / <code>person</code> ground truth is an ignore region. Jobs ask for every player, referee and coach; matches
+  labelled before this asked for players and referees, so coach precision there is only a lower bound.</li>
+<li><strong>Matching.</strong> Greedy IoU &gt;= 0.5; precision / recall at confidence &gt;= 0.3; AP50 (101-point) over all detections.</li>
+<li><strong>Blind control and anchoring.</strong> <code>payload.panel.player_prefill</code> = <code>blind</code> windows were never pre-filled
+  (<code>ball_eval/player_regime.py</code>). Pre-filled boxes came from the production detector at 1280 px, and an accepted
+  proposal matches it exactly, so for that detector and its relatives <strong>only the blind numbers are honest</strong>.
+  <code>panel_players_anchor_gap_&lt;class&gt;_&lt;metric&gt;</code> = shown minus blind, averaged over matches with both. Matches
+  pre-filled before the control have no blind window.</li>
+<li><strong>Metrics.</strong> <code>panel_players_[blind_][fw_]&lt;class&gt;_&lt;precision|recall|ap50&gt;</code> plus <code>_lo</code> / <code>_hi</code>;
+  <code>panel_players_[blind_]&lt;class&gt;_n_gt</code>, <code>n_matches</code>, <code>n_windows</code>, <code>n_frames</code>; <code>panel_players_n_matches_incomplete</code>;
+  <code>panel_players_n_empty_frames</code> (complete frames with nobody boxed: check these).</li>
+</ul>
+<div class="highlight"><pre><span></span><code>python -m footy_track.datasets.panel_players_eval --status                       # labelling progress per match
+python -m footy_track.datasets.panel_players_eval --version N --dets &lt;FOOTY_DATA&gt;/ball_tracking_cache/&lt;sha12&gt;/dets
+</code></pre></div>
 <h3 id="broadcast-eval-random-vs-edge-strata">Broadcast eval: random vs edge strata<a class="headerlink" href="#broadcast-eval-random-vs-edge-strata" title="Permanent link">&para;</a></h3>
 <p>Broadcast review frames are not a random sample. <code>broadcast_select.select</code> picks the frames nearest
 the decision boundary (<code>edge_mid</code>, <code>edge_boundary</code>; legacy value <code>edge</code>) plus a few <code>random</code> ones, and the

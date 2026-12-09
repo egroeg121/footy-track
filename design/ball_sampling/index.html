@@ -946,6 +946,15 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#222-player-boxes-on-the-panel-its-own-blind-control-lab-15091510" class="md-nav__link">
+    <span class="md-ellipsis">
+      2.2.2 Player boxes on the panel: its own blind control (LAB-1509..1510)
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -1183,6 +1192,11 @@
 <li><strong>Labels placed before suggestions existed</strong> (George's first Forest cards) are unsuggested: the suggest meta file records them and the scorer counts them as blind-equivalent.</li>
 <li><strong>Live jobs</strong> keep their items. The flag is also derived from the panel file at request time (same seeded rule), so no job mutation is needed; new panels get it in <code>sampling.suggest</code>.</li>
 </ul>
+<h4 id="222-player-boxes-on-the-panel-its-own-blind-control-lab-15091510">2.2.2 Player boxes on the panel: its own blind control (LAB-1509..1510)<a class="headerlink" href="#222-player-boxes-on-the-panel-its-own-blind-control-lab-15091510" title="Permanent link">&para;</a></h4>
+<p>The same frames are also labelled for players, from boxes pre-filled by the production detector. A random 25% of each
+panel's windows is never pre-filled, drawn with its own seed (independent of the ball's blind windows) and stored in
+<code>&lt;FD&gt;/ball_eval_panel/&lt;version&gt;/player_prefill/&lt;match&gt;.json</code>. Matches pre-filled before this have no blind window.
+Scoring: <code>datasets_and_progress.md</code> section 9.</p>
 <h3 id="23-design-stratified-two-stage-sample-with-logged">2.3 Design: stratified two-stage sample with logged π<a class="headerlink" href="#23-design-stratified-two-stage-sample-with-logged" title="Permanent link">&para;</a></h3>
 <ul>
 <li><strong>Strata = heldout match × difficulty band.</strong> Allocation is <strong>equal per match</strong>, because per-match CIs are the deliverable.</li>
