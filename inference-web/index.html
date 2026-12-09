@@ -533,11 +533,26 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#link-from-the-labeller-home-page" class="md-nav__link">
+  <a href="#link-from-the-labeller-home-page-and-the-infer-proxy" class="md-nav__link">
     <span class="md-ellipsis">
-      Link from the labeller home page
+      Link from the labeller home page, and the /infer proxy
     </span>
   </a>
+  
+    <nav class="md-nav" aria-label="Link from the labeller home page, and the /infer proxy">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#the-merlin-cpu-fallback" class="md-nav__link">
+    <span class="md-ellipsis">
+      The merlin CPU fallback
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
       
@@ -1168,11 +1183,26 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#link-from-the-labeller-home-page" class="md-nav__link">
+  <a href="#link-from-the-labeller-home-page-and-the-infer-proxy" class="md-nav__link">
     <span class="md-ellipsis">
-      Link from the labeller home page
+      Link from the labeller home page, and the /infer proxy
     </span>
   </a>
+  
+    <nav class="md-nav" aria-label="Link from the labeller home page, and the /infer proxy">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#the-merlin-cpu-fallback" class="md-nav__link">
+    <span class="md-ellipsis">
+      The merlin CPU fallback
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
       
@@ -1449,12 +1479,60 @@ which has both; the pre-cut clips are preferred as they are the same shots the l
   sources only) tracks just the first N clips; combine with <code>max_frames</code> for a quick run.</li>
 </ul>
 <p>Same token rules as the rest of the API; server paths are never sent to the browser.</p>
-<h2 id="link-from-the-labeller-home-page">Link from the labeller home page<a class="headerlink" href="#link-from-the-labeller-home-page" title="Permanent link">&para;</a></h2>
-<p>The labeller home page (<code>/</code>) has an <strong>Inference</strong> card. The inference app is a separate
-process (usually on the GPU box), so the card's target is configurable: set
-<code>FOOTY_INFER_URL</code> (the full URL of its upload page, e.g. <code>http://gpu-box:8080/infer</code>) in
-the labeller's environment; the page reads it from <code>GET /api/links</code>. If unset, the card
-falls back to the same host as the labeller on port 8080 (the inference default).</p>
+<h2 id="link-from-the-labeller-home-page-and-the-infer-proxy">Link from the labeller home page, and the <code>/infer</code> proxy<a class="headerlink" href="#link-from-the-labeller-home-page-and-the-infer-proxy" title="Permanent link">&para;</a></h2>
+<p>The labeller reverse-proxies <code>/infer/*</code> (<code>labeller/infer_proxy.py</code>), so
+<code>http://merlin:8011/infer</code> works even though the app runs on the desktop GPU box. The home
+page <strong>Inference</strong> card links to the relative <code>/infer</code>; set <code>FOOTY_INFER_URL</code> (a full URL) in
+the labeller's environment only to override that (<code>GET /api/links</code> reports it).</p>
+<table>
+<thead>
+<tr>
+<th>Variable (labeller)</th>
+<th>Default</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>FOOTY_INFER_UPSTREAM</code></td>
+<td><code>http://100.74.96.107:8080</code></td>
+<td>Primary: the desktop GPU app (backend <code>desktop-gpu</code>)</td>
+</tr>
+<tr>
+<td><code>FOOTY_INFER_FALLBACK</code></td>
+<td><code>http://127.0.0.1:8090</code></td>
+<td>Fallback: a CPU instance on merlin (backend <code>merlin-cpu</code>); <code>off</code> disables</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>Uploads (up to 8 GB) and videos are streamed, never buffered; <code>Range</code> requests work (206).
+  Tokens and cookies are forwarded; redirects are passed on with <code>Location</code> rewritten.</li>
+<li><strong>Backend choice.</strong> A cached (8 s) <code>GET /infer/api/config</code> health check on the primary picks the
+  backend for new work (pages, held-out list, new jobs). If the primary refuses the connection the
+  request falls through to the fallback. Both down gives a 503 "Inference box (desktop) is offline".</li>
+<li><strong>Jobs live on the instance that ran them.</strong> Requests for an existing job go to the instance that
+  owns it (remembered per job id; unknown ids try the preferred backend, then the other on 404).
+  <code>GET /infer/api/jobs</code> merges both lists, and every job gets <code>"backend": "desktop-gpu" | "merlin-cpu"</code>.
+  The owner map is in memory: after a labeller restart it is relearnt from the list or by the 404 retry.
+  If the owner is down its jobs answer 503 (they are not on the other machine).</li>
+<li><code>GET /infer-proxy/status</code> reports the active backend. When the fallback is active the proxy injects a
+  banner into the HTML pages: "Desktop is offline: running on merlin CPU, expect it to be very slow;
+  use Max clips / Max frames".</li>
+</ul>
+<h3 id="the-merlin-cpu-fallback">The merlin CPU fallback<a class="headerlink" href="#the-merlin-cpu-fallback" title="Permanent link">&para;</a></h3>
+<p><code>deploy/footy-infer-web-cpu.service</code> is a systemd user unit running the same app on
+<code>127.0.0.1:8090</code> with <code>FOOTY_INFERENCE_DEVICE=cpu</code>, <code>nice -n 10</code> and 4 threads, jobs under
+<code>~/footy-infer-cpu/runs/web</code>. merlin has the data root (<code>/mnt/storage/footy_data</code>) and the weights
+(<code>/mnt/storage/models/rtdetr_1920_v11/best.pt</code>), so every held-out match is runnable there. Install
+(once; nothing does this automatically):</p>
+<div class="highlight"><pre><span></span><code>mkdir<span class="w"> </span>-p<span class="w"> </span>~/.config/systemd/user
+cp<span class="w"> </span>deploy/footy-infer-web-cpu.service<span class="w"> </span>~/.config/systemd/user/
+systemctl<span class="w"> </span>--user<span class="w"> </span>daemon-reload
+systemctl<span class="w"> </span>--user<span class="w"> </span><span class="nb">enable</span><span class="w"> </span>--now<span class="w"> </span>footy-infer-web-cpu<span class="w">   </span><span class="c1"># or just `start` to run it on demand</span>
+</code></pre></div>
+<p>The proxy needs <code>httpx</code> in the labeller's venv (declared in <code>pyproject.toml</code>). CPU inference is
+very slow: use Max clips / Max frames.</p>
 <h2 id="settings">Settings<a class="headerlink" href="#settings" title="Permanent link">&para;</a></h2>
 <p>Environment variables, with command-line flags that win over them.</p>
 <table>
