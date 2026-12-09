@@ -31,6 +31,9 @@ DATA=/mnt/storage/footy_data
 SERVICES=(calib)
 declare -A SVC_PORT=([calib]=8011)
 declare -A SVC_ENV
+# Where the home page's Inference card points: the inference web app runs on the desktop GPU box,
+# not on this host (the card's fallback is <this host>:8080, which is wrong here). Override per deploy.
+SVC_ENV[calib]="FOOTY_INFER_URL=${FOOTY_INFER_URL:-http://100.74.96.107:8080/infer}"
 # No FOOTY_*_DIR here: per-dataset dirs come from the registry. (Setting FOOTY_CLIPS_DIR /
 # FOOTY_GT_MARKS_DIR / ... would override the DEFAULT dataset's fields and hide registry edits.)
 # Broadcast-view classifier the labeller pre-classifies with (classifier.default_classifier_path).
