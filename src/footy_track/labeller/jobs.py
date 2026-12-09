@@ -45,6 +45,13 @@ player_check    LEGACY, read-only: the Player Check tool was removed (replaced b
                 and no results, and a new one cannot be submitted.
 identity        ``{clip}``. Labelled when an identity pair/review record
                 mentions the clip.
+track_label     one window of consecutive frames per item: ``{clip, frame_start, frame_end, step?,
+                sampling: {window_id, ...}}`` (``window_id`` unique in the job, windows of a clip disjoint, at most
+                ``MAX_WINDOW_FRAMES`` frames). Opens ``/track_label?job=<id>``: boxes AND window-scoped track ids on
+                every frame (``track_gt.py``). A frame is labelled when it is ``not_broadcast``, or carries
+                ``players_complete`` with no unconfirmed box and a unique id on every player / referee box.
+                ``results`` rows: ``row_type: "box"`` (with ``track_id``) and ``row_type: "frame"``. Specs and
+                pre-fill: ``ball_eval/track_windows.py``.
 broadcast_review ``{clip: <match key>, frame, ts_s?, p_yes?, pred?, reason?}`` (one
                 classifier frame; ``reason`` = ``edge`` / ``random``). Labelled when
                 ``<marks>/broadcast_review/<match>.json`` has a verdict (yes/no/unsure).
@@ -97,7 +104,7 @@ from footy_track.calibration.prelabel.proposals import (
     read_proposals,
 )
 from footy_track.clip_id import canonical_clip_id
-from footy_track.labeller import datasets
+from footy_track.labeller import datasets, track_gt
 from footy_track.labeller.constants import (
     BALL_LABELS,
     NO_BALL_TAG,
@@ -109,7 +116,10 @@ from footy_track.labeller.constants import (
 )
 
 DEFAULT_JOBS_DIR = "/mnt/storage/footy_data/labelling_jobs"
-KINDS = ("ball_place", "ball_check", "calibration", "frame_type", "identity", "broadcast_review", "player_label", "other")
+KINDS = ("ball_place", "ball_check", "calibration", "frame_type", "identity", "broadcast_review", "player_label",
+         "track_label", "other")  # fmt: skip
+#: Frames of one ``track_label`` window (the page holds a whole window in memory).
+MAX_WINDOW_FRAMES = 600
 #: Kinds that only exist in job files written before their tool was removed: loaded, never submitted.
 LEGACY_KINDS = ("player_check",)
 STATUSES = ("preparing", "open", "in_progress", "done", "cancelled")
@@ -149,7 +159,7 @@ _CARD_CORE = ("clip", "frame_index", "box_index", "source", "bbox", *PAGE_KEYS)
 HUMAN_TAGS = {"labeller", "human_checked"}
 _FRAME_KINDS = ("ball_place", "calibration", "frame_type")
 #: Kinds whose items are ``{clip, frame_start, frame_end, step?}`` windows (or ``{clip, frame}``).
-_WINDOW_KINDS = (*_FRAME_KINDS, "player_label")
+_WINDOW_KINDS = (*_FRAME_KINDS, "player_label", "track_label")
 _REQUESTER_KEYS = ("branch", "commit", "host", "session")
 
 _LOCK = threading.RLock()
@@ -375,6 +385,8 @@ def _normalise_items(kind: str, raw: object, max_cards: object = None) -> list[d
                         422, f"items[{i}].source must be sidecar, cand or list"
                     )
         out.append(it)
+    if kind == "track_label":
+        _check_track_windows(out)
     cap, hard = _unit_cap(kind, max_cards)
     n_units = sum(len(_item_units(kind, it)) for it in out)
     if cap is not None and n_units > cap:
@@ -390,6 +402,26 @@ def _normalise_items(kind: str, raw: object, max_cards: object = None) -> list[d
             hard_cap=hard,
         )
     return out
+
+
+def _check_track_windows(items: list[dict]) -> None:
+    """Track ids are scoped to a window: each item names one, and no frame is in two."""
+    ids: set[str] = set()
+    taken: dict[str, set[int]] = {}
+    for i, it in enumerate(items):
+        window_id = (it.get("sampling") or {}).get("window_id")
+        if not isinstance(window_id, str) or not window_id:
+            raise JobError(422, f"items[{i}].sampling.window_id is required for track_label")
+        if window_id in ids:
+            raise JobError(422, f"items[{i}]: window_id {window_id!r} is used twice")
+        ids.add(window_id)
+        frames = _item_units("track_label", it)
+        if len(frames) > MAX_WINDOW_FRAMES:
+            raise JobError(422, f"items[{i}]: a window has at most {MAX_WINDOW_FRAMES} frames, got {len(frames)}")
+        seen = taken.setdefault(canonical_clip_id(it["clip"]), set())
+        if seen & set(frames):
+            raise JobError(422, f"items[{i}]: shares frames with another window of {it['clip']}")
+        seen.update(frames)
 
 
 def _assign_inline_boxes(job_id: str, dataset: str, items: list[dict], start: int = 0) -> None:
@@ -774,6 +806,34 @@ def _player_complete_frames(clip: str) -> set[int]:
         return set()
 
 
+def track_label_state(ds: datasets.Dataset, clip: str) -> tuple[dict[int, dict], dict]:
+    """``({frame: track_gt state}, store info)`` of a ``track_label`` clip. The sidecar only: the feature store's
+    player state says nothing about ids."""
+    stem = _gt_stem(ds.marks_dir, clip)
+    states, mtime = _cached(
+        ds.marks_dir / f"{stem}.jsonl", lambda p: track_gt.parse_frames(p.read_text().splitlines())
+    )
+    return states or {}, {"clip": clip, "store": f"{ds.marks_dir.name}/{stem}.jsonl", "store_mtime": _iso(mtime)}
+
+
+def _track_rows(state: dict | None, clip: str, frame: int, extra: dict) -> list[dict]:
+    if state is None:
+        return []
+    done = track_gt.frame_done(state)
+    rows = [
+        {
+            "clip": clip, "row_type": "box", "frame_index": frame, "label": b["label"],
+            "bbox": {k: b[k] for k in "xywh"}, "track_id": b["track_id"], "provenance": b["provenance"],
+            "markers": b["markers"], "frame_done": done, **extra,
+        }
+        for b in state["boxes"]
+    ]  # fmt: skip
+    if done:
+        rows.insert(0, {"clip": clip, "row_type": "frame", "frame_index": frame, "n_boxes": len(rows),
+                        "player_state": NOT_BROADCAST_TAG if state["not_broadcast"] else "complete", **extra})  # fmt: skip
+    return rows
+
+
 _CALIB_FIELDS = (
     "frame_index", "correspondences", "H", "H_convention", "pitch_dims", "image_size",
     "method", "inliers", "mean_err_m", "ts", "origin",
@@ -897,6 +957,17 @@ def compute(job: dict) -> dict:  # noqa: PLR0912, PLR0915
                 elif first_missing is None:
                     first_missing = {"clip": it["clip"], "frame": f}
                 labels.extend({"clip": it["clip"], "row_type": "box", **r, "frame_done": f in complete, **extra} for r in rows)
+        elif kind == "track_label":
+            states, info = track_label_state(ds, it["clip"])
+            stores[it["clip"]] = info
+            extra = {"sampling": it["sampling"]}
+            for f in units:
+                state = states.get(f)
+                if track_gt.frame_done(state):
+                    n_done += 1
+                elif first_missing is None:
+                    first_missing = {"clip": it["clip"], "frame": f}
+                labels.extend(_track_rows(state, it["clip"], f, extra))
         elif kind == "ball_check":
             verd = _verdicts(ds, it["clip"])
             for unit in units:
@@ -982,7 +1053,7 @@ def frame_list(job: dict) -> dict:
     Feeds the labeller's job mode (``/labeller?job=<id>``). Only frame kinds have one.
     """
     kind = job["kind"]
-    if kind not in (*_FRAME_KINDS, "player_label"):
+    if kind not in (*_FRAME_KINDS, "player_label", "track_label"):
         raise JobError(422, f"job kind {kind!r} has no frame list")
     try:
         ds = datasets.get(job["dataset"])
@@ -993,6 +1064,8 @@ def frame_list(job: dict) -> dict:
     frames: list[dict] = []
     if kind == "player_label":
         return _player_label_frame_list(job, ds)
+    if kind == "track_label":
+        return _track_label_frame_list(job, ds)
     for i, it in enumerate(job["items"]):
         clip = it["clip"]
         if clip not in by_clip:
@@ -1023,6 +1096,20 @@ def _player_label_frame_list(job: dict, ds: datasets.Dataset) -> dict:
         )
     done = sum(1 for f in frames if f["done"])
     return {"id": job["id"], "title": job["title"], "kind": "player_label", "dataset": job["dataset"],
+            "rev": int(job.get("rev") or 0), "total": len(frames), "done": done, "frames": frames}  # fmt: skip
+
+
+def _track_label_frame_list(job: dict, ds: datasets.Dataset) -> dict:
+    frames: list[dict] = []
+    for i, it in enumerate(job["items"]):
+        states, _ = track_label_state(ds, it["clip"])
+        frames.extend(
+            {"clip": it["clip"], "frame": f, "item": i, "done": track_gt.frame_done(states.get(f)),
+             "window_id": it["sampling"]["window_id"]}
+            for f in _item_units("track_label", it)
+        )  # fmt: skip
+    done = sum(1 for f in frames if f["done"])
+    return {"id": job["id"], "title": job["title"], "kind": "track_label", "dataset": job["dataset"],
             "rev": int(job.get("rev") or 0), "total": len(frames), "done": done, "frames": frames}  # fmt: skip
 
 
@@ -1081,7 +1168,10 @@ def deep_link(job: dict, c: dict | None = None) -> str:
     items = job.get("items") or []
     first = items[0] if items else {}
     kind = job["kind"]
-    if kind in ("ball_place", "calibration", "frame_type", "player_label"):
+    if kind == "track_label":
+        q["job"] = job["id"]
+        page = "/track_label"
+    elif kind in ("ball_place", "calibration", "frame_type", "player_label"):
         q["clip"] = nxt.get("clip") or first.get("clip")
         frame = nxt.get("frame", first.get("frame", first.get("frame_start")))
         if frame is not None:

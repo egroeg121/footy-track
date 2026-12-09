@@ -29,6 +29,7 @@ from footy_track.labeller.constants import (
     PROVENANCE_TAGS,
     is_suggest_marker,
 )
+from footy_track.labeller.track_gt import ID_LABELS, id_of, line_id, with_id
 from footy_track.labeller.video_utils import BackgroundLabeller, LabelledObject
 from footy_track.schema import ObjectDetection
 
@@ -64,6 +65,27 @@ class Session:
         # debounced JSONL flush
         self._flush_timer: threading.Timer | None = None
         self._flush_lock = threading.Lock()
+
+    def flush_pending(self) -> None:
+        """Run a debounced flush now, if one is waiting."""
+        with self._flush_lock:
+            timer = self._flush_timer
+            if timer is None or not timer.is_alive():
+                return
+            timer.cancel()
+        self._do_flush()
+
+    def reload_marks(self) -> None:
+        """Re-read the sidecar of the loaded clip after another writer changed it (``track_label``)."""
+        if self.video_path is None:
+            return
+        with self._tl_lock:
+            self.timeline = [None] * self.total_frames
+        self.no_ball_frames = set()
+        self.not_broadcast_frames = set()
+        self.players_complete_frames = set()
+        self._box_markers = {}
+        self._load_existing_marks()
 
     def _marks_dir(self) -> Path:
         return datasets.get(self.dataset).marks_dir
@@ -146,7 +168,7 @@ class Session:
                 bbox = d.get("bbox")
                 if bbox is None:
                     continue
-                self._restore_box_line(idx, bbox, tags)
+                self._restore_box_line(idx, bbox, tags, d.get("track_id"))
         self._load_dropped = dropped
         if dropped:
             print(
@@ -156,7 +178,7 @@ class Session:
                 flush=True,
             )
 
-    def _restore_box_line(self, idx: int, bbox: dict | list, tags: list[str]) -> None:
+    def _restore_box_line(self, idx: int, bbox: dict | list, tags: list[str], track_id: object = None) -> None:
         """Rebuild one sidecar box line into the timeline, provenance intact."""
         if isinstance(bbox, dict):
             x, y, w, h = (
@@ -183,6 +205,8 @@ class Session:
             h=h,
             model=provenance,
         )
+        if (tid := line_id({"track_id": track_id}, label)) is not None:
+            box = with_id(box, tid)
         # Marker tags (e.g. ``human_checked``) are everything after the label
         # and provenance. ObjectDetection is a shared frozen schema with no
         # slot for them, so keep them beside the timeline keyed by the box's
@@ -213,10 +237,13 @@ class Session:
         """Overwrite a frame entirely (used by user edits / autodetect).
 
         ``markers`` (parallel to ``boxes``) registers marker tags for the new boxes, keyed like the ones restored
-        from the sidecar, so they survive flush and reload (T-01)."""
+        from the sidecar, so they survive flush and reload (T-01).
+
+        A box with unchanged geometry keeps the track id it had on this frame (callers that rebuild boxes do not
+        have to know about ids)."""
         with self._tl_lock:
             if 0 <= idx < len(self.timeline):
-                self.timeline[idx] = list(boxes)
+                self.timeline[idx] = _carry_ids(self.timeline[idx] or [], boxes)
                 for b, m in zip(boxes, markers or [], strict=False):
                     if m:
                         self._box_markers[_marker_key(idx, b)] = m
@@ -235,9 +262,9 @@ class Session:
             if not (0 <= idx < len(self.timeline)):
                 return False
             existing = self.timeline[idx] or []
-            kept = [b for b in existing if b.model == PROV_LABELLER]
+            kept = [b for b in existing if b.model == PROV_LABELLER or id_of(b) is not None]
             if kept:
-                # GT boxes exist — do not touch this frame at all.
+                # GT boxes (or track ids) exist — do not touch this frame at all.
                 return True
             self.timeline[idx] = list(boxes)
             return False
@@ -351,14 +378,34 @@ def _marker_key(idx: int, b: ObjectDetection) -> tuple:
 
 
 def _box_line(idx: int, b: ObjectDetection, markers: tuple[str, ...] = ()) -> str:
-    return json.dumps(
-        {
-            "frame_index": idx,
-            "bbox": {"x": b.x, "y": b.y, "w": b.w, "h": b.h},
-            "center": {"x": b.x + b.w / 2, "y": b.y + b.h / 2},
-            "tags": [b.label, b.model, *markers],
-        }
-    )
+    line = {
+        "frame_index": idx,
+        "bbox": {"x": b.x, "y": b.y, "w": b.w, "h": b.h},
+        "center": {"x": b.x + b.w / 2, "y": b.y + b.h / 2},
+        "tags": [b.label, b.model, *markers],
+    }
+    if (tid := id_of(b)) is not None and b.label in ID_LABELS:
+        line["track_id"] = tid
+    return json.dumps(line)
+
+
+def _geometry(b: ObjectDetection) -> tuple:
+    return tuple(round(v, 5) for v in (b.x, b.y, b.w, b.h))
+
+
+def _carry_ids(previous: list[ObjectDetection], boxes: list[ObjectDetection]) -> list[ObjectDetection]:
+    """``boxes``, each id-less player / referee box taking the id of the ``previous`` box with the same geometry."""
+    ids = {_geometry(b): id_of(b) for b in previous if id_of(b) is not None}
+    taken = {id_of(b) for b in boxes if id_of(b) is not None}
+    out = []
+    for b in boxes:
+        tid = ids.get(_geometry(b)) if id_of(b) is None and b.label in ID_LABELS else None
+        if tid is not None and tid not in taken:
+            taken.add(tid)
+            out.append(with_id(b, tid))
+        else:
+            out.append(b)
+    return out
 
 
 # ---------------------------------------------------------------------------
@@ -380,14 +427,17 @@ def boxes_from_payload(items: list[dict], provenance: str) -> list[ObjectDetecti
     keep their vittrack/yolo/sam3 tag.
     """
     return [
-        ObjectDetection(
-            label=it["label"],
-            confidence=float(it.get("conf", 1.0)),
-            x=max(0.0, min(1.0, it["x"])),
-            y=max(0.0, min(1.0, it["y"])),
-            w=max(0.0, min(1.0, it["w"])),
-            h=max(0.0, min(1.0, it["h"])),
-            model=it.get("model") or provenance,
+        with_id(
+            ObjectDetection(
+                label=it["label"],
+                confidence=float(it.get("conf", 1.0)),
+                x=max(0.0, min(1.0, it["x"])),
+                y=max(0.0, min(1.0, it["y"])),
+                w=max(0.0, min(1.0, it["w"])),
+                h=max(0.0, min(1.0, it["h"])),
+                model=it.get("model") or provenance,
+            ),
+            it.get("track_id"),
         )
         for it in items
     ]
@@ -404,6 +454,7 @@ def boxes_payload(boxes: list[ObjectDetection]) -> list[dict]:
             "h": b.h,
             "conf": b.confidence,
             "source": b.model,
+            **({} if id_of(b) is None else {"track_id": id_of(b)}),
         }
         for b in boxes
     ]

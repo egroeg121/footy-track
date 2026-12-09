@@ -2271,6 +2271,70 @@ format: `docs/design/datasets_and_progress.md` section 9.
   - Tests: `::test_without_track_ground_truth_nothing_is_scored_and_nothing_fails`,
     `::test_missing_trackeval_and_unprocessed_frames_are_reported_not_scored`, `::test_mot_export`
 
+## 19s. Track ids: `track_label` jobs and `/track_label` (LAB-1521..1530)
+
+Ground truth for `datasets/track_eval.py`: every player and referee boxed on a window of frames, one id per person
+within the window. Code: `track_gt.py` (the sidecar side), `track_label.py` and `web/track_label.html` +
+`web/track_ops.js` (page), `ball_eval/track_windows.py` (window sets), `feature_store/ingest_track.py`.
+
+A sidecar line may carry `"track_id"` (an integer from 1, `player` / `referee` only, scoped to a window).
+
+**Window spec** (input of `python -m footy_track.ball_eval.track_windows create --spec F`; one per held-out match):
+
+```json
+{"schema": "track-window-spec/v1", "set": "track-eval-v1", "match": "<match key>",
+ "windows": [{"window_id": "<unique in set>", "clip": "<clip stem>", "video": "/path/<clip>.mp4",
+              "frame_start": 0, "frame_end": 297, "step": 3, "pi_window": 0.02}],
+ "sampler": {"any": "provenance"}}
+```
+
+List ALL windows sampled in the match (their number is `n_windows`). `frame_end` is inclusive and snapped to the
+stride grid. Then `prefill --match M --runs <pipeline out>/<sha12>/<config>` (or `--dets <detector_run dets>`) and
+`job --match M` (`--dry-run` prints the job body).
+
+- **LAB-1521** (MUST) Every writer of the sidecar keeps `track_id`: the labeller session (a box with unchanged geometry
+  keeps its id), `/review/correct`, and `/track_label`, which rewrites only the player-class boxes and the
+  `players_complete` / `not_broadcast` markers of the frames it saves. Boxes without an id are written as before.
+  - Tests: `tests/labeller/test_track_label.py::test_ids_survive_the_labellers_session_and_other_edits`,
+    `::test_a_plain_box_has_no_track_id_key`, `::test_review_correct_keeps_the_id`,
+    `::test_window_read_save_and_untouched_lines`
+- **LAB-1522** (MUST) Items of a window carry `payload.track` and `track_id` as `track_eval` defines them; `complete` is
+  false unless a human marked the frame, every player / referee box is confirmed and has its own id. No other item
+  changes, and pooled selections leave track items out. The window owns its frames (like the ball panel's).
+  - Tests: `tests/datasets/test_track_ingest.py::test_ingest_builds_contract_items_and_changes_no_other_item`,
+    `::test_incomplete_ids_never_count_and_a_complete_window_is_scorable`,
+    `::test_window_frames_are_owned_by_the_track_dataset`
+- **LAB-1523** (MUST) A `track_label` item is a window with a unique `sampling.window_id`, at most 600 frames, sharing no
+  frame with another window. A frame is done when complete without problems, or not broadcast. The job opens
+  `/track_label`.
+  - Tests: `tests/labeller/test_track_label.py::test_job_validation`, `::test_job_progress_results_and_link`,
+    `::test_done_needs_confirmed_boxes_with_distinct_ids`
+- **LAB-1524** (MUST) The page's API reads and writes only the frames of the job's windows, refuses a save made from a
+  stale read (409), and writes nothing when a box is invalid.
+  - Tests: `::test_save_refuses_stale_rev_foreign_frames_and_bad_boxes`,
+    `::test_a_frame_with_duplicate_ids_is_saved_but_not_done`, `::test_other_job_kinds_are_refused`
+- **LAB-1525** (MUST) A labeller session holding the same clip is flushed before a read or save and reloaded after, so
+  neither side undoes the other.
+  - Tests: `::test_an_open_labeller_session_is_flushed_and_reloaded`
+- **LAB-1526** (MUST) Window sets are held-out only, disjoint from each other and from the ball panel, and stored once.
+  A seeded share of windows is a blind control without proposals (as LAB-1509); a window with human work is never
+  pre-filled again. Pre-fill reads stored pipeline tracks or detections; it never runs a model.
+  - Tests: `tests/datasets/test_track_ingest.py::test_create_fails_closed`,
+    `::test_create_draws_the_blind_control_once_and_registers_the_dataset`,
+    `::test_lap_prefill_numbers_ids_from_one_and_leaves_blind_and_worked_windows_alone`,
+    `::test_pipeline_prefill_reads_stored_tracks`
+- **LAB-1527** (MUST) Giving a box an id that another box holds exchanges the two, on this frame or from it onward; merge
+  is refused when both ids share a frame; split gives an unused id from the frame onward.
+  - Tests: `tests/labeller/test_track_label.py::test_window_operations_under_node`
+- **LAB-1528** (MUST) Interpolated and copied boxes are proposals: the frame is not done until accepted.
+  - Tests: `::test_window_operations_under_node`
+- **LAB-1529** (SHOULD) A drawn box takes the id of the box it overlaps on a nearby frame, if that id is free.
+  - Tests: `::test_window_operations_under_node`
+- **LAB-1530** (SHOULD) Keyboard: Space accepts the frame and moves on; digits + Enter / Shift+Enter reassign; `S` `M` `X`
+  `I` `C` `R` `P` `O` `B` `U` `Z` `Del` `Tab` `[` `]` as listed on the page. Colour and number show the id; proposals are
+  dotted; the side panel lists ids gone since the previous frame and new ids.
+  - Tests: UNTESTED-FRONTEND
+
 ## 19t. Tests never write real data (LAB-1531)
 
 A debounced sidecar flush that outlived its test once wrote a test marks file into the live marks dir.
@@ -2316,7 +2380,8 @@ A debounced sidecar flush that outlived its test once wrote a test marks file in
 | 19p. Weighted panel scores (LAB-1504..1508) | 5 | 5 | 0 | 0 |
 | 19q. Panel player blind control and scores (LAB-1509..1514) | 6 | 5 | 0 | 1 |
 | 19r. Online pipeline and track metrics (LAB-1515..1520) | 6 | 6 | 0 | 0 |
-| **Total** | **201** | **156** | **9** | **36** |
+| 19s. Track ids (LAB-1521..1530) | 10 | 9 | 0 | 1 |
+| **Total** | **211** | **165** | **9** | **37** |
 
 Open items: 4 (OPEN-1..4) + 1 fixed on main (undo provenance, `95b60cc`).
 Test suite: 138 tests in `tests/labeller/` (all green), plus the

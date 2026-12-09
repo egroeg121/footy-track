@@ -8,6 +8,9 @@ Item granularity (see ``docs/design/datasets_and_progress.md``):
                  A frame sampled by the ball evaluation panel also has ``payload["panel"]`` (sampling
                  metadata; absent on every other item) and is an item even when not yet labelled
                  (``label_kind = unlabelled``). Pooled metrics leave panel items out.
+                 A frame of a track-labelling window also has ``payload["track"]`` (contract:
+                 ``datasets/track_eval.py``) and ``track_id`` on its player / referee boxes; it is an item even when
+                 unlabelled, and pooled metrics leave it out too.
 ``broadcast``    one human *frame verdict* (yes / no / unsure) with the classifier's stored call.
                  ``item_id = <video stem>:<frame>``.
 ``calibration``  one *frame correspondence set*: the human-placed image <-> pitch point pairs and
@@ -37,6 +40,8 @@ from footy_track.feature_store.ingest_calibration import (
 )
 from footy_track.feature_store.ingest_gt import DATASET_TAG as TRACKING_GT_TAG
 from footy_track.feature_store.ingest_gt import GT_RUN_PREFIX
+from footy_track.labeller.constants import PLAYER_LABELS
+from footy_track.labeller.track_gt import id_problems
 from footy_track.match_splits import RegisterError
 
 DATASETS = ("tracking", "broadcast", "calibration")
@@ -103,6 +108,33 @@ def is_panel_item(row: Any) -> bool:
     return "panel" in json.loads(row["payload"])
 
 
+def is_track_item(row: Any) -> bool:
+    """Whether an item row is a frame of a track-labelling window."""
+    return "track" in json.loads(row["payload"])
+
+
+def _track_frames(conn: Any) -> dict[tuple[str, int], dict]:
+    if "track_frame" not in _tables(conn):
+        return {}
+    cur = conn.execute(
+        'SELECT game_id, frame_index, track_set AS "set", match_key AS match, window_id, pi_window, n_windows, '
+        "n_frames, width, height, players_complete, prefill FROM track_frame"
+    )
+    names = [d[0] for d in cur.description]
+    return {(r[0], r[1]): dict(zip(names[2:], r[2:], strict=True)) for r in cur.fetchall()}
+
+
+def _track_payload(window: dict, boxes: list[dict]) -> dict:
+    """``payload.track``. ``complete``: marked by a human, nothing unconfirmed, every player / referee has its own id."""
+    people = [b for b in boxes if b["label"].lower() in PLAYER_LABELS and not b["rejected"]]
+    complete = (
+        window["players_complete"]
+        and all(b["tier"] < 3 for b in people)
+        and not id_problems((b["label"].lower(), b.get("track_id")) for b in people)
+    )
+    return {**{k: v for k, v in window.items() if k != "players_complete"}, "complete": complete}
+
+
 def _panel_frames(conn: Any) -> dict[tuple[str, int], dict]:
     if "panel_frame" not in _tables(conn):
         return {}
@@ -129,7 +161,7 @@ def _tables(conn: Any) -> set[str]:
 # --------------------------------------------------------------------------------------------
 # tracking
 # --------------------------------------------------------------------------------------------
-def _tracking_items(conn: Any) -> list[Item]:
+def _tracking_items(conn: Any) -> list[Item]:  # noqa: PLR0912
     have = _tables(conn)
     boxes: dict[tuple[str, int], list[dict]] = {}
     rows = conn.execute(
@@ -140,13 +172,15 @@ def _tracking_items(conn: Any) -> list[Item]:
                         WHERE r.game_id = d.game_id AND r.verdict = 'not_ball'
                           AND r.matched_source = d.source AND r.matched_run_id = d.run_id
                           AND r.matched_detection_id = d.detection_id
-                          AND r.frame_index = d.frame_index) AS rejected
+                          AND r.frame_index = d.frame_index) AS rejected,
+               d.track_id
         FROM detection d
         WHERE d.dataset_tag = ? AND starts_with(d.run_id, ?)
         """,
         [TRACKING_GT_TAG, GT_RUN_PREFIX],
     ).fetchall()
-    for game, fi, source, label, reviewed, x, y, w, h, rejected in rows:
+    track = _track_frames(conn)
+    for game, fi, source, label, reviewed, x, y, w, h, rejected, track_id in rows:
         boxes.setdefault((game, fi), []).append(
             {
                 "label": label,
@@ -157,6 +191,8 @@ def _tracking_items(conn: Any) -> list[Item]:
                 "y": y,
                 "w": w,
                 "h": h,
+                # ids are window-scoped: only items of a track window carry them, so no other item changes
+                **({"track_id": track_id} if track_id is not None and (game, fi) in track else {}),
             }
         )
     checks: dict[tuple[str, int], list[dict]] = {}
@@ -173,7 +209,7 @@ def _tracking_items(conn: Any) -> list[Item]:
             (g, f): m for g, f, m in conn.execute("SELECT game_id, frame_index, marker FROM gt_frame").fetchall()
         }
     panel = _panel_frames(conn)
-    keys = sorted(set(boxes) | set(checks) | set(markers) | set(panel))
+    keys = sorted(set(boxes) | set(checks) | set(markers) | set(panel) | set(track))
     split_of = _SplitCache()
     items: list[Item] = []
     for game, fi in keys:
@@ -184,7 +220,8 @@ def _tracking_items(conn: Any) -> list[Item]:
         ck = sorted(checks.get((game, fi), []), key=lambda c: (c["vsource"], c["box_index"]))
         marker = markers.get((game, fi))
         sample = panel.get((game, fi))
-        if sample:  # Ball Check verdicts are on other label sources: a panel frame is the blind pass only
+        window = track.get((game, fi))
+        if sample or window:  # Ball Check verdicts are on other label sources: a sampled frame is its own pass only
             ck = []
             bx = [{**b, "rejected": False} for b in bx]
         live_ball = [b for b in bx if b["label"].lower() in BALL_LABELS and not b["rejected"]]
@@ -202,6 +239,10 @@ def _tracking_items(conn: Any) -> list[Item]:
         if sample:
             payload["panel"] = sample
             if not sample["labelled"]:
+                kind = "unlabelled"
+        if window:
+            payload["track"] = _track_payload(window, bx)
+            if not window["players_complete"] and marker != "not_broadcast":
                 kind = "unlabelled"
         pool = live_ball or bx
         tier = min((b["tier"] for b in pool), default=None)

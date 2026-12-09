@@ -65,6 +65,9 @@ rows as reviewed too). That behavior predates VitTrack support and is no
 longer the default. Pass ``--legacy-all-reviewed`` to reproduce it for
 callers that still depend on the old blanket-reviewed semantics.
 
+A line may carry ``"track_id"`` (``labeller/track_gt.py``): it is kept on the detection row of a player / referee
+box and is scoped to a track-labelling window, not to the game.
+
 ``dataset_tag='ball_gt_marks'`` is stamped on every imported row either way.
 
 Frame width/height/fps come from the matching video in ``--video-dir`` (named
@@ -96,6 +99,7 @@ from footy_track.feature_store.schema import (
     Stage,
 )
 from footy_track.feature_store.store import FeatureStore
+from footy_track.labeller.track_gt import line_id
 from footy_track.splits import split_counts
 
 DATASET_TAG = "ball_gt_marks"
@@ -425,6 +429,7 @@ def ingest_gt_jsonl(  # noqa: PLR0912, PLR0915 - one parse-then-write pass; stat
                 bbox_h=float(bbox["h"]),
                 reviewed=reviewed,
                 dataset_tag=DATASET_TAG,
+                track_id=line_id(rec, obj_tag),
             )
         )
 

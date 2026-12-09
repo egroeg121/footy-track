@@ -51,6 +51,7 @@ from footy_track.datasets.items import (
     Item,
     build_items,
     is_panel_item,
+    is_track_item,
 )
 from footy_track.feature_store.lock import default_db_path, store_lock
 from footy_track.feature_store.store import FeatureStore
@@ -205,8 +206,12 @@ def count_summary(items: list[Item] | list[dict]) -> dict[str, Any]:
     panel = Counter(
         g(i, "split") for i in items if is_panel_item({"payload": g(i, "payload")})
     )
+    track = Counter(
+        g(i, "split") for i in items if is_track_item({"payload": g(i, "payload")})
+    )
     return {
         **({"panel_by_split": dict(sorted(panel.items()))} if panel else {}),
+        **({"track_by_split": dict(sorted(track.items()))} if track else {}),
         "n_items": len(items),
         "by_split": dict(sorted(by_split.items())),
         "by_split_kind": {s: dict(sorted(c.items())) for s, c in sorted(by_kind.items())},
@@ -285,13 +290,16 @@ class DatasetVersion:
         to those first seen at or before version ``cohort``.
 
         ``panel``: evaluation-panel items are a probability sample and must not be pooled with
-        hand-picked labels, so the default ``"exclude"`` leaves them out; ``"only"`` returns just
-        them (for a weighted estimator), ``"include"`` returns everything."""
+        hand-picked labels, so the default ``"exclude"`` leaves them out, and track-window items
+        (``payload.track``, scored by ``track_eval`` only) with them; ``"only"`` returns just the
+        panel items (for a weighted estimator), ``"include"`` returns everything."""
         if panel not in ("exclude", "only", "include"):
             raise ValueError(f"panel={panel!r} not in exclude / only / include")
         rows = self.rows()
-        if panel != "include":
-            rows = [r for r in rows if is_panel_item(r) == (panel == "only")]
+        if panel == "only":
+            rows = [r for r in rows if is_panel_item(r)]
+        elif panel == "exclude":
+            rows = [r for r in rows if not (is_panel_item(r) or is_track_item(r))]
         if split == "eval_all":
             rows = [r for r in rows if r["split"] != splits.TRAIN]
         elif split:
