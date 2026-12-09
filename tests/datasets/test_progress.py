@@ -333,17 +333,14 @@ def test_dataset_query_param_is_ignored(env, client):
 
 
 # ---- real manifests from ingest + bump (shape compatibility with the writer) --------------------------
-def test_reads_real_manifests(world, client):
+def test_reads_real_manifests(world, client, monkeypatch):
     progress.clear_cache()
     ia.run(world.db, data_root=world.root, marks_dirs=[world.marks])
     for ds in ("tracking", "broadcast", "calibration"):
         snap.bump(ds, world.db, world.ds_root)
     res.record_results(world.db, [rr(dataset_version=1, contaminated=None)])
-    os.environ["FOOTY_FEATURE_STORE"] = str(world.db)
-    try:
-        d = client.get("/api/progress?refresh=true").json()
-    finally:
-        os.environ.pop("FOOTY_FEATURE_STORE", None)
+    monkeypatch.setenv("FOOTY_FEATURE_STORE", str(world.db))
+    d = client.get("/api/progress?refresh=true").json()
     t = d["datasets"]["tracking"]["growth"]["versions"][0]
     m = json.loads((world.ds_root / "datasets/tracking/v1/manifest.json").read_text())
     assert t["n_items"] == m["counts"]["n_items"] > 0
