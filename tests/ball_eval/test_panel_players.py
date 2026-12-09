@@ -94,7 +94,9 @@ def test_prefill_match_covers_window_frames_of_main_clips_only_not_qa_aliases(fd
         seen[clip] = frames
         return {f: [_b(), _b("referee")] for f in frames}
 
-    rep = PP.prefill_match(HELD, marks_dir=marks, clips_dir=clips, detect=detect, root=fd, log=lambda *_: None)
+    rep = PP.prefill_match(
+        HELD, marks_dir=marks, clips_dir=clips, detect=detect, root=fd, log=lambda *_: None, blind_frac=0.0
+    )
     assert set(seen) == want and not any(c.endswith("__b") for c in seen)
     assert rep["frames"] == doc["n_frames"] and rep["players"] == rep["referees"] == doc["n_frames"]
     for c in want:

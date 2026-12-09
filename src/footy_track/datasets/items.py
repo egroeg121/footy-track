@@ -108,7 +108,8 @@ def _panel_frames(conn: Any) -> dict[tuple[str, int], dict]:
         return {}
     cur = conn.execute(
         "SELECT game_id, frame_index, panel, match_key AS match, window_id, pi_window, pi_frame, n_windows, "
-        "n_windows_total, width, height, suggest, labelled, players_complete, accepted_suggestion FROM panel_frame"
+        "n_windows_total, width, height, suggest, labelled, players_complete, accepted_suggestion, player_prefill "
+        "FROM panel_frame"
     )
     names = [d[0] for d in cur.description]
     return {(r[0], r[1]): dict(zip(names[2:], r[2:], strict=True)) for r in cur.fetchall()}

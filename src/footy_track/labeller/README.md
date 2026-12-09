@@ -171,11 +171,12 @@ One JSON object per line:
   - Tests: UNTESTED (dict form exercised by
     `test_http_endpoints.py::test_session_load_returns_metadata_and_restores_sidecar`;
     list form and malformed-line skipping have no dedicated test)
-- **LAB-106** (MUST) Flush precedence per frame: `not_broadcast` > `no_ball` >
-  boxes — a frame in a skip set writes only the marker line even if boxes
-  exist in the timeline.
-  - Tests: UNTESTED (only disjoint sets are exercised, by
-    `test_session_roundtrip.py::test_roundtrip_no_ball_and_not_broadcast_sets`)
+- **LAB-106** (MUST) Flush precedence per frame: a `not_broadcast` frame writes
+  only its marker line even if boxes exist in the timeline. `no_ball` is a
+  statement about the ball only: the marker is written, ball-class boxes are
+  dropped, every other box is kept.
+  - Tests: `test_session_roundtrip.py::test_roundtrip_no_ball_frame_keeps_player_boxes_but_no_ball_box`,
+    `::test_roundtrip_no_ball_and_not_broadcast_sets`
 - **LAB-107** (MUST) Flush is debounced (2 s timer, reset on every schedule)
   and forced synchronously on clip switch. Flush failures are non-fatal
   (logged, never raised).
@@ -273,8 +274,10 @@ All request/response bodies are JSON unless noted.
   - Tests: `test_http_endpoints.py::test_players_complete_toggle_marks_and_keeps_boxes`
 - **LAB-309** (MUST) `POST /edit` `{idx, objects}` overwrites the frame with
   the client boxes (provenance per LAB-003, default `labeller`); a payload
-  with ≥1 box removes the frame from both skip sets (an empty payload leaves
-  them); schedules a debounced flush; returns `{idx, boxes}`.
+  with ≥1 box removes the frame from the not-broadcast set, one with ≥1
+  ball-class box also from the no-ball set (player boxes leave `no_ball`
+  alone; an empty payload leaves both); schedules a debounced flush; returns
+  `{idx, boxes}`.
   - Tests: `test_http_endpoints.py::test_edit_stamps_labeller_and_clears_skip_markers`,
     `test_http_endpoints.py::test_edit_with_empty_objects_keeps_skip_markers`,
     `test_per_box_promotion.py::test_edit_keeps_per_box_model_tags`
@@ -2202,6 +2205,40 @@ Details and metric names: `docs/design/datasets_and_progress.md` section 9.
   clips only the panel needs (`panel_only`), so the nightly can keep their failures from stopping the pooled eval.
   - Tests: `test_eval_panel_ingest.py::test_pooled_adapters_leave_panel_items_out_but_detector_run_covers_them`
 
+## 19q. Panel player boxes: blind control and weighted player scores (LAB-1509..1514)
+
+Code: `ball_eval/player_regime.py`, `ball_eval/panel_players.py`, `feature_store/ingest_panel.py`,
+`datasets/panel_players_eval.py`. Details: `docs/design/datasets_and_progress.md` section 9.
+
+- **LAB-1509** (MUST) Before writing any box, `panel_players prefill` stores which windows of the match are the blind
+  control: `round(blind_frac * n)` windows (default 0.25), seeded by `sha1("player-prefill:" + panel_version + match)`, in
+  `<panel dir>/player_prefill/<match>.json`. Blind windows get no pre-filled box; a stored draw is never redrawn. A match
+  pre-filled before the record existed is recorded all `shown`, and a window holding a machine player box is never `blind`.
+  `job` copies the regime to each item (`sampling.player_prefill`) and refuses a match without a record. Existing jobs and
+  their sidecar rows are not touched.
+  - Tests: `tests/ball_eval/test_player_regime.py`
+- **LAB-1510** (MUST) Every panel item carries `payload.panel.player_prefill` (`blind` / `shown`), separate from the ball's
+  `suggest`. No record means `shown`; a recorded blind window holding machine player boxes is `shown`, with a warning.
+  - Tests: `test_eval_panel_ingest.py::test_player_prefill_regime_reaches_the_payload_and_a_dirty_blind_window_is_demoted`
+- **LAB-1511** (MUST) Player scores count only frames with the explicit `players_complete` marker and no unconfirmed machine
+  box (or `not_broadcast`, which is out of the estimate). Window and match rules, weights and cohorts are those of the ball
+  panel (LAB-1504..1506).
+  - Tests: `tests/datasets/test_panel_players_eval.py::test_only_explicitly_completed_frames_count`,
+    `::test_a_complete_marker_with_an_unconfirmed_machine_box_does_not_count`,
+    `::test_adapter_rows_sit_beside_the_ball_rows_and_cohorts_stay_fixed`
+- **LAB-1512** (MUST) Precision, recall and AP50 for `player`, `referee`, `coach` (`player_sub` / `person` are ignore
+  regions), match-averaged and frame-weighted with window-bootstrap CIs, for all and blind-only windows, plus the paired
+  anchoring gap (shown minus blind). `eval_result` rows: model `detector`, split `eval_heldout_match`, prefix `panel_players_`.
+  - Tests: `::test_classes_ignore_regions_and_confidence_threshold`, `::test_match_averaged_and_horvitz_thompson_weighted_with_cis`,
+    `::test_weighted_ap_equals_the_pooled_detector_ap_with_unit_weights`, `::test_blind_only_and_anchoring_gap`,
+    `::test_no_blind_window_gives_undefined_blind_metrics`
+- **LAB-1513** (MUST) Player scores are read from the detector pass's stored all-class detections (`dets/<clip>.npz`). A
+  frame without stored detections means nothing is recorded (never a miss).
+  - Tests: `::test_unprocessed_frames_are_never_scored_as_misses`
+- **LAB-1514** (SHOULD) In a `player_label` job, `P` on a frame without any player box asks for confirmation (a blind
+  window starts empty).
+  - Tests: UNTESTED-FRONTEND
+
 ## 19t. Tests never write real data (LAB-1531)
 
 A debounced sidecar flush that outlived its test once wrote a test marks file into the live marks dir.
@@ -2245,7 +2282,8 @@ A debounced sidecar flush that outlived its test once wrote a test marks file in
 | 19l. Panel player pre-fill (LAB-1480..1482) | 3 | 2 | 0 | 1 |
 | 19o. Eval panel in the tracking dataset (LAB-1500..1503) | 4 | 4 | 0 | 0 |
 | 19p. Weighted panel scores (LAB-1504..1508) | 5 | 5 | 0 | 0 |
-| **Total** | **189** | **145** | **9** | **35** |
+| 19q. Panel player blind control and scores (LAB-1509..1514) | 6 | 5 | 0 | 1 |
+| **Total** | **195** | **150** | **9** | **36** |
 
 Open items: 4 (OPEN-1..4) + 1 fixed on main (undo provenance, `95b60cc`).
 Test suite: 138 tests in `tests/labeller/` (all green), plus the
