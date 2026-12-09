@@ -436,6 +436,57 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#calibration-and-pitch-positions" class="md-nav__link">
+    <span class="md-ellipsis">
+      Calibration and pitch positions
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Calibration and pitch positions">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#which-rig-and-how-sure-we-are" class="md-nav__link">
+    <span class="md-ellipsis">
+      Which rig, and how sure we are
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#per-frame-quality" class="md-nav__link">
+    <span class="md-ellipsis">
+      Per-frame quality
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#files-only-with-calibrate" class="md-nav__link">
+    <span class="md-ellipsis">
+      Files (only with --calibrate)
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ball-height-method-and-limits" class="md-nav__link">
+    <span class="md-ellipsis">
+      Ball height: method and limits
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#thresholds-and-why" class="md-nav__link">
     <span class="md-ellipsis">
       Thresholds and why
@@ -988,6 +1039,57 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#calibration-and-pitch-positions" class="md-nav__link">
+    <span class="md-ellipsis">
+      Calibration and pitch positions
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Calibration and pitch positions">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#which-rig-and-how-sure-we-are" class="md-nav__link">
+    <span class="md-ellipsis">
+      Which rig, and how sure we are
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#per-frame-quality" class="md-nav__link">
+    <span class="md-ellipsis">
+      Per-frame quality
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#files-only-with-calibrate" class="md-nav__link">
+    <span class="md-ellipsis">
+      Files (only with --calibrate)
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ball-height-method-and-limits" class="md-nav__link">
+    <span class="md-ellipsis">
+      Ball height: method and limits
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#thresholds-and-why" class="md-nav__link">
     <span class="md-ellipsis">
       Thresholds and why
@@ -1092,6 +1194,112 @@ broadcast shots), see <a href="../inference-web/">Inference web app</a>.</p>
 </tbody>
 </table>
 <p>Bounding boxes are normalised <code>x, y, w, h</code> with <code>(x, y)</code> the top-left corner.</p>
+<h2 id="calibration-and-pitch-positions">Calibration and pitch positions<a class="headerlink" href="#calibration-and-pitch-positions" title="Permanent link">&para;</a></h2>
+<p>Opt-in (<code>--calibrate</code>, default off; with it off nothing above changes and no extra file is written).
+It runs the PTZ temporal solver (<code>calibration/ptz_temporal.py</code>, "PTZ V3") per clip, then projects
+players, referees and the ball onto the pitch (metres, origin at the centre spot, +x along the pitch,
++y towards the far touchline, z up).</p>
+<table>
+<thead>
+<tr>
+<th>Flag</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--calibrate</code></td>
+<td>Turn the stage on.</td>
+</tr>
+<tr>
+<td><code>--ground emirates\|vitality\|auto</code></td>
+<td>Ground whose camera rig to use. <code>auto</code> takes it from the video name when the name starts with a known prefix (<code>arsenal_&lt;opponent&gt;</code>, <code>arsenal-vs-...</code>, <code>bournemouth-vs-...</code>). Anything else is an unknown ground.</td>
+</tr>
+<tr>
+<td><code>--rig-json PATH</code></td>
+<td>Use this rig file instead.</td>
+</tr>
+<tr>
+<td><code>--calibration-recover</code></td>
+<td>Run the solver's slower recovery pass.</td>
+</tr>
+</tbody>
+</table>
+<h3 id="which-rig-and-how-sure-we-are">Which rig, and how sure we are<a class="headerlink" href="#which-rig-and-how-sure-we-are" title="Permanent link">&para;</a></h3>
+<p>The camera sits at a fixed point and pans, tilts and zooms, so the solver needs that point (the rig).
+Rigs exist for Emirates and Vitality only. The summary says which was used:</p>
+<table>
+<thead>
+<tr>
+<th><code>rig.source</code></th>
+<th>Meaning</th>
+<th>Confidence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>known</code></td>
+<td>Rig of a known ground. It was fitted from hand-labelled frames (<code>label_derived: true</code>), which the label-free design of inference does not otherwise allow; kept because it is the only accurate option.</td>
+<td>normal</td>
+</tr>
+<tr>
+<td><code>given</code></td>
+<td><code>--rig-json</code>.</td>
+<td>as the file</td>
+</tr>
+<tr>
+<td><code>estimated</code></td>
+<td>Fitted from the job's own clips by the label-free rig search (<code>ptz_rig_search</code>); needs at least 20 anchored clips. Web jobs only.</td>
+<td>low</td>
+</tr>
+<tr>
+<td><code>generic</code></td>
+<td>Generic gantry prior (a guess).</td>
+<td>low</td>
+</tr>
+</tbody>
+</table>
+<p>A ground without a rig is never guessed from the pictures. Low-confidence rigs give status
+<code>low_confidence</code>, and the position sigma is multiplied by 2.5. Of the held-out matches only
+<code>arsenal_nottinghamforest</code> has a rig (Emirates); the other eight (<code>-2026-27</code> matches at other grounds)
+run as <code>estimated</code> (web, enough clips) or <code>generic</code>.</p>
+<h3 id="per-frame-quality">Per-frame quality<a class="headerlink" href="#per-frame-quality" title="Permanent link">&para;</a></h3>
+<p>Quality <code>q</code> is the lower line-F1 (rendered pitch lines against detected lines) of the evidence frames on
+either side of a frame. States: <code>accepted</code> (q &gt;= 0.5), <code>unconfirmed</code> (0.3 &lt;= q &lt; 0.5, still projected
+with a larger sigma), <code>low_quality</code> (q &lt; 0.3, not projected), <code>not_main_camera</code> (replay, close-up; not
+projected), <code>no_calibration</code> (the solver gave nothing). Clip <code>status</code>: <code>ok</code>, <code>low_confidence</code>,
+<code>not_calibrated</code>, <code>failed</code> (the solver crashed; the tracking outputs are still written).</p>
+<h3 id="files-only-with-calibrate">Files (only with <code>--calibrate</code>)<a class="headerlink" href="#files-only-with-calibrate" title="Permanent link">&para;</a></h3>
+<p><code>calibration.json</code>: <code>{status, confidence, reasons[], rig{source, ground, confidence, label_derived, note},
+frames{accepted, unconfirmed, low_quality, not_main_camera, no_calibration, accepted_frac,
+projectable_frac}, quality{median_q}, solver{...}, seconds, cpu_seconds}</code>.</p>
+<p><code>calibration_frames.jsonl</code>, one row per frame: <code>{frame_index, state, q, pan_deg, tilt_deg, f_px, H[9]}</code>
+(<code>H</code> only for projectable frames; normalised undistorted image to pitch metres).</p>
+<p><code>pitch_positions.jsonl</code>, one row per frame: <code>{frame_index, t_s, cal, q, objects[], ball}</code>.</p>
+<ul>
+<li><code>objects[]</code>: <code>{id, kind: player|referee, x, y, sigma_m, in_pitch, flag}</code>. <code>(x, y)</code> is the foot point
+  (bottom centre of the box) on the ground. <code>sigma_m</code> is a 1-sigma radius: box-edge jitter pushed through
+  the homography plus a floor of 0.4 m (accepted) or 1.5 m (unconfirmed). <code>flag</code> is <code>out_of_bounds</code> when
+  more than 5 m outside the pitch (kept, not dropped).</li>
+<li><code>ball</code>: <code>{source, conf, x, y, sigma_m, shift_per_m, height}</code>, null when there is no ball. <code>(x, y)</code> is
+  where the camera ray meets the grass, the <em>apparent</em> position: right for a ball on the ground, wrong for
+  one in the air. <code>shift_per_m</code> is how far that point moves per metre of height. <code>height</code> is
+  <code>{state: ground|airborne|unresolved, reason, z, z_sigma_m, x, y}</code>; <code>z</code>, <code>z_sigma_m</code> and the shadow point
+  <code>(x, y)</code> are present only for <code>airborne</code>.</li>
+</ul>
+<p><code>summary.json</code> gains <code>calibration</code>, <code>pitch</code> (coverage, <code>in_pitch_frac</code>, player speed median / p95 / max
+and <code>frac_over_plausible</code> above 12.5 m/s, ball height-state counts) and <code>calibrate_seconds</code>.</p>
+<h3 id="ball-height-method-and-limits">Ball height: method and limits<a class="headerlink" href="#ball-height-method-and-limits" title="Permanent link">&para;</a></h3>
+<p>One camera at a fixed point gives no parallax, so height cannot come from geometry alone. Over a window of
+detected ball positions two models are fitted to the pixels: GROUND (z = 0.11 m, constant horizontal
+acceleration) and FLIGHT (free 3D start and velocity plus gravity). <code>airborne</code> needs FLIGHT to beat GROUND
+by delta-chi2 &gt;= 25, a median z sigma &lt;= 1.5 m and no part below the ground. Windows are grown greedily
+(10 frames minimum, 2.8 s maximum) and closed when the fit breaks. Interpolated ball frames count only
+when both neighbours are in the same window. Everything else is <code>unresolved</code>, with a reason and no number.
+It was checked on synthetic cameras only (lob and low kick recovered to under 1 m, a rolling ball is
+classed ground); there is no 3D ground truth for real clips, so treat real <code>airborne</code> heights as
+unvalidated. It will fail on deflections, on balls undetected for several frames, and on a wrong
+calibration (it is not independent of it).</p>
 <h2 id="thresholds-and-why">Thresholds and why<a class="headerlink" href="#thresholds-and-why" title="Permanent link">&para;</a></h2>
 <p>Players and referees reuse the measured defaults in <code>scripts/track_detections.py</code>
 (conf 0.5, iou 0.15, max age 90). Purity of those tracklets is not measured.</p>
@@ -1163,7 +1371,8 @@ use their own tuned defaults (the <code>--ball-*</code> flags above configure on
 <li>A persistent false positive can capture the ball track. In the 60-frame demo the
   track sat on a player's head at confidence 0.7-0.8 for 50 frames while the
   camera panned; nothing here checks whether the "ball" moves with a player.</li>
-<li>No projection to pitch coordinates, no team assignment, no re-identification.</li>
+<li>No team assignment and no re-identification. Pitch projection exists but is opt-in (see
+  <a href="#calibration-and-pitch-positions">Calibration and pitch positions</a>).</li>
 <li>Without a GPU the detector runs at well under 1 frame per second.</li>
 </ul>
 <h3 id="open-decisions-revisit-later">Open decisions / revisit later<a class="headerlink" href="#open-decisions-revisit-later" title="Permanent link">&para;</a></h3>
