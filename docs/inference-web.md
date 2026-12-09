@@ -185,6 +185,25 @@ curl --data-binary @match.mp4 "http://host:8080/infer/api/jobs?name=match.mp4&ma
 curl http://host:8080/infer/api/jobs/<id>
 ```
 
+### Pitch positions (calibration)
+
+Tick "Pitch positions" on the upload page (or pass `calibrate=true&ground=emirates|vitality|auto` to
+`POST /infer/api/jobs` and `/api/demo`; `POST /infer/api/heldout/<key>` takes `calibrate`, `ground` (default
+`auto`, taken from the match name) and `estimate_rig`). An unknown `ground` is a 400. The job gets a "Camera
+rig" stage: a known ground, else a rig estimated from the job's own clips (at least 20 clips, label-free),
+else the generic prior. Each clip then shows a calibrating phase. The rig and its confidence are shown on
+the results page and in `job.json` (`rig`).
+
+The results page gets a "Pitch view" next to the video: a top-down 2D pitch and an orbitable 3D pitch
+(Three.js r147, vendored in `inference/web/vendor/`, no CDN), both following the video time (in the full
+video view, the time inside the chosen clip). Players are blue, referees orange, the ball yellow with a
+short trail. The ring under a person is the position uncertainty. A dashed ball means its height is
+unknown; an airborne ball has a shadow dot and a stick labelled `z +- sigma`. A banner states the
+calibration state of the current frame and calls out a low-confidence rig. All asset and data URLs are
+under `/infer/static/...` and `/infer/api/...`, so it works through the labeller `/infer` proxy. Data per
+clip: `calibration.json`, `calibration_frames.jsonl`, `pitch_positions.jsonl` (formats in
+[Inference pipeline](inference.md#calibration-and-pitch-positions)).
+
 ### Demo clip
 
 To let a visitor see the pipeline in one click, point the app at a sample video

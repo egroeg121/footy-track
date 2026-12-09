@@ -73,3 +73,14 @@ input[type=number] { width:100px; padding:8px; border-radius:8px; border:1px sol
 @media (max-width:600px) { main { padding:10px; } td.hide-m, th.hide-m { display:none; } }
 
 #quality button.sel { background:var(--accent); color:#fff; }
+
+/* pitch view (pitch.js) */
+.pitchgrid { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+.pitchgrid canvas { width:100%; height:auto; border-radius:10px; display:block; }
+.pitchgrid > div { min-height:120px; border-radius:10px; overflow:hidden; }
+.pitch-banner { position:absolute; left:8px; top:8px; background:rgba(0,0,0,.65); color:var(--amber);
+                border:1px solid var(--amber); border-radius:8px; padding:2px 9px; font-size:12px; pointer-events:none; }
+.pitch-banner.ok { color:var(--green); border-color:var(--green); }
+.muted.warn { color:#f0d9a0; }
+.swatch { display:inline-block; width:11px; height:11px; border-radius:50%; vertical-align:-1px; margin:0 3px 0 10px; }
+@media (max-width:760px) { .pitchgrid { grid-template-columns:1fr; } }

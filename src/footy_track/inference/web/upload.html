@@ -39,6 +39,18 @@
       <label>Every Nth frame <input id="stride" type="number" min="1" value="1" /></label>
     </div>
   </details>
+  <details class="panel" style="margin-top:12px">
+    <summary>Pitch positions (optional, slow)</summary>
+    <p class="muted">Also calibrate the broadcast camera and project players, referees and the ball onto the pitch,
+      shown on a 2D and a 3D pitch in the results. Roughly 0.2 s of CPU per frame on top of tracking. The camera
+      rig is only known for some grounds; for another ground the rig is estimated from the match's own clips (needs
+      20 or more clips) or a generic guess is used, and the result is marked <b>low confidence</b>.</p>
+    <div class="row">
+      <label><input id="calibrate" type="checkbox" /> Calibrate and project onto the pitch</label>
+      <label>Ground <select id="ground"><option value="auto">Auto (from the held-out match name)</option>
+        <option value="unknown">Unknown / other</option></select></label>
+    </div>
+  </details>
 
   <div id="progress" class="panel hidden">
     <div id="fileName"><b></b></div>
@@ -67,6 +79,7 @@ api("/config").then((c) => {
       ". No upload needed. The quick-run options below apply.";
     $("demoBox").classList.remove("hidden");
   }
+  for (const g of c.grounds || []) $("ground").append(el("option", { value: g }, g));
   if (c.fake) document.getElementById("fakeBanner").classList.remove("hidden");
 }).catch(() => {});
 
@@ -83,6 +96,11 @@ const blankJob = { status: "queued", stages: { segment: { status: "queued" }, tr
 function queryOptions(q) {
   if ($("maxFrames").value) q.set("max_frames", $("maxFrames").value);
   if ($("stride").value && $("stride").value !== "1") q.set("stride", $("stride").value);
+  if ($("calibrate").checked) {
+    q.set("calibrate", "true");
+    const g = $("ground").value;
+    if (g) q.set("ground", g);
+  }
   return q;
 }
 

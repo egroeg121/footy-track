@@ -9,7 +9,7 @@
 # `python scripts/check_docs_diagrams.py` on changed docs.
 
 # Avoid generated and binary content.
-exclude: '^(data/|metaflow/|runs/|export/|notebooks/data/|\.dvc/|\.playwright-mcp/|.*\.pt$|uv\.lock$)'
+exclude: '^(data/|metaflow/|runs/|export/|notebooks/data/|\.dvc/|\.playwright-mcp/|.*\.pt$|uv\.lock$|src/footy_track/inference/web/vendor/)'
 
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks

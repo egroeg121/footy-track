@@ -63,6 +63,9 @@ function stageLine(job) {
   if (job.status === "failed") return "Failed";
   if (seg.status === "running") return "Cutting the video into shots";
   if (job.stages.stitch && job.stages.stitch.status === "running") return "Building the full video";
+  const calib = job.clips && job.clips.find((c) => c.status === "running" && c.phase === "calibrating");
+  if (trk.status === "running" && calib) return "Calibrating the camera and projecting clip " + calib.id + " onto the pitch";
+  if (job.stages.rig && job.stages.rig.status === "running") return "Estimating the camera rig for this ground";
   if (trk.status === "running")
     return "Tracking clip " + Math.min(trk.clips_done + 1, trk.clips_total) +
       " of " + trk.clips_total;
@@ -84,6 +87,7 @@ function renderStages(box, job, uploadPct) {
     el("span", { class: "stage " + cls(trk.status) },
       trk.clips_total ? "Tracking " + trk.clips_done + "/" + trk.clips_total : "Tracking"),
   );
+  if (job.stages.rig) box.append(el("span", { class: "stage " + cls(job.stages.rig.status) }, "Camera rig"));
   if (job.stages.stitch) box.append(el("span", { class: "stage " + cls(job.stages.stitch.status) }, "Full video"));
 }
 
