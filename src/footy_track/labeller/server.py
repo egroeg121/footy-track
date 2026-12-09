@@ -157,6 +157,17 @@ async def api_datasets() -> dict:
     return out
 
 
+@app.get("/api/links")
+async def api_links() -> dict:
+    """Where the separate inference web app lives (the home page's Inference card).
+
+    ``FOOTY_INFER_URL`` is the full URL of its upload page, e.g. ``http://gpu-box:8080/infer``.
+    Unset gives ``null``; the page then falls back to this host on port 8080, the
+    inference app's default port.
+    """
+    return {"inference_url": os.environ.get("FOOTY_INFER_URL", "").strip() or None}
+
+
 @app.get("/", response_class=HTMLResponse)
 @app.get("/main", response_class=HTMLResponse)
 async def root() -> HTMLResponse:

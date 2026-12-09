@@ -364,3 +364,11 @@ def test_home_page_has_todo_filters(client):
         assert needle in html
     # the dataset picker is no longer above the task list
     assert html.index('id="dsbar"') > html.index('id="tasks"')
+
+
+def test_links_reports_inference_url(client, monkeypatch):
+    monkeypatch.delenv("FOOTY_INFER_URL", raising=False)
+    assert client.get("/api/links").json() == {"inference_url": None}
+    monkeypatch.setenv("FOOTY_INFER_URL", "http://gpu:8080/infer")
+    assert client.get("/api/links").json() == {"inference_url": "http://gpu:8080/infer"}
+    assert "inferCard" in client.get("/").text
