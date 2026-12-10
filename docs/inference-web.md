@@ -254,6 +254,51 @@ which has both; the pre-cut clips are preferred as they are the same shots the l
 
 Same token rules as the rest of the API; server paths are never sent to the browser.
 
+### Reuse of finished results
+
+`POST /infer/api/heldout/<key>` does not recompute what it already has. If a **done** job on
+this instance has the same match key, the same options (`max_frames`, `stride`, `max_clips`,
+`calibrate`, `ground`, `estimate_rig`, normalised: calibration keys only count when
+`calibrate` is on, `max_clips` only for pre-cut clip sources), the same **code version** and
+the same **weights identifier**, it is returned with **200** and `"reused": true` (the body is
+the job). Otherwise a new job starts (**201**, `"reused": false`). `?fresh=1` always starts a
+new job.
+
+- Code version: the git sha of the running checkout (`git rev-parse HEAD` next to the
+  package), overridable with `FOOTY_INFERENCE_CODE_VERSION` for a non-git deployment. A
+  checkout with modified tracked files is `<sha>-dirty`.
+- Weights identifier: `<file name>:<size>:<mtime>` of the detector checkpoint (`fake-detector`
+  in `--fake`).
+- **Fail safe:** if the sha is unavailable or dirty, or the weights are unknown, nothing is
+  ever reused. Changing the code or weights makes old results stale on purpose; they stay
+  viewable, they are just not reused.
+- `GET /infer/api/heldout/<key>/latest?<same options>` -> `{"job": {id, name, created,
+  finished, params} | null, "reuse_enabled"}`; the upload page uses it for "Open latest
+  result" and the "Run again (recompute everything)" button (`fresh=1`).
+
+### Re-running a job
+
+`POST /infer/api/jobs/<id>/rerun` starts a **new** job from the same source with the same
+options; the old job and results are untouched. Optional overrides, as query parameters
+and/or a JSON body (body wins; `null` clears a cap): `calibrate`, `ground`, `max_frames`,
+`stride`, `max_clips`, `estimate_rig`. Uploads and demo jobs reuse the stored input (hard
+link, or a copy across filesystems, so deleting the old job is safe); held-out jobs resolve
+the match key again. The job page has a Re-run button with a small options form and shows
+"re-run of <id>". Jobs created before this feature have no `provenance` and return
+**409** ("cannot be re-run"); 404 for an unknown job.
+
+`job.json` gains `provenance`: `source` (`kind` upload / demo / heldout, plus `key` and
+`input_kind` for held-out), `params` (normalised options), `code_version`,
+`package_version`, `weights_id`, `rerun_of`. Through the labeller proxy the rerun goes to the
+backend that owns the source job (no fallback elsewhere, the input lives there) and the new
+job's owner is registered from the response.
+
+### Remembering your place
+
+The upload page keeps the last job id in `localStorage` and, on load, shows it with an
+"Open results" link and status (or says it no longer exists, or that its backend is
+offline), plus a "Recent jobs" list of the last 8 from `/api/jobs`.
+
 ## Link from the labeller home page, and the `/infer` proxy
 
 The labeller reverse-proxies `/infer/*` (`labeller/infer_proxy.py`), so
@@ -312,6 +357,9 @@ Environment variables, with command-line flags that win over them.
 | `FOOTY_INFERENCE_DEMO_CLIP` | `--demo-clip` | unset | Sample video for the demo button |
 | `FOOTY_INFERENCE_PREVIEW` | `--preview` / `--no-preview` | on | Also make small preview videos for slow networks |
 | `FOOTY_MATCH_SPLITS` / `FOOTY_DATA` | none | `/mnt/storage/footy_data/...` | Split register and data root for the held-out list |
+| `FOOTY_INFERENCE_CODE_VERSION` | none | git sha | Code version recorded and matched for reuse (set it if the checkout is not git) |
+| `FOOTY_INFERENCE_KEEP_JOBS` | `--keep-jobs` | unset (off) | Retention: keep only the newest N finished jobs |
+| `FOOTY_INFERENCE_KEEP_DAYS` | `--keep-days` | unset (off) | Retention: delete finished jobs older than N days |
 | `FOOTY_INFERENCE_FAKE` | `--fake` | off | Dev-only fake detector and cutter |
 
 ## What is stored
@@ -323,6 +371,13 @@ name is only shown on the page. The state file is rewritten safely, so finished
 jobs are still there after a restart. A job that was running during a restart is
 marked failed ("the server restarted"), and half-finished uploads are removed.
 Deleting a job removes its folder. A running job must be cancelled first.
+
+**Retention is off by default: nothing is ever deleted unless you set
+`FOOTY_INFERENCE_KEEP_JOBS` and/or `FOOTY_INFERENCE_KEEP_DAYS`.** When set, finished jobs
+(done, failed, cancelled) beyond the newest N, or older than the age, are deleted at startup
+and after each job completes. Queued and running jobs are never pruned, nor is the newest
+done job of each held-out match. Pruning removes the job folder only; held-out clips and
+source videos are symlinked into it and are never touched.
 
 ## Limits and failure cases
 

@@ -22,13 +22,14 @@ from __future__ import annotations
 
 import argparse
 import hmac
+import json
 import os
 import re
 import shutil
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request
-from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from footy_track.inference.calibration import known_grounds
@@ -40,10 +41,13 @@ from footy_track.inference.jobs import (
     JobError,
     JobNotFound,
     JobRunner,
+    NoProvenance,
     fake_detector_factory,
     make_chunk_segmenter,
     make_real_detector_factory,
+    normalize_params,
     probe_video,
+    weights_identifier,
 )
 from footy_track.match_splits import RegisterError
 
@@ -94,6 +98,61 @@ def _calibration_options(
     }
 
 
+def _link_input(src: Path, dest: Path) -> None:
+    """Give a re-run its own path to the same input without re-uploading.
+
+    A symlinked input (held-out video) is re-linked to the same target; a stored upload is
+    hard-linked (survives deleting the old job) or, across filesystems, copied.
+    """
+    if src.is_symlink():
+        dest.symlink_to(src.resolve())
+        return
+    try:
+        os.link(src, dest)
+    except OSError:
+        shutil.copyfile(src, dest)
+
+
+_INT_OVERRIDES = {
+    "max_frames": (1, 10_000_000),
+    "stride": (1, 1000),
+    "max_clips": (1, 100_000),
+}
+_BOOL_OVERRIDES = ("calibrate", "estimate_rig")
+
+
+def _coerce_overrides(raw: dict) -> dict:
+    """Validate re-run overrides (from query string and/or JSON body); only given keys appear."""
+    out: dict = {}
+    for k, v in raw.items():
+        if k in _INT_OVERRIDES:
+            if v in (None, "", "null"):
+                if k == "stride":
+                    raise HTTPException(422, "stride cannot be empty.")
+                out[k] = None
+                continue
+            lo, hi = _INT_OVERRIDES[k]
+            try:
+                n = int(v)
+            except (TypeError, ValueError):
+                raise HTTPException(422, f"{k} must be an integer.") from None
+            if not lo <= n <= hi:
+                raise HTTPException(422, f"{k} must be between {lo} and {hi}.")
+            out[k] = n
+        elif k in _BOOL_OVERRIDES:
+            if isinstance(v, bool):
+                out[k] = v
+            elif str(v).strip().lower() in ("1", "true", "yes", "on"):
+                out[k] = True
+            elif str(v).strip().lower() in ("0", "false", "no", "off"):
+                out[k] = False
+            else:
+                raise HTTPException(422, f"{k} must be true or false.")
+        elif k == "ground":
+            out[k] = None if v is None else str(v)
+    return out
+
+
 def _clean_name(name: str) -> str:
     """Display name only: strip any directory part and control characters."""
     base = re.split(r"[\\/]", name)[-1]
@@ -127,7 +186,10 @@ class _Demo:
     def start(self, runner: JobRunner, options: dict) -> dict:
         """Copy the clip into a new job and queue it, like an upload would."""
         job_id, dest = runner.allocate(
-            _clean_name(self.path.name), _safe_ext(self.path.name), options
+            _clean_name(self.path.name),
+            _safe_ext(self.path.name),
+            options,
+            source={"kind": "demo"},
         )
         try:
             shutil.copyfile(self.path, dest)
@@ -207,7 +269,9 @@ def create_router(  # noqa: PLR0915 - one flat list of routes
             "stride": stride,
             **_calibration_options(calibrate, ground),
         }
-        job_id, dest = runner.allocate(_clean_name(name), _safe_ext(name), options)
+        job_id, dest = runner.allocate(
+            _clean_name(name), _safe_ext(name), options, source={"kind": "upload"}
+        )
         size = 0
         try:
             with dest.open("wb") as f:
@@ -255,9 +319,62 @@ def create_router(  # noqa: PLR0915 - one flat list of routes
         except RegisterError as exc:
             return {"matches": [], "error": str(exc)}
 
-    @router.post("/api/heldout/{key}", dependencies=auth, status_code=201)
+    def _heldout_source(key: str):
+        try:
+            source = next((m for m in list_heldout() if m.key == key), None)
+        except RegisterError as exc:
+            raise HTTPException(503, str(exc)) from exc
+        if source is None:
+            raise HTTPException(404, "Not a held-out match.")
+        if source.kind is None:
+            raise HTTPException(409, "No video is available for this match.")
+        return source
+
+    def _heldout_options(source, p: dict) -> dict:
+        """Job options for a held-out run from user-facing params (see ``normalize_params``)."""
+        options = {
+            "max_frames": p["max_frames"],
+            "stride": p["stride"],
+            **_calibration_options(p["calibrate"], p["ground"] or "auto", source.key),
+        }
+        if p["calibrate"] and not p["estimate_rig"]:
+            options["estimate_rig"] = False
+        if source.kind == "clips":
+            options["max_clips"] = p["max_clips"]
+        return options
+
+    def _start_heldout(source, options: dict, rerun_of: str | None = None) -> dict:
+        src = {"kind": "heldout", "key": source.key, "input_kind": source.kind}
+        if source.kind == "clips":
+            job_id = runner.allocate_clips(
+                _clean_name(source.key),
+                options,
+                source.clips,
+                clip_times(source),
+                src,
+                rerun_of,
+            )
+        else:
+            job_id, dest = runner.allocate(
+                _clean_name(source.key),
+                _safe_ext(source.video.name),
+                options,
+                src,
+                rerun_of,
+            )
+            dest.symlink_to(source.video.resolve())
+        try:
+            return runner.submit(job_id)
+        except BadVideo as exc:
+            raise HTTPException(400, str(exc)) from exc
+        except BaseException:
+            runner.abort_upload(job_id)
+            raise
+
+    @router.post("/api/heldout/{key}", dependencies=auth)
     async def create_heldout_job(
         key: str,
+        response: Response,
         max_frames: int | None = Query(None, ge=1, le=10_000_000),
         stride: int = Query(1, ge=1, le=1000),
         max_clips: int | None = Query(None, ge=1, le=100_000),
@@ -270,40 +387,69 @@ def create_router(  # noqa: PLR0915 - one flat list of routes
         estimate_rig: bool = Query(
             True, description="unknown ground: estimate the rig from this match's clips"
         ),
+        fresh: bool = Query(
+            False, description="recompute even if a finished result with the same options exists"
+        ),
     ) -> dict:
-        """Start a job on a held-out match from the server's own video (no upload)."""
-        try:
-            source = next((m for m in list_heldout() if m.key == key), None)
-        except RegisterError as exc:
-            raise HTTPException(503, str(exc)) from exc
-        if source is None:
-            raise HTTPException(404, "Not a held-out match.")
-        if source.kind is None:
-            raise HTTPException(409, "No video is available for this match.")
-        options = {
-            "max_frames": max_frames,
-            "stride": stride,
-            **_calibration_options(calibrate, ground or "auto", key),
-        }
-        if calibrate and not estimate_rig:
-            options["estimate_rig"] = False
-        if source.kind == "clips":
-            options["max_clips"] = max_clips
-            job_id = runner.allocate_clips(
-                _clean_name(key), options, source.clips, clip_times(source)
-            )
-        else:
-            job_id, dest = runner.allocate(
-                _clean_name(key), _safe_ext(source.video.name), options
-            )
-            dest.symlink_to(source.video.resolve())
-        try:
-            return runner.submit(job_id)
-        except BadVideo as exc:
-            raise HTTPException(400, str(exc)) from exc
-        except BaseException:
-            runner.abort_upload(job_id)
-            raise
+        """Start a job on a held-out match from the server's own video (no upload).
+
+        Unless ``fresh``, an existing finished job with the same match, options, code version
+        and weights is returned instead (200, ``reused: true``); a new job is 201.
+        """
+        source = _heldout_source(key)
+        options = _heldout_options(
+            source,
+            {
+                "max_frames": max_frames,
+                "stride": stride,
+                "max_clips": max_clips,
+                "calibrate": calibrate,
+                "ground": ground,
+                "estimate_rig": estimate_rig,
+            },
+        )
+        if not fresh:
+            hit = runner.find_reusable(key, normalize_params(options))
+            if hit is not None:
+                response.status_code = 200
+                return {**hit, "reused": True}
+        response.status_code = 201
+        return {**_start_heldout(source, options), "reused": False}
+
+    @router.get("/api/heldout/{key}/latest", dependencies=auth)
+    async def latest_heldout_result(
+        key: str,
+        max_frames: int | None = Query(None, ge=1, le=10_000_000),
+        stride: int = Query(1, ge=1, le=1000),
+        max_clips: int | None = Query(None, ge=1, le=100_000),
+        calibrate: bool = Query(False),
+        ground: str | None = Query(None),
+        estimate_rig: bool = Query(True),
+    ) -> dict:
+        """The finished job a Run with these options would reuse, if any."""
+        source = _heldout_source(key)
+        options = _heldout_options(
+            source,
+            {
+                "max_frames": max_frames,
+                "stride": stride,
+                "max_clips": max_clips,
+                "calibrate": calibrate,
+                "ground": ground,
+                "estimate_rig": estimate_rig,
+            },
+        )
+        hit = runner.find_reusable(key, normalize_params(options))
+        job = None
+        if hit is not None:
+            job = {
+                "id": hit["id"],
+                "name": hit["name"],
+                "created": hit["created"],
+                "finished": hit["finished"],
+                "params": hit["provenance"]["params"],
+            }
+        return {"job": job, "reuse_enabled": runner.reuse_enabled()}
 
     @router.get("/api/jobs", dependencies=auth)
     async def list_jobs() -> list[dict]:
@@ -326,6 +472,56 @@ def create_router(  # noqa: PLR0915 - one flat list of routes
     @router.post("/api/jobs/{job_id}/cancel", dependencies=auth)
     async def cancel_job(job_id: str) -> dict:
         return _call(runner.cancel, job_id)
+
+    @router.post("/api/jobs/{job_id}/rerun", dependencies=auth, status_code=201)
+    async def rerun_job(job_id: str, request: Request) -> dict:
+        """Start a NEW job from the same source and options (optionally overridden).
+
+        Overrides (query string and/or JSON body; body wins): calibrate, ground, max_frames,
+        stride, max_clips, estimate_rig. The old job and its results are left untouched.
+        """
+        try:
+            prov = runner.provenance(job_id)
+        except NoProvenance as exc:
+            raise HTTPException(409, str(exc)) from exc
+        except JobNotFound as exc:
+            raise HTTPException(404, "Not found.") from exc
+        raw: dict = dict(request.query_params)
+        if request.headers.get("content-length", "0") not in ("", "0"):
+            try:
+                body = json.loads(await request.body())
+            except ValueError:
+                raise HTTPException(400, "The body must be JSON.") from None
+            if not isinstance(body, dict):
+                raise HTTPException(400, "The body must be a JSON object.")
+            raw.update(body)
+        p = {**prov["params"], **_coerce_overrides(raw)}
+        kind, key = prov["source"]["kind"], prov["source"].get("key")
+        if kind == "heldout":
+            source = _heldout_source(key)
+            options = _heldout_options(source, {**p, "ground": p["ground"] or ("unknown" if prov["params"]["calibrate"] else "auto")})
+            return {**_start_heldout(source, options, job_id), "reused": False}
+        old = runner.input_file(job_id)
+        if old is None:
+            raise HTTPException(409, "The input video of this job is no longer on disk.")
+        options = {
+            "max_frames": p["max_frames"],
+            "stride": p["stride"],
+            **_calibration_options(p["calibrate"], p["ground"]),
+        }
+        if p["calibrate"] and not p["estimate_rig"]:
+            options["estimate_rig"] = False
+        new_id, dest = runner.allocate(
+            prov["name"], old.suffix, options, prov["source"], job_id
+        )
+        try:
+            _link_input(old, dest)
+            return runner.submit(new_id)
+        except BadVideo as exc:
+            raise HTTPException(400, str(exc)) from exc
+        except BaseException:
+            runner.abort_upload(new_id)
+            raise
 
     @router.delete("/api/jobs/{job_id}", dependencies=auth, status_code=204)
     async def delete_job(job_id: str) -> None:
@@ -432,7 +628,20 @@ def build_from_args(
         default=env("FOOTY_INFERENCE_FAKE") == "1",
         help="DEV ONLY: fake detector and fixed-length cutter; no weights or GPU needed",
     )
+    ap.add_argument(
+        "--keep-jobs",
+        type=int,
+        default=int(env("FOOTY_INFERENCE_KEEP_JOBS") or 0) or None,
+        help="retention: keep only the newest N finished jobs (default: off, never delete)",
+    )
+    ap.add_argument(
+        "--keep-days",
+        type=float,
+        default=float(env("FOOTY_INFERENCE_KEEP_DAYS") or 0) or None,
+        help="retention: delete finished jobs older than N days (default: off)",
+    )
     args = ap.parse_args(argv)
+    retention = {"keep_jobs": args.keep_jobs, "keep_days": args.keep_days}
     token = env("FOOTY_INFERENCE_TOKEN") or None
 
     if args.fake:
@@ -441,6 +650,8 @@ def build_from_args(
             detector_factory=fake_detector_factory,
             segmenter=make_chunk_segmenter(gap_frames=25),
             preview=args.preview,
+            weights_id="fake-detector",
+            **retention,
         )
     else:
         from footy_track.detectors.ultralytics import (  # noqa: PLC0415
@@ -458,6 +669,8 @@ def build_from_args(
             args.jobs_dir,
             detector_factory=make_real_detector_factory(Path(weights), args.device),
             preview=args.preview,
+            weights_id=weights_identifier(weights),
+            **retention,
         )
     app = create_app(
         runner,
