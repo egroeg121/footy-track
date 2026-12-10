@@ -15,10 +15,29 @@
     <div class="stages" id="stages"></div>
     <p id="line" class="muted"></p>
     <p id="error" class="err"></p>
+    <p id="provenance" class="muted"></p>
     <div class="row">
       <button id="cancel" class="secondary hidden">Cancel job</button>
+      <button id="rerunBtn" class="secondary hidden">Re-run</button>
       <button id="delete" class="danger hidden">Delete job</button>
     </div>
+    <form id="rerunForm" class="hidden" style="margin-top:12px">
+      <p class="muted">Starts a <b>new</b> job on the same video; this job and its results are kept.
+        Change what you want, leave the rest.</p>
+      <div class="row">
+        <label>Max frames per clip <input id="rrFrames" type="number" min="1" /></label>
+        <label>Every Nth frame <input id="rrStride" type="number" min="1" /></label>
+        <label id="rrClipsL">Max clips <input id="rrClips" type="number" min="1" /></label>
+        <label><input id="rrCal" type="checkbox" /> Calibrate / pitch positions</label>
+        <label>Ground <input id="rrGround" type="text" placeholder="auto / unknown / name" size="14" /></label>
+        <label><input id="rrRig" type="checkbox" /> Estimate rig from clips</label>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <button type="submit">Start re-run</button>
+        <button type="button" id="rrCancel" class="secondary">Cancel</button>
+      </div>
+      <p id="rerunErr" class="err"></p>
+    </form>
   </div>
 
   <div id="results" class="hidden">
@@ -266,6 +285,8 @@ function render() {
   const live = ["queued", "running"].includes(job.status);
   $("cancel").classList.toggle("hidden", !live);
   $("delete").classList.toggle("hidden", live);
+  $("rerunBtn").classList.toggle("hidden", live);
+  renderProvenance();
   const have = job.clips.filter((c) => c.status === "done");
   $("results").classList.toggle("hidden", have.length === 0);
   const hasFull = !!job.full_video && (job.timeline || []).length > 0;
@@ -301,6 +322,55 @@ async function poll() {
   }
   timer = setTimeout(poll, 2000);
 }
+function renderProvenance() {
+  const box = $("provenance"), pv = job.provenance;
+  box.replaceChildren();
+  if (!pv) { box.textContent = "Created before re-runs were recorded: it cannot be re-run."; $("rerunBtn").disabled = true; return; }
+  $("rerunBtn").disabled = false;
+  const p = pv.params || {}, bits = [];
+  bits.push(pv.source.kind === "heldout" ? "held-out match " + pv.source.key : pv.source.kind);
+  if (p.max_clips) bits.push(p.max_clips + " clips max");
+  if (p.max_frames) bits.push(p.max_frames + " frames/clip max");
+  if (p.stride > 1) bits.push("every " + p.stride + "th frame");
+  if (p.calibrate) bits.push("pitch positions, ground " + (p.ground || "unknown"));
+  bits.push("code " + (pv.code_version ? pv.code_version.slice(0, 8) : "unknown"));
+  bits.push("weights " + (pv.weights_id || "unknown"));
+  box.append("Run with: " + bits.join("; "));
+  if (pv.rerun_of) box.append(" - re-run of ", el("a", { href: "/infer/jobs/" + pv.rerun_of }, pv.rerun_of));
+}
+$("rerunBtn").addEventListener("click", () => {
+  const p = (job.provenance || {}).params || {};
+  $("rrFrames").value = p.max_frames || "";
+  $("rrStride").value = p.stride || 1;
+  $("rrClips").value = p.max_clips || "";
+  $("rrCal").checked = !!p.calibrate;
+  $("rrGround").value = p.ground || "";
+  $("rrRig").checked = p.estimate_rig !== false;
+  $("rrClipsL").classList.toggle("hidden", job.provenance.source.kind !== "heldout");
+  $("rerunErr").textContent = "";
+  $("rerunForm").classList.remove("hidden");
+});
+$("rrCancel").addEventListener("click", () => $("rerunForm").classList.add("hidden"));
+$("rerunForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const body = {
+    max_frames: $("rrFrames").value ? +$("rrFrames").value : null,
+    stride: +$("rrStride").value || 1,
+    calibrate: $("rrCal").checked,
+    estimate_rig: $("rrRig").checked,
+  };
+  if (!$("rrClipsL").classList.contains("hidden")) body.max_clips = $("rrClips").value ? +$("rrClips").value : null;
+  if ($("rrGround").value.trim()) body.ground = $("rrGround").value.trim();
+  try {
+    const nj = await api("/jobs/" + jobId + "/rerun", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+    });
+    try { localStorage.setItem("footy_infer_last_job", nj.id); } catch (err) { /* ignore */ }
+    location.href = "/infer/jobs/" + nj.id;
+  } catch (err) {
+    $("rerunErr").textContent = "Could not re-run: " + err.message;
+  }
+});
 $("cancel").addEventListener("click", async () => {
   await api("/jobs/" + jobId + "/cancel", { method: "POST" });
   clearTimeout(timer); poll();
