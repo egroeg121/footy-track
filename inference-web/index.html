@@ -539,6 +539,39 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Held-out matches">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#reuse-of-finished-results" class="md-nav__link">
+    <span class="md-ellipsis">
+      Reuse of finished results
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#re-running-a-job" class="md-nav__link">
+    <span class="md-ellipsis">
+      Re-running a job
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#remembering-your-place" class="md-nav__link">
+    <span class="md-ellipsis">
+      Remembering your place
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -1198,6 +1231,39 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Held-out matches">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#reuse-of-finished-results" class="md-nav__link">
+    <span class="md-ellipsis">
+      Reuse of finished results
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#re-running-a-job" class="md-nav__link">
+    <span class="md-ellipsis">
+      Re-running a job
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#remembering-your-place" class="md-nav__link">
+    <span class="md-ellipsis">
+      Remembering your place
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -1513,6 +1579,45 @@ which has both; the pre-cut clips are preferred as they are the same shots the l
   sources only) tracks just the first N clips; combine with <code>max_frames</code> for a quick run.</li>
 </ul>
 <p>Same token rules as the rest of the API; server paths are never sent to the browser.</p>
+<h3 id="reuse-of-finished-results">Reuse of finished results<a class="headerlink" href="#reuse-of-finished-results" title="Permanent link">&para;</a></h3>
+<p><code>POST /infer/api/heldout/&lt;key&gt;</code> does not recompute what it already has. If a <strong>done</strong> job on
+this instance has the same match key, the same options (<code>max_frames</code>, <code>stride</code>, <code>max_clips</code>,
+<code>calibrate</code>, <code>ground</code>, <code>estimate_rig</code>, normalised: calibration keys only count when
+<code>calibrate</code> is on, <code>max_clips</code> only for pre-cut clip sources), the same <strong>code version</strong> and
+the same <strong>weights identifier</strong>, it is returned with <strong>200</strong> and <code>"reused": true</code> (the body is
+the job). Otherwise a new job starts (<strong>201</strong>, <code>"reused": false</code>). <code>?fresh=1</code> always starts a
+new job.</p>
+<ul>
+<li>Code version: the git sha of the running checkout (<code>git rev-parse HEAD</code> next to the
+  package), overridable with <code>FOOTY_INFERENCE_CODE_VERSION</code> for a non-git deployment. A
+  checkout with modified tracked files is <code>&lt;sha&gt;-dirty</code>.</li>
+<li>Weights identifier: <code>&lt;file name&gt;:&lt;size&gt;:&lt;mtime&gt;</code> of the detector checkpoint (<code>fake-detector</code>
+  in <code>--fake</code>).</li>
+<li><strong>Fail safe:</strong> if the sha is unavailable or dirty, or the weights are unknown, nothing is
+  ever reused. Changing the code or weights makes old results stale on purpose; they stay
+  viewable, they are just not reused.</li>
+<li><code>GET /infer/api/heldout/&lt;key&gt;/latest?&lt;same options&gt;</code> -&gt; <code>{"job": {id, name, created,
+  finished, params} | null, "reuse_enabled"}</code>; the upload page uses it for "Open latest
+  result" and the "Run again (recompute everything)" button (<code>fresh=1</code>).</li>
+</ul>
+<h3 id="re-running-a-job">Re-running a job<a class="headerlink" href="#re-running-a-job" title="Permanent link">&para;</a></h3>
+<p><code>POST /infer/api/jobs/&lt;id&gt;/rerun</code> starts a <strong>new</strong> job from the same source with the same
+options; the old job and results are untouched. Optional overrides, as query parameters
+and/or a JSON body (body wins; <code>null</code> clears a cap): <code>calibrate</code>, <code>ground</code>, <code>max_frames</code>,
+<code>stride</code>, <code>max_clips</code>, <code>estimate_rig</code>. Uploads and demo jobs reuse the stored input (hard
+link, or a copy across filesystems, so deleting the old job is safe); held-out jobs resolve
+the match key again. The job page has a Re-run button with a small options form and shows
+"re-run of <id>". Jobs created before this feature have no <code>provenance</code> and return
+<strong>409</strong> ("cannot be re-run"); 404 for an unknown job.</p>
+<p><code>job.json</code> gains <code>provenance</code>: <code>source</code> (<code>kind</code> upload / demo / heldout, plus <code>key</code> and
+<code>input_kind</code> for held-out), <code>params</code> (normalised options), <code>code_version</code>,
+<code>package_version</code>, <code>weights_id</code>, <code>rerun_of</code>. Through the labeller proxy the rerun goes to the
+backend that owns the source job (no fallback elsewhere, the input lives there) and the new
+job's owner is registered from the response.</p>
+<h3 id="remembering-your-place">Remembering your place<a class="headerlink" href="#remembering-your-place" title="Permanent link">&para;</a></h3>
+<p>The upload page keeps the last job id in <code>localStorage</code> and, on load, shows it with an
+"Open results" link and status (or says it no longer exists, or that its backend is
+offline), plus a "Recent jobs" list of the last 8 from <code>/api/jobs</code>.</p>
 <h2 id="link-from-the-labeller-home-page-and-the-infer-proxy">Link from the labeller home page, and the <code>/infer</code> proxy<a class="headerlink" href="#link-from-the-labeller-home-page-and-the-infer-proxy" title="Permanent link">&para;</a></h2>
 <p>The labeller reverse-proxies <code>/infer/*</code> (<code>labeller/infer_proxy.py</code>), so
 <code>http://merlin:8011/infer</code> works even though the app runs on the desktop GPU box. The home
@@ -1628,6 +1733,24 @@ very slow: use Max clips / Max frames.</p>
 <td>Split register and data root for the held-out list</td>
 </tr>
 <tr>
+<td><code>FOOTY_INFERENCE_CODE_VERSION</code></td>
+<td>none</td>
+<td>git sha</td>
+<td>Code version recorded and matched for reuse (set it if the checkout is not git)</td>
+</tr>
+<tr>
+<td><code>FOOTY_INFERENCE_KEEP_JOBS</code></td>
+<td><code>--keep-jobs</code></td>
+<td>unset (off)</td>
+<td>Retention: keep only the newest N finished jobs</td>
+</tr>
+<tr>
+<td><code>FOOTY_INFERENCE_KEEP_DAYS</code></td>
+<td><code>--keep-days</code></td>
+<td>unset (off)</td>
+<td>Retention: delete finished jobs older than N days</td>
+</tr>
+<tr>
 <td><code>FOOTY_INFERENCE_FAKE</code></td>
 <td><code>--fake</code></td>
 <td>off</td>
@@ -1643,6 +1766,12 @@ name is only shown on the page. The state file is rewritten safely, so finished
 jobs are still there after a restart. A job that was running during a restart is
 marked failed ("the server restarted"), and half-finished uploads are removed.
 Deleting a job removes its folder. A running job must be cancelled first.</p>
+<p><strong>Retention is off by default: nothing is ever deleted unless you set
+<code>FOOTY_INFERENCE_KEEP_JOBS</code> and/or <code>FOOTY_INFERENCE_KEEP_DAYS</code>.</strong> When set, finished jobs
+(done, failed, cancelled) beyond the newest N, or older than the age, are deleted at startup
+and after each job completes. Queued and running jobs are never pruned, nor is the newest
+done job of each held-out match. Pruning removes the job folder only; held-out clips and
+source videos are symlinked into it and are never touched.</p>
 <h2 id="limits-and-failure-cases">Limits and failure cases<a class="headerlink" href="#limits-and-failure-cases" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>No auth beyond an optional token.</strong> Uploads run on a GPU machine, so only
