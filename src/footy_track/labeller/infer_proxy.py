@@ -16,6 +16,10 @@ Routing:
 * New work (pages, config, held-out list, ``POST /api/jobs|demo|heldout/*``) goes to the primary
   when a cached (8 s) health check says it is up, else to the fallback. A connect failure while
   starting a request also falls through to the other backend (nothing of the body has been sent).
+* ``POST /infer/api/jobs/<id>/rerun`` creates a NEW job, but from the input the source job holds, so it
+  goes to the source job's owner (no fallback to another backend); the new job's owner is
+  registered from the 201 response, like any new work. A held-out Run that reuses a finished job
+  answers 200 and is tagged the same way.
 * Jobs live on the instance that ran them. ``/infer/api/jobs/<id>...`` and ``/infer/jobs/<id>`` go
   to the remembered owner; unknown ids try the preferred backend then the other on 404.
 * ``GET /infer/api/jobs`` merges both lists and adds ``"backend"`` to each job.
@@ -57,7 +61,7 @@ _HOP_BY_HOP = {
 }
 _METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"]
 _CONNECT_ERRORS = (httpx.ConnectError, httpx.ConnectTimeout, httpx.NetworkError)
-_NEW_WORK = re.compile(r"^/infer/api/(jobs|demo|heldout/[^/]+)$")
+_NEW_WORK = re.compile(r"^/infer/api/(jobs|demo|heldout/[^/]+|jobs/[^/]+/rerun)$")
 _JOB_PATH = re.compile(r"^/infer/(?:api/)?jobs/([^/]+)")
 
 router = APIRouter()
@@ -333,7 +337,7 @@ async def proxy(request: Request, path: str = "") -> Response:
 
     if job_id and up.status_code < 400:
         _owner[job_id] = name
-    if new_work and up.status_code == 201:
+    if new_work and up.status_code in (200, 201):  # 200: held-out Run reused a finished job
         return await _small(up, name, tag=True, inject=False)
     if request.method == "GET" and job_id and re.fullmatch(r"/infer/api/jobs/[^/]+", p):
         return await _small(up, name, tag=True, inject=False)

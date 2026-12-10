@@ -71,6 +71,15 @@ def _fake_upstream(tag: str, jobs: dict[str, dict]) -> FastAPI:
         seen["created_on"].append(jid)
         return {"id": jid, "bytes": n, "ctype": request.headers.get("content-type")}
 
+    @up.post("/infer/api/jobs/{jid}/rerun", status_code=201)
+    async def rerun(jid: str):
+        if jid not in jobs:
+            raise HTTPException(404, "Not found.")
+        nid = f"{tag}-rerun{len(seen['created_on'])}"
+        jobs[nid] = {"id": nid, "created": 200.0 + len(jobs), "rerun_of": jid}
+        seen["created_on"].append(nid)
+        return {"id": nid, "rerun_of": jid}
+
     return up
 
 
@@ -242,3 +251,26 @@ def test_home_card_links_to_relative_infer(client, monkeypatch):
     assert client.get("/api/links").json() == {"inference_url": None}
     monkeypatch.setenv("FOOTY_INFER_URL", "http://gpu:8080/infer")
     assert client.get("/api/links").json() == {"inference_url": "http://gpu:8080/infer"}
+
+
+def test_rerun_goes_to_the_source_jobs_owner_and_registers_the_new_job(net):
+    # c1 lives on the merlin fallback while the desktop is up: the rerun must land there,
+    # because that is where the input is, and the new job must then be routed back there.
+    r = net.client.post("/infer/api/jobs/c1/rerun?calibrate=1")
+    assert r.status_code == 201
+    body = r.json()
+    assert body["backend"] == "merlin-cpu" and body["rerun_of"] == "c1"
+    assert net.cpu.state.seen["created_on"] == [body["id"]] and not net.gpu.state.seen["created_on"]
+    assert net.client.get(f"/infer/api/jobs/{body['id']}").json()["backend"] == "merlin-cpu"
+    # desktop-owned source -> desktop, even though a second call remembers the owner
+    r2 = net.client.post("/infer/api/jobs/g1/rerun")
+    assert r2.status_code == 201 and r2.json()["backend"] == "desktop-gpu"
+
+
+def test_rerun_of_job_on_offline_owner_is_503_and_unknown_is_404(net):
+    net.client.get("/infer/api/jobs/g1")  # remember the owner
+    net.down.add("gpu")
+    r = net.client.post("/infer/api/jobs/g1/rerun")
+    assert r.status_code == 503 and not net.cpu.state.seen["created_on"]  # no silent re-run elsewhere
+    net.down.clear()
+    assert net.client.post("/infer/api/jobs/nope/rerun").status_code == 404

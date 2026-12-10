@@ -118,6 +118,10 @@ class JobBusy(JobError):
     pass
 
 
+class NoProvenance(JobError):
+    """The job predates provenance (or has none), so it cannot be re-run."""
+
+
 class Cancelled(Exception):
     """Raised inside the worker when the running job is cancelled."""
 
@@ -278,6 +282,72 @@ def make_chunk_segmenter(chunk_frames: int = 100, gap_frames: int = 0) -> Segmen
     return segmenter
 
 
+# ------------------------------------------------------------------ provenance
+
+PARAM_KEYS = ("max_frames", "stride", "max_clips", "calibrate", "ground", "estimate_rig")
+
+
+def normalize_params(options: dict) -> dict:
+    """The user-visible run options of a job, in one canonical form.
+
+    ``options`` is what ``job.json`` stores (calibration keys only present when on, ``estimate_rig``
+    only when switched off). Two runs with equal params do the same work.
+    """
+    calibrate = bool(options.get("calibrate"))
+    return {
+        "max_frames": options.get("max_frames"),
+        "stride": options.get("stride") or 1,
+        "max_clips": options.get("max_clips"),
+        "calibrate": calibrate,
+        "ground": options.get("ground") if calibrate else None,
+        "estimate_rig": bool(options.get("estimate_rig", True)) if calibrate else True,
+    }
+
+
+def package_version() -> str:
+    try:
+        from importlib.metadata import version  # noqa: PLC0415
+
+        return version("footy-track")
+    except Exception:  # noqa: BLE001
+        return "unknown"
+
+
+def code_version() -> str | None:
+    """Git sha of the running checkout (``<sha>-dirty`` if tracked files are modified).
+
+    ``FOOTY_INFERENCE_CODE_VERSION`` overrides it (for a deployment that is not a git
+    checkout). ``None`` when it cannot be determined; callers must then not trust it.
+    """
+    env = os.environ.get("FOOTY_INFERENCE_CODE_VERSION", "").strip()
+    if env:
+        return env
+    here = Path(__file__).resolve().parent
+    try:
+        sha = subprocess.run(
+            ["git", "-C", str(here), "rev-parse", "HEAD"],
+            capture_output=True, text=True, timeout=10, check=True,
+        ).stdout.strip()
+        if not re.fullmatch(r"[0-9a-f]{40}", sha):
+            return None
+        dirty = subprocess.run(
+            ["git", "-C", str(here), "diff", "--quiet", "HEAD"],
+            capture_output=True, timeout=10,
+        ).returncode
+        return sha + ("-dirty" if dirty else "")
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+def weights_identifier(weights: Path | str | None) -> str | None:
+    """``name:size:mtime`` of a weights file (cheap, no hashing); None if unreadable."""
+    try:
+        st = Path(weights).stat()  # type: ignore[arg-type]
+    except (OSError, TypeError):
+        return None
+    return f"{Path(weights).name}:{st.st_size}:{int(st.st_mtime)}"
+
+
 # --------------------------------------------------------------------- detectors
 
 
@@ -414,8 +484,16 @@ class JobRunner:
         segmenter: Segmenter = subprocess_segmenter,
         start_worker: bool = True,
         preview: bool = True,
+        weights_id: str | None = None,
+        version: str | None | type(...) = ...,
+        keep_jobs: int | None = None,
+        keep_days: float | None = None,
     ) -> None:
         self.jobs_dir = Path(jobs_dir)
+        self.weights_id = weights_id  # identifies the detector weights; None = unknown
+        self.code_version = code_version() if version is ... else version
+        self.keep_jobs = keep_jobs or None  # retention: off unless set
+        self.keep_days = keep_days or None
         self.jobs_dir.mkdir(parents=True, exist_ok=True)
         self.detector_factory = detector_factory
         self.segmenter = segmenter
@@ -429,6 +507,7 @@ class JobRunner:
         self._stop = False
         self._last_save = 0.0
         self._load_existing()
+        self.prune()
         self._thread: threading.Thread | None = None
         if start_worker:
             self._thread = threading.Thread(
@@ -522,8 +601,19 @@ class JobRunner:
             os.replace(tmp, path)
 
     # -- public API -------------------------------------------------------
-    def allocate(self, display_name: str, ext: str, options: dict) -> tuple[str, Path]:
-        """Create a job in the ``uploading`` state; the caller writes the file."""
+    def allocate(
+        self,
+        display_name: str,
+        ext: str,
+        options: dict,
+        source: dict | None = None,
+        rerun_of: str | None = None,
+    ) -> tuple[str, Path]:
+        """Create a job in the ``uploading`` state; the caller writes the file.
+
+        ``source`` (``{"kind": "upload"|"demo"|"heldout", "key": ...}``) is recorded with the
+        options, code version and weights id as ``job["provenance"]`` so the job can be re-run.
+        """
         ext = ext.lower() if ext.lower() in ALLOWED_EXTENSIONS else ".mp4"
         with self._lock:
             while True:
@@ -558,6 +648,15 @@ class JobRunner:
                 "full_preview": None,
                 "overlay_note": None,
             }
+            if source is not None:
+                job["provenance"] = {
+                    "source": dict(source),
+                    "params": normalize_params(options),
+                    "code_version": self.code_version,
+                    "package_version": package_version(),
+                    "weights_id": self.weights_id,
+                    "rerun_of": rerun_of,
+                }
             if options.get("calibrate"):
                 job["stages"]["rig"] = {"status": QUEUED, "seconds": None}
             self._jobs[job_id] = job
@@ -570,6 +669,8 @@ class JobRunner:
         options: dict,
         clips: list[Path],
         times: dict[str, tuple[float, float]] | None = None,
+        source: dict | None = None,
+        rerun_of: str | None = None,
     ) -> str:
         """Create a job over clips that are already cut (the cutting stage is skipped).
 
@@ -578,7 +679,7 @@ class JobRunner:
         maps a clip file name to its (start_s, end_s) in the source match; missing ones fall
         back to running offsets in clip order.
         """
-        job_id, _ = self.allocate(display_name, ".mp4", options)
+        job_id, _ = self.allocate(display_name, ".mp4", options, source, rerun_of)
         job = self._jobs[job_id]
         pre = self.jobs_dir / job_id / "precut"
         pre.mkdir()
@@ -636,6 +737,9 @@ class JobRunner:
         keys = ("id", "name", "status", "error", "created", "finished", "video")
         out = {k: job[k] for k in keys}
         out["clips"] = len(job["clips"])
+        prov = job.get("provenance") or {}
+        out["source_kind"] = (prov.get("source") or {}).get("kind")
+        out["rerun_of"] = prov.get("rerun_of")
         out["stages"] = json.loads(json.dumps(job["stages"]))
         return out
 
@@ -660,6 +764,88 @@ class JobRunner:
                 raise JobBusy("Cancel the job before deleting it.")
             del self._jobs[job_id]
         shutil.rmtree(self.jobs_dir / job_id, ignore_errors=True)
+
+    def provenance(self, job_id: str) -> dict:
+        """The re-run recipe of a job; ``NoProvenance`` for jobs from before it was recorded."""
+        job = self.get(job_id)
+        prov = job.get("provenance")
+        if not prov or not (prov.get("source") or {}).get("kind"):
+            raise NoProvenance(
+                "This job was created before re-runs were supported and has no recorded "
+                "source or options, so it cannot be re-run. Start it again from the upload page."
+            )
+        return {**prov, "name": job["name"], "options": job["options"]}
+
+    def input_file(self, job_id: str) -> Path | None:
+        found = sorted(self.job_dir(job_id).glob("input.*"))
+        return found[0] if found else None
+
+    def reuse_enabled(self) -> bool:
+        """Results can only be matched when the code version (clean git sha) and weights are known."""
+        ver = self.code_version
+        return bool(ver and not ver.endswith("-dirty") and self.weights_id)
+
+    def find_reusable(self, key: str, params: dict) -> dict | None:
+        """Newest finished (done) job on this instance for held-out ``key`` with equal params,
+        code version and weights id. Never matches when either version is unknown or dirty."""
+        if not self.reuse_enabled():
+            return None
+        ver, wid = self.code_version, self.weights_id
+        best: dict | None = None
+        with self._lock:
+            for j in self._jobs.values():
+                prov = j.get("provenance") or {}
+                src = prov.get("source") or {}
+                if (
+                    j["status"] == DONE
+                    and src.get("kind") == "heldout"
+                    and src.get("key") == key
+                    and prov.get("params") == params
+                    and prov.get("code_version") == ver
+                    and prov.get("weights_id") == wid
+                    and (best is None or (j["finished"] or 0) > (best["finished"] or 0))
+                ):
+                    best = j
+            return json.loads(json.dumps(best)) if best else None
+
+    def prune(self) -> list[str]:
+        """Delete the oldest finished jobs beyond ``keep_jobs`` / older than ``keep_days``.
+
+        Does nothing unless one is set. Never touches queued/running jobs nor the newest done
+        job of each held-out key. ``rmtree`` removes symlinks without following them, so
+        held-out clips / source videos are never touched. Returns the deleted ids.
+        """
+        if not self.keep_jobs and not self.keep_days:
+            return []
+        with self._lock:
+            fin = sorted(
+                (j for j in self._jobs.values() if j["status"] in FINISHED),
+                key=lambda j: j["finished"] or j["created"],
+                reverse=True,
+            )
+            protected: set[str] = set()
+            seen: set[str] = set()
+            for j in fin:
+                key = ((j.get("provenance") or {}).get("source") or {}).get(
+                    "key"
+                ) or j["options"].get("source_key")
+                if j["status"] == DONE and key and key not in seen:
+                    seen.add(key)
+                    protected.add(j["id"])
+            doomed = set()
+            if self.keep_jobs:
+                doomed |= {j["id"] for j in fin[self.keep_jobs :]}
+            if self.keep_days:
+                cutoff = _now() - self.keep_days * 86400
+                doomed |= {j["id"] for j in fin if (j["finished"] or j["created"]) < cutoff}
+            doomed -= protected
+            for jid in doomed:
+                del self._jobs[jid]
+        for jid in doomed:
+            shutil.rmtree(self.jobs_dir / jid, ignore_errors=True)
+        if doomed:
+            logger.info("retention pruned %d finished job(s)", len(doomed))
+        return sorted(doomed)
 
     def wait_idle(self, timeout: float = 60.0) -> bool:
         """Block until no job is queued or running (for tests)."""
@@ -704,6 +890,10 @@ class JobRunner:
             finally:
                 with self._lock:
                     self._running_id = None
+                try:
+                    self.prune()
+                except Exception:  # noqa: BLE001 - retention must never kill the worker
+                    logger.exception("retention prune failed")
 
     def _update(self, job: dict, fn: Callable[[dict], None]) -> None:
         with self._lock:
