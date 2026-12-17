@@ -67,7 +67,7 @@ Rigs exist for Emirates and Vitality only. The summary says which was used:
 |---|---|---|
 | `known` | Rig of a known ground. It was fitted from hand-labelled frames (`label_derived: true`), which the label-free design of inference does not otherwise allow; kept because it is the only accurate option. | normal |
 | `given` | `--rig-json`. | as the file |
-| `estimated` | Fitted from the job's own clips by the label-free rig search (`ptz_rig_search`); needs at least 20 anchored clips. Web jobs only. | low |
+| `estimated` | Fitted from the job's own footage by the label-free rig search (`ptz_rig_search`), no ground needed. The CLI samples up to 40 frames across the whole video (`--no-estimate-rig` to skip); web jobs use the job's clips. Needs 20 anchored units for 20+ clips, scaled down to a quarter of the clips (min 3; 8 for a single video). About 3 min of CPU for 40 frames. | low |
 | `generic` | Generic gantry prior (a guess). | low |
 
 A ground without a rig is never guessed from the pictures. Low-confidence rigs give status

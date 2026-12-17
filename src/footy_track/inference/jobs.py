@@ -65,6 +65,9 @@ from footy_track.schema import FrameDetections
 
 logger = logging.getLogger(__name__)
 
+#: fewest clips worth running the rig search on (the anchored-unit floor scales down with the clip count)
+MIN_CLIPS_FOR_RIG_SEARCH = 4
+
 JOB_ID_RE = re.compile(r"^[0-9a-f]{12}$")
 CLIP_ID_RE = re.compile(r"^c\d{3,5}$")
 ALLOWED_EXTENSIONS = (".mp4", ".mov", ".mkv", ".ts", ".avi", ".webm", ".m4v")
@@ -1035,7 +1038,7 @@ class JobRunner:
         try:
             if (
                 rig.source == cb.GENERIC
-                and len(clips) >= rig_search.MIN_UNITS
+                and len(clips) >= MIN_CLIPS_FOR_RIG_SEARCH
                 and opts.get("estimate_rig", True)
             ):
                 files = [
@@ -1051,6 +1054,7 @@ class JobRunner:
                     job_dir / "rig_work",
                     name=f"job{job['id']}",
                     cancel=self._cancel,
+                    min_units=min(rig_search.MIN_UNITS, max(len(clips) // 4, 3)),
                 )
                 if est is not None:
                     rig = est
@@ -1058,7 +1062,7 @@ class JobRunner:
                 search = {
                     "status": "skipped",
                     "reasons": [
-                        f"only {len(clips)} clips; the rig search needs at least {rig_search.MIN_UNITS}"
+                        f"only {len(clips)} clips; the rig search needs at least {MIN_CLIPS_FOR_RIG_SEARCH}"
                     ],
                 }
         except RuntimeError as exc:

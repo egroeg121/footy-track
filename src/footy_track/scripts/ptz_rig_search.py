@@ -80,6 +80,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--segments", default="", help="comma-separated segment indices (default all); smoke tests")
     ap.add_argument("--rel-tol", type=float, default=rs.REL_TOL)
     ap.add_argument("--n-iter", type=int, default=rs.N_ITER)
+    ap.add_argument("--min-units", type=int, default=rs.MIN_UNITS, help="fewest anchored segments to accept")
     ap.add_argument("--no-abort", action="store_true", help="write the rig even when assess_search would abort")
     a = ap.parse_args(argv)
 
@@ -159,7 +160,7 @@ def main(argv: list[str] | None = None) -> int:
     fit_s = time.time() - t0
     starts = info["starts"]
     finalists = [s for s in starts if "final_cost" in s]
-    why = rs.assess_search(len(units), len(segs), [s["final_C"] for s in finalists])
+    why = rs.assess_search(len(units), len(segs), [s["final_C"] for s in finalists], a.min_units)
     res.update(
         C=shn.C.tolist(), roll_deg=float(np.degrees(shn.roll)), roll=float(shn.roll), k1=float(shn.k1),
         cost=info["stage2"]["cost"], iters=info["stage2"].get("iters"), n_line_frames=info.get("n_line_frames"),

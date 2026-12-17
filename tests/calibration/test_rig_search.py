@@ -75,3 +75,10 @@ def test_diagnostics_flags(tmp_path):
     assert s["done"] == 7 and s["missing"] == 1 and s["flags"]["uncalibrated"]["segments"] == [5]
     assert s["cpu_h"] == pytest.approx(7 * 36 / 3600, abs=1e-3)
     assert "other_camera" in md.render_markdown({"match": "m", "run_id": "r", "segments_summary": s, "segments": list(rows.values())})
+
+
+def test_assess_search_min_units_override_for_a_single_video():
+    ok = [[0.0, -66.0, 15.0], [1.0, -65.0, 16.0]]
+    assert rs.assess_search(10, 40, ok, min_units=rs.MIN_UNITS_SINGLE_VIDEO) == []
+    assert rs.assess_search(10, 40, ok)  # the default floor of 20 still aborts
+    assert rs.assess_search(5, 40, ok, min_units=rs.MIN_UNITS_SINGLE_VIDEO)

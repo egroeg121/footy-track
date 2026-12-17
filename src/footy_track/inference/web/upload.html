@@ -44,17 +44,22 @@
       <label>Every Nth frame <input id="stride" type="number" min="1" value="1" /></label>
     </div>
   </details>
-  <details class="panel" style="margin-top:12px">
-    <summary>Pitch positions (optional, slow)</summary>
-    <p class="muted">Also calibrate the broadcast camera and project players, referees and the ball onto the pitch,
+  <details class="panel" style="margin-top:12px" open>
+    <summary>Pitch positions (on by default, slow)</summary>
+    <p class="muted">Calibrate the broadcast camera and project players, referees and the ball onto the pitch,
       shown on a 2D and a 3D pitch in the results. Roughly 0.2 s of CPU per frame on top of tracking. The camera
-      rig is only known for some grounds; for another ground the rig is estimated from the match's own clips (needs
-      20 or more clips) or a generic guess is used, and the result is marked <b>low confidence</b>.</p>
+      position is estimated from the video's own frames, so no ground needs choosing; the result is marked
+      <b>low confidence</b> if that estimate fails and a generic guess is used. Untick to skip.</p>
     <div class="row">
-      <label><input id="calibrate" type="checkbox" /> Calibrate and project onto the pitch</label>
-      <label>Ground <select id="ground"><option value="auto">Auto (from the held-out match name)</option>
-        <option value="unknown">Unknown / other</option></select></label>
+      <label><input id="calibrate" type="checkbox" checked /> Calibrate and project onto the pitch</label>
     </div>
+    <details style="margin-top:8px">
+      <summary class="muted">Advanced: use a known ground's camera rig instead</summary>
+      <div class="row">
+        <label>Ground <select id="ground"><option value="">Estimate from the video (default)</option>
+          <option value="auto">Auto (from the match name)</option></select></label>
+      </div>
+    </details>
   </details>
 
   <div id="recentBox" class="panel hidden" style="margin-top:12px">

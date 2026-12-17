@@ -224,3 +224,9 @@ def test_demo_clip_env_and_flag(tmp_path, video_path, monkeypatch):
     monkeypatch.setenv("FOOTY_INFERENCE_DEMO_CLIP", str(video_path))
     _, args = build_from_args(["--fake", "--jobs-dir", str(tmp_path / "j")])
     assert args.demo_clip == video_path
+
+
+def test_upload_form_calibrates_by_default_without_a_ground(client):
+    html = client.get("/infer").text
+    assert 'id="calibrate" type="checkbox" checked' in html
+    assert '<option value="">Estimate from the video' in html  # no ground needed

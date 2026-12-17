@@ -31,6 +31,7 @@ TOP_K = 3
 SCREEN_STRIDE = 2
 
 MIN_UNITS = 20  # fewer anchored segments than this: the match is probably another camera / ground
+MIN_UNITS_SINGLE_VIDEO = 8  # one video, anchors sampled across it: fewer distinct views, so a lower floor
 MIN_UNIT_FRACTION = 0.25  # ... or fewer than this share of the segments anchored
 MAX_FINALIST_SPREAD_M = 8.0  # finalists whose C differs by more than this "disagree wildly" (the ridge scatter is 0.2-2.9 m)
 
@@ -47,13 +48,13 @@ def rig_tag(stem: str, rig_doc: dict) -> str:
     return f"{stem}-{rig_hash(rig_doc)}"
 
 
-def assess_search(n_units: int, n_segments: int, finalist_C: list[list[float]]) -> list[str]:
+def assess_search(n_units: int, n_segments: int, finalist_C: list[list[float]], min_units: int = MIN_UNITS) -> list[str]:
     """Reasons to abort the rig search with a report (empty = go). The cost cannot rank rigs inside ~1-3 m (design 2.2),
     so nothing here gates on small cost differences."""
     why = []
-    if n_units < MIN_UNITS or n_units < MIN_UNIT_FRACTION * max(n_segments, 1):
+    if n_units < min_units or n_units < MIN_UNIT_FRACTION * max(n_segments, 1):
         why.append(f"only {n_units} of {n_segments} segments gave a confident anchor frame "
-                   f"(< {MIN_UNITS} or < {MIN_UNIT_FRACTION:.0%}): wrong camera / ground for this prior?")
+                   f"(< {min_units} or < {MIN_UNIT_FRACTION:.0%}): wrong camera / ground for this prior?")
     c = np.asarray(finalist_C, float).reshape(-1, 3)
     if len(c) > 1:
         spread = max(float(np.linalg.norm(a - b)) for a in c for b in c)

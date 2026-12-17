@@ -20,6 +20,7 @@ from footy_track.ball_trackers.detection_tracker import (
 )
 from footy_track.calibration import ptz, rig_search
 from footy_track.inference import calibration as cb
+from footy_track.inference import jobs as jobs_mod
 from footy_track.inference import pitch_track as pt
 from footy_track.inference.fake_detector import FakeDetector
 from footy_track.inference.jobs import JobNotFound
@@ -559,6 +560,7 @@ def test_unknown_ground_estimates_the_rig_from_enough_clips(
 ):
     _patch_solver(monkeypatch)
     monkeypatch.setattr(rig_search, "MIN_UNITS", 2)
+    monkeypatch.setattr(jobs_mod, "MIN_CLIPS_FOR_RIG_SEARCH", 2)
     seen = {}
 
     def fake_estimate(clips, work_dir, **kw):
@@ -584,6 +586,7 @@ def test_a_failed_rig_search_falls_back_to_generic_with_the_reason(
 ):
     _patch_solver(monkeypatch)
     monkeypatch.setattr(rig_search, "MIN_UNITS", 2)
+    monkeypatch.setattr(jobs_mod, "MIN_CLIPS_FOR_RIG_SEARCH", 2)
     monkeypatch.setattr(
         cb,
         "estimate_rig",
