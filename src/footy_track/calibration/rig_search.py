@@ -31,7 +31,9 @@ TOP_K = 3
 SCREEN_STRIDE = 2
 
 MIN_UNITS = 20  # fewer anchored segments than this: the match is probably another camera / ground
-MIN_UNITS_SINGLE_VIDEO = 8  # one video, anchors sampled across it: fewer distinct views, so a lower floor
+MIN_UNITS_SINGLE_VIDEO = (
+    8  # one video, anchors sampled across it: fewer distinct views, so a lower floor
+)
 MIN_UNIT_FRACTION = 0.25  # ... or fewer than this share of the segments anchored
 MAX_FINALIST_SPREAD_M = 8.0  # finalists whose C differs by more than this "disagree wildly" (the ridge scatter is 0.2-2.9 m)
 
@@ -39,7 +41,9 @@ MAX_FINALIST_SPREAD_M = 8.0  # finalists whose C differs by more than this "disa
 def rig_hash(rig_doc: dict) -> str:
     """First 8 hex of sha256 over the canonical JSON of the rig: sorted keys, no whitespace, utf-8, non-ASCII kept.
     Content, not filename. The jobs repo's ``footy_ptz_temporal.rig_hash`` is the same function."""
-    canon = json.dumps(rig_doc, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    canon = json.dumps(
+        rig_doc, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+    )
     return hashlib.sha256(canon.encode("utf-8")).hexdigest()[:8]
 
 
@@ -48,18 +52,27 @@ def rig_tag(stem: str, rig_doc: dict) -> str:
     return f"{stem}-{rig_hash(rig_doc)}"
 
 
-def assess_search(n_units: int, n_segments: int, finalist_C: list[list[float]], min_units: int = MIN_UNITS) -> list[str]:
+def assess_search(
+    n_units: int,
+    n_segments: int,
+    finalist_C: list[list[float]],
+    min_units: int = MIN_UNITS,
+) -> list[str]:
     """Reasons to abort the rig search with a report (empty = go). The cost cannot rank rigs inside ~1-3 m (design 2.2),
     so nothing here gates on small cost differences."""
     why = []
     if n_units < min_units or n_units < MIN_UNIT_FRACTION * max(n_segments, 1):
-        why.append(f"only {n_units} of {n_segments} segments gave a confident anchor frame "
-                   f"(< {min_units} or < {MIN_UNIT_FRACTION:.0%}): wrong camera / ground for this prior?")
+        why.append(
+            f"only {n_units} of {n_segments} segments gave a confident anchor frame "
+            f"(< {min_units} or < {MIN_UNIT_FRACTION:.0%}): wrong camera / ground for this prior?"
+        )
     c = np.asarray(finalist_C, float).reshape(-1, 3)
     if len(c) > 1:
         spread = max(float(np.linalg.norm(a - b)) for a in c for b in c)
         if spread > MAX_FINALIST_SPREAD_M:
-            why.append(f"finalist rigs disagree by {spread:.1f} m (> {MAX_FINALIST_SPREAD_M} m): no stable optimum")
+            why.append(
+                f"finalist rigs disagree by {spread:.1f} m (> {MAX_FINALIST_SPREAD_M} m): no stable optimum"
+            )
     return why
 
 
@@ -68,13 +81,24 @@ def finalist_spread(finalist_C: list[list[float]]) -> float:
     return max((float(np.linalg.norm(a - b)) for a in c for b in c), default=0.0)
 
 
-def rig_document(C, roll: float, k1: float, prior: dict, *, source: str, pose_prior: dict | None = None,
-                 sigma_C=(1.0, 3.0, 1.0)) -> dict:
+def rig_document(
+    C,
+    roll: float,
+    k1: float,
+    prior: dict,
+    *,
+    source: str,
+    pose_prior: dict | None = None,
+    sigma_C=(1.0, 3.0, 1.0),
+) -> dict:
     """The fitted rig as a rig JSON (``ptz.Rig.from_json`` reads it). Deterministic: no timestamps, so the same fit
     gives the same :func:`rig_hash`. ``pose_prior`` (``info.pose_prior``: the tilt-vs-zoom band the recovery pass searches
     on, and ``side_cx_m``, the camera positions of its ``rig_variants``) is optional; without it a weak segment gets neither
     the band nor the gantry variants."""
-    info: dict = {"ground": prior.get("ground") or prior.get("info", {}).get("ground", "unknown"), "source": source}
+    info: dict = {
+        "ground": prior.get("ground") or prior.get("info", {}).get("ground", "unknown"),
+        "source": source,
+    }
     if pose_prior:
         info["pose_prior"] = pose_prior
     return {

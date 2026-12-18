@@ -287,7 +287,14 @@ def make_chunk_segmenter(chunk_frames: int = 100, gap_frames: int = 0) -> Segmen
 
 # ------------------------------------------------------------------ provenance
 
-PARAM_KEYS = ("max_frames", "stride", "max_clips", "calibrate", "ground", "estimate_rig")
+PARAM_KEYS = (
+    "max_frames",
+    "stride",
+    "max_clips",
+    "calibrate",
+    "ground",
+    "estimate_rig",
+)
 
 
 def normalize_params(options: dict) -> dict:
@@ -329,13 +336,18 @@ def code_version() -> str | None:
     try:
         sha = subprocess.run(
             ["git", "-C", str(here), "rev-parse", "HEAD"],
-            capture_output=True, text=True, timeout=10, check=True,
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=True,
         ).stdout.strip()
         if not re.fullmatch(r"[0-9a-f]{40}", sha):
             return None
         dirty = subprocess.run(
             ["git", "-C", str(here), "diff", "--quiet", "HEAD"],
-            capture_output=True, timeout=10,
+            check=False,
+            capture_output=True,
+            timeout=10,
         ).returncode
         return sha + ("-dirty" if dirty else "")
     except (OSError, subprocess.SubprocessError):
@@ -829,9 +841,9 @@ class JobRunner:
             protected: set[str] = set()
             seen: set[str] = set()
             for j in fin:
-                key = ((j.get("provenance") or {}).get("source") or {}).get(
-                    "key"
-                ) or j["options"].get("source_key")
+                key = ((j.get("provenance") or {}).get("source") or {}).get("key") or j[
+                    "options"
+                ].get("source_key")
                 if j["status"] == DONE and key and key not in seen:
                     seen.add(key)
                     protected.add(j["id"])
@@ -840,7 +852,9 @@ class JobRunner:
                 doomed |= {j["id"] for j in fin[self.keep_jobs :]}
             if self.keep_days:
                 cutoff = _now() - self.keep_days * 86400
-                doomed |= {j["id"] for j in fin if (j["finished"] or j["created"]) < cutoff}
+                doomed |= {
+                    j["id"] for j in fin if (j["finished"] or j["created"]) < cutoff
+                }
             doomed -= protected
             for jid in doomed:
                 del self._jobs[jid]

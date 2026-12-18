@@ -280,11 +280,21 @@ def estimate_rig_from_video(
     cap = cv2.VideoCapture(str(video))
     total = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
     fps = cap.get(cv2.CAP_PROP_FPS) or 25.0
-    w, h = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)), int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+    w, h = (
+        int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)),
+        int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT)),
+    )
     if total < 6:
         cap.release()
         return None, {"status": "aborted", "reasons": ["video too short"]}
-    ts = sorted({int(round(t)) for t in np.linspace(start + 1, total - 2, min(n_samples, max(total - start - 2, 1)))})
+    ts = sorted(
+        {
+            int(round(t))
+            for t in np.linspace(
+                start + 1, total - 2, min(n_samples, max(total - start - 2, 1))
+            )
+        }
+    )
     clips_dir = work_dir / "samples"
     clips_dir.mkdir(parents=True, exist_ok=True)
     clips = []
@@ -295,7 +305,9 @@ def estimate_rig_from_video(
             frames = [f for f in (cap.read()[1] for _ in range(3)) if f is not None]
             if len(frames) < 3:
                 continue
-            vw = cv2.VideoWriter(str(path), cv2.VideoWriter_fourcc(*"mp4v"), fps, (w, h))
+            vw = cv2.VideoWriter(
+                str(path), cv2.VideoWriter_fourcc(*"mp4v"), fps, (w, h)
+            )
             for f in frames:
                 vw.write(f)
             vw.release()

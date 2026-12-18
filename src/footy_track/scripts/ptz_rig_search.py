@@ -46,8 +46,13 @@ def _code_sha() -> str | None:
     if os.environ.get("PTZ_CODE_SHA"):
         return os.environ["PTZ_CODE_SHA"]
     try:
-        return subprocess.run(["git", "rev-parse", "HEAD"], cwd=Path(__file__).parent, capture_output=True, text=True,
-                              check=True).stdout.strip()
+        return subprocess.run(
+            ["git", "rev-parse", "HEAD"],
+            cwd=Path(__file__).parent,
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.strip()
     except Exception:  # noqa: BLE001 (a git archive export has no .git)
         return None
 
@@ -65,23 +70,58 @@ def cpu_seconds() -> float:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--match", required=True, help="footy_data dir name, e.g. arsenal_mancity")
-    ap.add_argument("--video-dir", required=True, type=Path, help="dir with the segment mp4s named as in segments.json")
+    ap.add_argument(
+        "--match", required=True, help="footy_data dir name, e.g. arsenal_mancity"
+    )
+    ap.add_argument(
+        "--video-dir",
+        required=True,
+        type=Path,
+        help="dir with the segment mp4s named as in segments.json",
+    )
     ap.add_argument("--segments-json", required=True, type=Path)
-    ap.add_argument("--work-dir", required=True, type=Path, help="resumable cache (masks, anchors)")
+    ap.add_argument(
+        "--work-dir", required=True, type=Path, help="resumable cache (masks, anchors)"
+    )
     ap.add_argument("--out-dir", required=True, type=Path)
-    ap.add_argument("--prior", type=Path, default=rs.GENERIC_PRIOR, help="generic rig prior (never a GT-fitted rig)")
+    ap.add_argument(
+        "--prior",
+        type=Path,
+        default=rs.GENERIC_PRIOR,
+        help="generic rig prior (never a GT-fitted rig)",
+    )
     ap.add_argument("--stem", default=None, help="rig file stem; default <match>_ms")
-    ap.add_argument("--grid", choices=["emirates", "vitality"], default="emirates",
-                    help="lines-only anchor grid of the ground's camera (vitality = the lower Bournemouth camera)")
-    ap.add_argument("--pose-prior-from", type=Path, default=None,
-                    help="rig JSON whose info.pose_prior (recovery band + side_cx_m variants) is copied into the fitted rig; "
-                         "marked in rig_search.json (indirect input)")
-    ap.add_argument("--segments", default="", help="comma-separated segment indices (default all); smoke tests")
+    ap.add_argument(
+        "--grid",
+        choices=["emirates", "vitality"],
+        default="emirates",
+        help="lines-only anchor grid of the ground's camera (vitality = the lower Bournemouth camera)",
+    )
+    ap.add_argument(
+        "--pose-prior-from",
+        type=Path,
+        default=None,
+        help="rig JSON whose info.pose_prior (recovery band + side_cx_m variants) is copied into the fitted rig; "
+        "marked in rig_search.json (indirect input)",
+    )
+    ap.add_argument(
+        "--segments",
+        default="",
+        help="comma-separated segment indices (default all); smoke tests",
+    )
     ap.add_argument("--rel-tol", type=float, default=rs.REL_TOL)
     ap.add_argument("--n-iter", type=int, default=rs.N_ITER)
-    ap.add_argument("--min-units", type=int, default=rs.MIN_UNITS, help="fewest anchored segments to accept")
-    ap.add_argument("--no-abort", action="store_true", help="write the rig even when assess_search would abort")
+    ap.add_argument(
+        "--min-units",
+        type=int,
+        default=rs.MIN_UNITS,
+        help="fewest anchored segments to accept",
+    )
+    ap.add_argument(
+        "--no-abort",
+        action="store_true",
+        help="write the rig even when assess_search would abort",
+    )
     a = ap.parse_args(argv)
 
     t_wall, cpu0 = time.time(), cpu_seconds()
@@ -97,8 +137,12 @@ def main(argv: list[str] | None = None) -> int:
         sg = {**raw, "path": a.video_dir / raw["file"]}
         if sg["path"].exists() and (not want or int(sg["index"]) in want):
             segs.append(sg)
-    key = "bmth" if a.grid == "vitality" else a.match  # shared_anchor picks the Vitality grid by this key
-    T.log(f"{len(segs)} segments of {a.match}; prior {a.prior.name} C {prior.C.tolist()} k1 {prior.k1}")
+    key = (
+        "bmth" if a.grid == "vitality" else a.match
+    )  # shared_anchor picks the Vitality grid by this key
+    T.log(
+        f"{len(segs)} segments of {a.match}; prior {a.prior.name} C {prior.C.tolist()} k1 {prior.k1}"
+    )
 
     def log(*x):
         T.log(f"[cpu {cpu_seconds() - cpu0:.0f}s]", *x)
@@ -115,35 +159,61 @@ def main(argv: list[str] | None = None) -> int:
             n += 1
             if n % 5 == 0:
                 _atomic_json(sp, store)
-                log(f"  {len(store)} frames, {sum(v.get('ok', False) for v in store.values())} anchored")
+                log(
+                    f"  {len(store)} frames, {sum(v.get('ok', False) for v in store.values())} anchored"
+                )
     _atomic_json(sp, store)
-    units, unit_seg = [], []  # one single-frame unit per anchored segment (uid = position; seg index kept for the report)
+    units, unit_seg = (
+        [],
+        [],
+    )  # one single-frame unit per anchored segment (uid = position; seg index kept for the report)
     for sg in segs:
         for u in T.shared_units(key, [sg], store, a.work_dir, 1):
             units.append(replace(u, uid=len(units)))
             unit_seg.append(int(sg["index"]))
     log(f"{len(units)} anchored units from {len(segs)} segments")
 
-    contaminated = False  # nothing in this run comes from hand labels; see ``indirect_inputs``
+    contaminated = (
+        False  # nothing in this run comes from hand labels; see ``indirect_inputs``
+    )
     res: dict = {
-        "schema": 1, "match": a.match, "status": "ok", "contaminated": contaminated, "stem": stem,
+        "schema": 1,
+        "match": a.match,
+        "status": "ok",
+        "contaminated": contaminated,
+        "stem": stem,
         "inputs": {
-            "prior": str(a.prior), "prior_sha256": _sha256(a.prior), "prior_C": prior.C.tolist(), "prior_k1": prior.k1,
-            "segments_json_sha256": _sha256(a.segments_json), "n_segments": len(segs), "grid": a.grid,
-            "rel_tol": a.rel_tol, "n_iter": a.n_iter, "top_k": rs.TOP_K, "screen_stride": rs.SCREEN_STRIDE,
-            "free": ["Cx", "Cy", "Cz", "roll", "k1"], "code_sha": _code_sha(), "segments_filter": sorted(want),
+            "prior": str(a.prior),
+            "prior_sha256": _sha256(a.prior),
+            "prior_C": prior.C.tolist(),
+            "prior_k1": prior.k1,
+            "segments_json_sha256": _sha256(a.segments_json),
+            "n_segments": len(segs),
+            "grid": a.grid,
+            "rel_tol": a.rel_tol,
+            "n_iter": a.n_iter,
+            "top_k": rs.TOP_K,
+            "screen_stride": rs.SCREEN_STRIDE,
+            "free": ["Cx", "Cy", "Cz", "roll", "k1"],
+            "code_sha": _code_sha(),
+            "segments_filter": sorted(want),
         },
         "indirect_inputs": [],
-        "n_units": len(units), "n_anchored_ok": int(sum(v.get("ok", False) for v in store.values())),
+        "n_units": len(units),
+        "n_anchored_ok": int(sum(v.get("ok", False) for v in store.values())),
     }
     pose_prior = None
     if a.pose_prior_from:
         pose_prior = rs.load_json(a.pose_prior_from).get("info", {}).get("pose_prior")
         res["inputs"]["pose_prior_from"] = str(a.pose_prior_from)
-        res["indirect_inputs"].append({
-            "name": "pose_prior", "file": a.pose_prior_from.name,
-            "note": "tilt-vs-zoom band + side_cx_m, derived from solver outputs over the same match's segments (not hand labels), "
-                    "but those solves used the GT-fitted rig: a second-order dependence. Used by the recovery pass of weak segments only."})
+        res["indirect_inputs"].append(
+            {
+                "name": "pose_prior",
+                "file": a.pose_prior_from.name,
+                "note": "tilt-vs-zoom band + side_cx_m, derived from solver outputs over the same match's segments (not hand labels), "
+                "but those solves used the GT-fitted rig: a second-order dependence. Used by the recovery pass of weak segments only.",
+            }
+        )
 
     if len(units) < 3:
         res.update(status="aborted", reasons=[f"only {len(units)} anchored units"])
@@ -155,17 +225,37 @@ def main(argv: list[str] | None = None) -> int:
     free = ("Cx", "Cy", "Cz", "roll", "k1")
     t0 = time.time()
     shn, _, info = pt.fit_shared_multistart(
-        units, prior, T.PITCH, states_at=states_at, offsets=pt.seed_offsets(), top_k=rs.TOP_K,
-        screen_stride=rs.SCREEN_STRIDE, free=free, log=log, rel_tol=a.rel_tol, n_iter=a.n_iter)
+        units,
+        prior,
+        T.PITCH,
+        states_at=states_at,
+        offsets=pt.seed_offsets(),
+        top_k=rs.TOP_K,
+        screen_stride=rs.SCREEN_STRIDE,
+        free=free,
+        log=log,
+        rel_tol=a.rel_tol,
+        n_iter=a.n_iter,
+    )
     fit_s = time.time() - t0
     starts = info["starts"]
     finalists = [s for s in starts if "final_cost" in s]
-    why = rs.assess_search(len(units), len(segs), [s["final_C"] for s in finalists], a.min_units)
+    why = rs.assess_search(
+        len(units), len(segs), [s["final_C"] for s in finalists], a.min_units
+    )
     res.update(
-        C=shn.C.tolist(), roll_deg=float(np.degrees(shn.roll)), roll=float(shn.roll), k1=float(shn.k1),
-        cost=info["stage2"]["cost"], iters=info["stage2"].get("iters"), n_line_frames=info.get("n_line_frames"),
-        finalist_spread_m=rs.finalist_spread([s["final_C"] for s in finalists]), best_start=info["best_start"],
-        starts=starts, fit_wall_s=round(fit_s, 1))
+        C=shn.C.tolist(),
+        roll_deg=float(np.degrees(shn.roll)),
+        roll=float(shn.roll),
+        k1=float(shn.k1),
+        cost=info["stage2"]["cost"],
+        iters=info["stage2"].get("iters"),
+        n_line_frames=info.get("n_line_frames"),
+        finalist_spread_m=rs.finalist_spread([s["final_C"] for s in finalists]),
+        best_start=info["best_start"],
+        starts=starts,
+        fit_wall_s=round(fit_s, 1),
+    )
     if why and not a.no_abort:
         res.update(status="aborted", reasons=why, cpu_s=round(cpu_seconds() - cpu0, 1))
         _atomic_json(a.out_dir / "rig_search.json", res)
@@ -173,26 +263,54 @@ def main(argv: list[str] | None = None) -> int:
         return 3
 
     # --- 3. per-unit fixed-rig cost (design 2.2 (d)): poses re-optimised at the fitted rig, rig held
-    fitted = ptz.Rig(shn.C, shn.roll, float(shn.k1), prior.sigma_C, prior.pitch, prior.info)
+    fitted = ptz.Rig(
+        shn.C, shn.roll, float(shn.k1), prior.sigma_C, prior.pitch, prior.info
+    )
     unit_costs = []
     for u, si in zip(units, unit_seg, strict=True):
-        us = replace(u, states=pt.reseed_states(u.states, states_at, pt.Shared.from_rig(fitted)))
+        us = replace(
+            u, states=pt.reseed_states(u.states, states_at, pt.Shared.from_rig(fitted))
+        )
         _, _, inf = pt.fit_shared([us], fitted, T.PITCH, free=(), n_iter=15)
-        unit_costs.append({"segment": si, "frame": int(u.frames[0]), "cost": float(inf["stage2"]["cost"]),
-                           "n_line_frames": inf.get("n_line_frames")})
+        unit_costs.append(
+            {
+                "segment": si,
+                "frame": int(u.frames[0]),
+                "cost": float(inf["stage2"]["cost"]),
+                "n_line_frames": inf.get("n_line_frames"),
+            }
+        )
     res["unit_costs"] = unit_costs
     c = np.array([u["cost"] for u in unit_costs])
-    res["unit_cost_summary"] = {"median": float(np.median(c)), "p90": float(np.percentile(c, 90)), "max": float(c.max())}
+    res["unit_cost_summary"] = {
+        "median": float(np.median(c)),
+        "p90": float(np.percentile(c, 90)),
+        "max": float(c.max()),
+    }
 
-    doc = rs.rig_document(shn.C, shn.roll, shn.k1, prior_doc, pose_prior=pose_prior,
-                          source=f"{a.match} label-free multistart shared fit (E2) from {a.prior.name}; no GT-derived input")
+    doc = rs.rig_document(
+        shn.C,
+        shn.roll,
+        shn.k1,
+        prior_doc,
+        pose_prior=pose_prior,
+        source=f"{a.match} label-free multistart shared fit (E2) from {a.prior.name}; no GT-derived input",
+    )
     rig_path = a.out_dir / f"{stem}.json"
     _atomic_json(rig_path, doc)
-    res.update(rig_json=rig_path.name, rig_hash=rs.rig_hash(doc), rig_tag=rs.rig_tag(stem, doc), rig_doc=doc,
-               cpu_s=round(cpu_seconds() - cpu0, 1), wall_s=round(time.time() - t_wall, 1))
+    res.update(
+        rig_json=rig_path.name,
+        rig_hash=rs.rig_hash(doc),
+        rig_tag=rs.rig_tag(stem, doc),
+        rig_doc=doc,
+        cpu_s=round(cpu_seconds() - cpu0, 1),
+        wall_s=round(time.time() - t_wall, 1),
+    )
     _atomic_json(a.out_dir / "rig_search.json", res)  # last: the done marker
-    log(f"rig {res['rig_tag']}: C {np.round(shn.C, 2).tolist()} roll {res['roll_deg']:.3f} deg k1 {shn.k1:.4f}, "
-        f"{res['cpu_s']:.0f} CPU-s")
+    log(
+        f"rig {res['rig_tag']}: C {np.round(shn.C, 2).tolist()} roll {res['roll_deg']:.3f} deg k1 {shn.k1:.4f}, "
+        f"{res['cpu_s']:.0f} CPU-s"
+    )
     return 0
 
 

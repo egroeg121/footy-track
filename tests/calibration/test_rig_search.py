@@ -25,7 +25,9 @@ def test_assess_search_aborts_on_few_units_or_wild_finalists():
     ok = [[0.0, -66.0, 15.0], [1.0, -65.0, 16.0], [0.5, -67.0, 14.0]]
     assert rs.assess_search(89, 162, ok) == []
     assert "anchor" in rs.assess_search(10, 162, ok)[0]
-    assert rs.assess_search(40, 162, ok) and rs.assess_search(41, 162, ok) == []  # 25% of 162 = 40.5
+    assert (
+        rs.assess_search(40, 162, ok) and rs.assess_search(41, 162, ok) == []
+    )  # 25% of 162 = 40.5
     wild = [[0.0, -66.0, 15.0], [12.0, -66.0, 15.0]]
     assert any("disagree" in w for w in rs.assess_search(89, 162, wild + ok))
     assert rs.finalist_spread(wild) == pytest.approx(12.0)
@@ -34,27 +36,47 @@ def test_assess_search_aborts_on_few_units_or_wild_finalists():
 def test_rig_document_roundtrips_through_ptz_rig(tmp_path):
     prior = json.loads(rs.GENERIC_PRIOR.read_text())
     pp = {"pan_deg": [40.0, 145.0], "side_cx_m": [32.7, -32.7]}
-    doc = rs.rig_document([0.2, -66.1, 15.9], -0.002, 0.02, prior, source="test", pose_prior=pp)
+    doc = rs.rig_document(
+        [0.2, -66.1, 15.9], -0.002, 0.02, prior, source="test", pose_prior=pp
+    )
     p = tmp_path / "r.json"
     p.write_text(json.dumps(doc))
     rig = ptz.Rig.from_json(p)
     assert np.allclose(rig.C, [0.2, -66.1, 15.9]) and rig.k1 == pytest.approx(0.02)
     assert rig.info["pose_prior"]["side_cx_m"] == [32.7, -32.7]
-    assert "pose_prior" not in rs.rig_document([0, 0, 0], 0, 0.03, prior, source="t")["info"]
+    assert (
+        "pose_prior"
+        not in rs.rig_document([0, 0, 0], 0, 0.03, prior, source="t")["info"]
+    )
     assert rs.rig_hash(doc) == rs.rig_hash(json.loads(p.read_text()))  # deterministic
 
 
 def test_generic_prior_has_no_gt_derived_content():
     prior = json.loads(rs.GENERIC_PRIOR.read_text())
-    assert prior["C"] == [0.0, -63.0, 14.0] and prior["k1"] == 0.03 and "pose_prior" not in prior["info"]
+    assert (
+        prior["C"] == [0.0, -63.0, 14.0]
+        and prior["k1"] == 0.03
+        and "pose_prior" not in prior["info"]
+    )
 
 
 def _meta(d, cal, acc, **kw):
     d.mkdir(parents=True)
     np.savez(d / "calib_full.npz", frame=np.arange(2))
-    (d / "meta.json").write_text(json.dumps({"frames_decoded": 100, "calibrated_frac": cal, "accepted_frac": acc,
-                                             "anchors_ok": 3, "anchors_tried": 4, "cpu_s": 36.0, "code_sha": "abcdef0123456789",
-                                             **kw}))
+    (d / "meta.json").write_text(
+        json.dumps(
+            {
+                "frames_decoded": 100,
+                "calibrated_frac": cal,
+                "accepted_frac": acc,
+                "anchors_ok": 3,
+                "anchors_tried": 4,
+                "cpu_s": 36.0,
+                "code_sha": "abcdef0123456789",
+                **kw,
+            }
+        )
+    )
 
 
 def test_diagnostics_flags(tmp_path):
@@ -63,18 +85,40 @@ def test_diagnostics_flags(tmp_path):
     for i in range(5):  # five good segments
         _meta(t / f"m_seg{i:03d}@r-aaaaaaaa", 0.99, 0.95)
     _meta(t / "m_seg005@r-aaaaaaaa", 0.0, 0.0)  # uncalibrated
-    _meta(t / "m_seg006@r-aaaaaaaa", 0.9, 0.8, rig_variant="x+32.7", recovery={"used": True})  # other camera
+    _meta(
+        t / "m_seg006@r-aaaaaaaa",
+        0.9,
+        0.8,
+        rig_variant="x+32.7",
+        recovery={"used": True},
+    )  # other camera
     # seg007 missing
-    costs = [{"segment": i, "cost": 100.0 + i} for i in range(5)] + [{"segment": 6, "cost": 5000.0}]
-    rows = {r["segment"]: r for r in md.segment_diagnostics(segs, t, "m", "r-aaaaaaaa", costs)}
+    costs = [{"segment": i, "cost": 100.0 + i} for i in range(5)] + [
+        {"segment": 6, "cost": 5000.0}
+    ]
+    rows = {
+        r["segment"]: r
+        for r in md.segment_diagnostics(segs, t, "m", "r-aaaaaaaa", costs)
+    }
     assert rows[0]["flags"] == [] and rows[0]["anchors"] == "3/4"
     assert rows[5]["flags"] == ["uncalibrated"]
     assert set(rows[6]["flags"]) == {"recovered", "other_camera", "high_cost"}
     assert rows[7]["flags"] == ["missing"]
     s = md.summarise(list(rows.values()))
-    assert s["done"] == 7 and s["missing"] == 1 and s["flags"]["uncalibrated"]["segments"] == [5]
+    assert (
+        s["done"] == 7
+        and s["missing"] == 1
+        and s["flags"]["uncalibrated"]["segments"] == [5]
+    )
     assert s["cpu_h"] == pytest.approx(7 * 36 / 3600, abs=1e-3)
-    assert "other_camera" in md.render_markdown({"match": "m", "run_id": "r", "segments_summary": s, "segments": list(rows.values())})
+    assert "other_camera" in md.render_markdown(
+        {
+            "match": "m",
+            "run_id": "r",
+            "segments_summary": s,
+            "segments": list(rows.values()),
+        }
+    )
 
 
 def test_assess_search_min_units_override_for_a_single_video():
