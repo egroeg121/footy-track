@@ -538,21 +538,79 @@ def test_job_without_calibration_has_no_rig_stage_or_files(runner, video_path):
         runner.clip_file(job_id, "c000", "pitch_positions.jsonl")
 
 
-def test_unknown_ground_with_few_clips_falls_back_to_generic_and_says_why(
+def _estimated_rig():
+    return cb.RigChoice(
+        cb.RIG_DIR / "vitality.json", cb.ESTIMATED, None, False, "estimated in test"
+    )
+
+
+def _patch_video_search(monkeypatch, result):
+    seen = []
+
+    def fake(video, work_dir, **kw):
+        seen.append(video)
+        return result
+
+    monkeypatch.setattr(cb, "estimate_rig_from_video", fake)
+    return seen
+
+
+def test_unknown_ground_with_few_clips_estimates_the_rig_from_the_whole_upload(
     runner, video_path, monkeypatch
 ):
     _patch_solver(monkeypatch)
+    seen = _patch_video_search(
+        monkeypatch, (_estimated_rig(), {"status": "ok", "n_units": 9})
+    )
     job_id = _submit(runner, video_path, calibrate=True)  # no ground
     assert runner.wait_idle()
     job = runner.get(job_id)
-    assert job["rig"]["source"] == cb.GENERIC and job["rig"]["confidence"] == "low"
-    assert (
-        job["rig"]["search"]["status"] == "skipped"
-        and "at least" in job["rig"]["search"]["reasons"][0]
+    assert [v.name for v in seen] == ["input.mp4"]  # the source video, not a clip
+    assert job["rig"]["source"] == cb.ESTIMATED
+    assert job["rig"]["search"] == {"status": "ok", "n_units": 9, "method": "video"}
+    assert job["clips"][0]["summary"]["calibration"]["rig"]["source"] == cb.ESTIMATED
+
+
+def test_unknown_ground_falls_back_to_generic_when_the_video_search_aborts(
+    runner, video_path, monkeypatch
+):
+    _patch_solver(monkeypatch)
+    _patch_video_search(
+        monkeypatch, (None, {"status": "aborted", "reasons": ["too few anchors"]})
     )
+    job_id = _submit(runner, video_path, calibrate=True)
+    assert runner.wait_idle()
+    job = runner.get(job_id)
+    assert job["rig"]["source"] == cb.GENERIC and job["rig"]["confidence"] == "low"
+    assert job["rig"]["search"]["reasons"] == ["too few anchors"]
     assert all(
         c["summary"]["calibration"]["status"] == cb.LOW_CONFIDENCE for c in job["clips"]
     )
+
+
+def test_estimate_rig_off_runs_no_search(runner, video_path, monkeypatch):
+    _patch_solver(monkeypatch)
+    seen = _patch_video_search(monkeypatch, (_estimated_rig(), {"status": "ok"}))
+    job_id = _submit(runner, video_path, calibrate=True, estimate_rig=False)
+    assert runner.wait_idle()
+    job = runner.get(job_id)
+    assert not seen and job["rig"]["source"] == cb.GENERIC
+    assert job["rig"]["search"] is None
+
+
+def test_cancel_during_the_video_rig_search_cancels_the_job(
+    runner, video_path, monkeypatch
+):
+    _patch_solver(monkeypatch)
+
+    def cancelled_search(video, work_dir, *, cancel, **kw):
+        cancel.set()
+        raise RuntimeError("cancelled")
+
+    monkeypatch.setattr(cb, "estimate_rig_from_video", cancelled_search)
+    job_id = _submit(runner, video_path, calibrate=True)
+    assert runner.wait_idle()
+    assert runner.get(job_id)["status"] == "cancelled"
 
 
 def test_unknown_ground_estimates_the_rig_from_enough_clips(
@@ -581,7 +639,7 @@ def test_unknown_ground_estimates_the_rig_from_enough_clips(
     assert job["clips"][0]["summary"]["calibration"]["rig"]["source"] == cb.ESTIMATED
 
 
-def test_a_failed_rig_search_falls_back_to_generic_with_the_reason(
+def test_an_aborted_clip_search_falls_back_to_the_whole_video(
     runner, video_path, monkeypatch
 ):
     _patch_solver(monkeypatch)
@@ -592,12 +650,13 @@ def test_a_failed_rig_search_falls_back_to_generic_with_the_reason(
         "estimate_rig",
         lambda *a, **k: (None, {"status": "aborted", "reasons": ["too few anchors"]}),
     )
+    _patch_video_search(monkeypatch, (_estimated_rig(), {"status": "ok"}))
     job_id = _submit(runner, video_path, calibrate=True)
     assert runner.wait_idle()
     job = runner.get(job_id)
-    assert job["rig"]["source"] == cb.GENERIC and job["rig"]["search"]["reasons"] == [
-        "too few anchors"
-    ]
+    search = job["rig"]["search"]
+    assert job["rig"]["source"] == cb.ESTIMATED and search["method"] == "video"
+    assert search["clips_search"]["reasons"] == ["too few anchors"]
 
 
 def test_api_options_and_validation(runner, video_path, monkeypatch):

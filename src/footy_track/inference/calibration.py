@@ -23,9 +23,10 @@ Rigs (the fixed camera centre, roll and lens of a ground)
     reported as ``confidence: "low"``:
 
     * ``estimated``: ``estimate_rig`` fits the rig from the job's own clips (the label-free multi-start shared fit of
-      ``scripts/ptz_rig_search``: one confident frame per clip, needs >= ``rig_search.MIN_UNITS`` anchored clips);
-    * ``generic_prior``: ``camera_rigs/generic_gantry_prior_v2.json`` (a guessed gantry), used when there are too few
-      clips to estimate. Its fit is checked only by the line F1 above.
+      ``scripts/ptz_rig_search``: one confident frame per clip, needs >= ``rig_search.MIN_UNITS`` anchored clips), or
+      ``estimate_rig_from_video`` does the same from frames sampled across one video;
+    * ``generic_prior``: ``camera_rigs/generic_gantry_prior_v2.json`` (a guessed gantry), used when the estimate is
+      switched off or gives no rig. Its fit is checked only by the line F1 above.
 
     The per-frame quality is the same in every mode, so a rig that does not fit the ground shows up as low ``q``, but a
     wrong rig with a lucky fit can still look fine: that is why the summary carries the rig source next to the numbers.
@@ -252,7 +253,7 @@ def estimate_rig(
     ):
         return None, summary
     note = (
-        f"rig estimated from {rep.get('n_units')} confident frames of this job's own clips (label-free); "
+        f"rig estimated from {rep.get('n_units')} confident frames of this footage (label-free); "
         f"finalist spread {rep.get('finalist_spread_m', float('nan')):.1f} m"
     )
     return RigChoice(out / f"{stem}.json", ESTIMATED, None, False, note), summary
