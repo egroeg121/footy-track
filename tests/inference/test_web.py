@@ -68,7 +68,11 @@ def test_upload_to_results_flow(client, video_path):
         f"/infer/jobs/{job_id}",
         "/infer/static/infer.js",
     ):
-        assert client.get(path).status_code == 200
+        res = client.get(path)
+        assert res.status_code == 200
+        assert (
+            res.headers["cache-control"] == "no-cache"
+        )  # no stale script after an update
     page = client.get(f"/infer/jobs/{job_id}").text
     assert "recall about 0.6" in page and "no team" in page and "restart" in page
 
