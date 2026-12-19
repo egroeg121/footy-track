@@ -1249,7 +1249,7 @@ Rigs exist for Emirates and Vitality only. The summary says which was used:</p>
 </tr>
 <tr>
 <td><code>estimated</code></td>
-<td>Fitted from the job's own clips by the label-free rig search (<code>ptz_rig_search</code>); needs at least 20 anchored clips. Web jobs only.</td>
+<td>Fitted from the job's own footage by the label-free rig search (<code>ptz_rig_search</code>), no ground needed. The CLI samples up to 40 frames across the whole video (<code>--no-estimate-rig</code> to skip). Web jobs first use the job's clips (4 or more); with fewer, or if that search gives no rig, they sample the whole upload like the CLI (pre-cut jobs only when they have a single clip). Needs 20 anchored units for 20+ clips, scaled down to a quarter of the clips (min 3; 8 for a single video). About 3 min of CPU for 40 frames.</td>
 <td>low</td>
 </tr>
 <tr>
@@ -1262,7 +1262,7 @@ Rigs exist for Emirates and Vitality only. The summary says which was used:</p>
 <p>A ground without a rig is never guessed from the pictures. Low-confidence rigs give status
 <code>low_confidence</code>, and the position sigma is multiplied by 2.5. Of the held-out matches only
 <code>arsenal_nottinghamforest</code> has a rig (Emirates); the other eight (<code>-2026-27</code> matches at other grounds)
-run as <code>estimated</code> (web, enough clips) or <code>generic</code>.</p>
+run as <code>estimated</code>, or <code>generic</code> when the search gives no rig.</p>
 <h3 id="per-frame-quality">Per-frame quality<a class="headerlink" href="#per-frame-quality" title="Permanent link">&para;</a></h3>
 <p>Quality <code>q</code> is the lower line-F1 (rendered pitch lines against detected lines) of the evidence frames on
 either side of a frame. States: <code>accepted</code> (q &gt;= 0.5), <code>unconfirmed</code> (0.3 &lt;= q &lt; 0.5, still projected

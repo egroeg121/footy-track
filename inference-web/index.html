@@ -1527,7 +1527,8 @@ curl<span class="w"> </span>http://host:8080/infer/api/jobs/&lt;id&gt;
 <p>Tick "Pitch positions" on the upload page (or pass <code>calibrate=true&amp;ground=emirates|vitality|auto</code> to
 <code>POST /infer/api/jobs</code> and <code>/api/demo</code>; <code>POST /infer/api/heldout/&lt;key&gt;</code> takes <code>calibrate</code>, <code>ground</code> (default
 <code>auto</code>, taken from the match name) and <code>estimate_rig</code>). An unknown <code>ground</code> is a 400. The job gets a "Camera
-rig" stage: a known ground, else a rig estimated from the job's own clips (at least 20 clips, label-free),
+rig" stage: a known ground, else a rig estimated label-free from the footage (the job's clips when there are 4 or
+more, otherwise, or if that gives no rig, frames from across the whole upload; no ground needed, adds a few minutes),
 else the generic prior. Each clip then shows a calibrating phase. The rig and its confidence are shown on
 the results page and in <code>job.json</code> (<code>rig</code>).</p>
 <p>The results page gets a "Pitch view" next to the video: a top-down 2D pitch and an orbitable 3D pitch
