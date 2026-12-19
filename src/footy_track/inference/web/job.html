@@ -271,7 +271,7 @@ function showClip(c) {
   if (c.status === "done") {
     const cal = s && s.calibration && s.calibration.status !== "failed" && s.calibration.status !== "off";
     for (const n of ["overlay.mp4", ...(hasPreview(c.id) ? ["overlay_preview.mp4"] : []), "clip.mp4", "detections.jsonl", "tracklets.jsonl", "ball_track.jsonl", "summary.json",
-        ...(cal ? ["calibration.json", "calibration_frames.jsonl", "pitch_positions.jsonl"] : [])]) {
+        ...(cal ? ["calibration.json", "calibration_frames.jsonl", "pitch_positions.jsonl"] : []), ...(s && s.teams ? ["teams.json"] : [])]) {
       dl.append(el("a", { class: "btn secondary", href: clipUrl(c, n), download: c.id + "_" + n }, n));
     }
   }

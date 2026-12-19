@@ -47,6 +47,7 @@ from __future__ import annotations
 
 import collections
 import json
+import logging
 import subprocess
 import time
 from collections.abc import Callable, Iterator
@@ -67,6 +68,7 @@ from footy_track.ball_trackers.detection_tracker import (
 from footy_track.ball_trackers.factory import make_ball_tracker
 from footy_track.constants import BALL_TAG, IN_PLAY_BALL_TAG
 from footy_track.device import pick_device
+from footy_track.inference.overlay_lines import draw_pitch_lines, load_cameras
 from footy_track.schema import FrameDetections
 from footy_track.scripts.track_detections import (
     DEFAULT_LABELS,
@@ -77,6 +79,7 @@ from footy_track.scripts.track_detections import (
 from footy_track.utils import get_project_root
 
 BALL_LABELS = (IN_PLAY_BALL_TAG, BALL_TAG)
+logger = logging.getLogger(__name__)
 
 
 class FrameDetector(Protocol):
@@ -215,8 +218,15 @@ def write_overlay(
     ball: list[BallPoint],
     fps: float,
     trail: int = 15,
+    *,
+    cameras: tuple[dict, dict | None] | None = None,
+    occluders: list[dict] | None = None,
 ) -> None:
-    """Re-read the processed frames and draw players, referees and the ball."""
+    """Re-read the processed frames and draw players, referees and the ball.
+
+    ``cameras`` (:func:`overlay_lines.load_cameras`) adds the found pitch lines, underneath; ``occluders``
+    (detection rows) are what, besides the tracklets and the ball, stands in front of them.
+    """
     cap = cv2.VideoCapture(str(video))
     width = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
     height = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
@@ -228,10 +238,21 @@ def write_overlay(
         by_frame[row["frame_index"]].append(row)
     ball_by_frame = {p.frame_index: p for p in ball}
     wanted = set(frame_indices)
+    homographies, distortion = cameras or ({}, None)
+    hidden: dict[int, list[dict]] = collections.defaultdict(list)
+    for row in [*(occluders or []), *tracklets]:
+        if row.get("confidence") is None or row["confidence"] >= 0.3:
+            hidden[row["frame_index"]].append(row["bbox"])
     history: list[tuple[int, int]] = []
     for index, frame in iter_frames(cap, frame_indices[0], None, 1):
         if index not in wanted:
             continue
+        if index in homographies:
+            boxes = hidden[index]
+            p = ball_by_frame.get(index)
+            if p is not None and p.x is not None:
+                boxes = [*boxes, {"x": p.x, "y": p.y, "w": p.w, "h": p.h}]
+            draw_pitch_lines(frame, homographies[index], distortion, boxes)
         for row in by_frame[index]:
             b = row["bbox"]
             p1 = (int(b["x"] * width), int(b["y"] * height))
@@ -322,6 +343,20 @@ def _calibrate_and_project(
     return cal.summary, pitch
 
 
+def _teams(video: Path, out_dir: Path, reference: dict | None) -> dict | None:
+    """Team colours (``teams.json``, ``team`` on the pitch objects). Never raises: they are a decoration."""
+    from footy_track.inference.teams import backfill_clip  # noqa: PLC0415
+
+    try:
+        result = backfill_clip(video, out_dir, reference)
+    except Exception:  # noqa: BLE001 - tracking and positions stay valid without teams
+        logger.exception("team assignment failed for %s", video.name)
+        return None
+    if result:
+        result.pop("tracks")  # per track: in teams.json
+    return result
+
+
 def run_inference(  # noqa: PLR0915
     video: Path,
     out_dir: Path,
@@ -333,11 +368,13 @@ def run_inference(  # noqa: PLR0915
     source_tag: str = "rtdetr",
     rig=None,
     on_phase: Callable[[str], None] | None = None,
+    team_reference: dict | None = None,
 ) -> dict:
     """Run the whole pipeline on ``video`` and write its outputs to ``out_dir``.
 
     ``rig``: a :class:`footy_track.inference.calibration.RigChoice` to calibrate with (the job runner passes the rig it
     estimated from the job's clips); default: resolved from ``config.rig_json`` / ``config.ground``.
+    ``team_reference``: ``summary["teams"]`` of an earlier clip of the same match, so team A stays team A.
     Returns the ``summary.json`` dict.
     """
     config = config or InferenceConfig()
@@ -419,6 +456,7 @@ def run_inference(  # noqa: PLR0915
     _write_jsonl(out_dir / "ball_track.jsonl", [p.to_row() for p in ball])
 
     calibration_block, pitch_block, calib_s = None, None, None
+    teams_block = None
     if config.calibrate and frame_indices:
         t_cal = time.time()
         if on_phase:
@@ -427,11 +465,14 @@ def run_inference(  # noqa: PLR0915
             video, out_dir, tracklets, ball, frame_indices, fps, config, rig
         )
         calib_s = round(time.time() - t_cal, 2)
+        teams_block = _teams(video, out_dir, team_reference)
 
     if config.overlay and frame_indices:
+        lines = calibration_block and calibration_block.get("status") != "failed"
         write_overlay(
             video, out_dir / "overlay.mp4", frame_indices, tracklets, ball,
             fps / config.stride,
+            cameras=load_cameras(out_dir) if lines else None, occluders=rows,
         )  # fmt: skip
 
     summary = {
@@ -457,5 +498,6 @@ def run_inference(  # noqa: PLR0915
         summary["calibration"] = calibration_block
         summary["pitch"] = pitch_block
         summary["calibrate_seconds"] = calib_s
+        summary["teams"] = teams_block
     (out_dir / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
     return summary
