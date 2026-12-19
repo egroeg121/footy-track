@@ -296,22 +296,21 @@ def estimate_rig_from_video(
             )
         }
     )
+    # start clean: samples and cached anchors left by an earlier video in the same folder would be silently reused
+    shutil.rmtree(work_dir, ignore_errors=True)
     clips_dir = work_dir / "samples"
-    clips_dir.mkdir(parents=True, exist_ok=True)
+    clips_dir.mkdir(parents=True)
     clips = []
     for i, t in enumerate(ts):
         path = clips_dir / f"s{i:03d}.mp4"
-        if not path.exists():
-            cap.set(cv2.CAP_PROP_POS_FRAMES, t - 1)
-            frames = [f for f in (cap.read()[1] for _ in range(3)) if f is not None]
-            if len(frames) < 3:
-                continue
-            vw = cv2.VideoWriter(
-                str(path), cv2.VideoWriter_fourcc(*"mp4v"), fps, (w, h)
-            )
-            for f in frames:
-                vw.write(f)
-            vw.release()
+        cap.set(cv2.CAP_PROP_POS_FRAMES, t - 1)
+        frames = [f for f in (cap.read()[1] for _ in range(3)) if f is not None]
+        if len(frames) < 3:
+            continue
+        vw = cv2.VideoWriter(str(path), cv2.VideoWriter_fourcc(*"mp4v"), fps, (w, h))
+        for f in frames:
+            vw.write(f)
+        vw.release()
         clips.append((path.name, path, 3))
     cap.release()
     return estimate_rig(
