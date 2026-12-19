@@ -87,6 +87,7 @@ OPTIONAL_CLIP_FILES = {
     "calibration.json": ("out", "calibration.json"),
     "calibration_frames.jsonl": ("out", "calibration_frames.jsonl"),
     "pitch_positions.jsonl": ("out", "pitch_positions.jsonl"),
+    "teams.json": ("out", "teams.json"),
 }
 
 QUEUED, RUNNING, DONE, FAILED, CANCELLED = (
@@ -1277,6 +1278,7 @@ class JobRunner:
                 source_tag=handle.source_tag,
                 rig=rig,
                 on_phase=on_phase,
+                team_reference=job.get("team_reference"),
             )
             clip["phase"] = None
             overlay = (
@@ -1295,6 +1297,9 @@ class JobRunner:
             (out_dir / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
 
             def ok(_j: dict) -> None:
+                # the first clip with two kits names the teams for the rest of the job
+                if summary.get("teams"):
+                    _j.setdefault("team_reference", summary["teams"])
                 clip.update(
                     status=DONE,
                     seconds=round(time.time() - t0, 2),

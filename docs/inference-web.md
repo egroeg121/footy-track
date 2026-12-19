@@ -197,8 +197,10 @@ the results page and in `job.json` (`rig`).
 
 The results page gets a "Pitch view" next to the video: a top-down 2D pitch and an orbitable 3D pitch
 (Three.js r147, vendored in `inference/web/vendor/`, no CDN), both following the video time (in the full
-video view, the time inside the chosen clip). Players are blue, referees orange, the ball yellow with a
-short trail. The ring under a person is the position uncertainty. A dashed ball means its height is
+video view, the time inside the chosen clip). Players are drawn in their team's kit colour (grey when
+unsure; all blue on results without `teams.json`), referees orange, the ball yellow with a short trail.
+The dashed outline is the part of the pitch the camera sees; the corner of the 2D view counts players
+and referees. The overlay video shows the found pitch lines behind the people. The ring under a person is the position uncertainty. A dashed ball means its height is
 unknown; an airborne ball has a shadow dot and a stick labelled `z +- sigma`. A banner states the
 calibration state of the current frame and calls out a low-confidence rig. All asset and data URLs are
 under `/infer/static/...` and `/infer/api/...`, so it works through the labeller `/infer` proxy. Data per

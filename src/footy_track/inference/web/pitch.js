@@ -4,6 +4,43 @@
 // All user-controlled text goes through textContent. See docs/inference-web.md.
 const PITCH_L = 105, PITCH_W = 68;
 const TRAIL = 16;
+const ASPECT = 16 / 9;  // of the lens model, as footy_track.calibration.geometry
+const VIEW_MARGIN = 3.8;  // metres round the pitch the camera outline is clipped to (fits the 2D canvas)
+const PLAYER_BLUE = "#3aa0ff", REF_AMBER = "#ffb020", UNKNOWN_GREY = "#b8b8b8";
+
+// Sutherland-Hodgman: the part of polygon ``pts`` where f(p) >= 0, f linear in p's coordinates.
+function clipPolygon(pts, f) {
+  const out = [];
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[i], b = pts[(i + 1) % pts.length], fa = f(a), fb = f(b);
+    if (fa >= 0) out.push(a);
+    if ((fa >= 0) !== (fb >= 0)) { const t = fa / (fa - fb); out.push(a.map((v, k) => v + t * (b[k] - v))); }
+  }
+  return out;
+}
+
+// The pitch area a camera sees, as a polygon in metres: the image border (sampled, undistorted with k1) through H
+// (normalised undistorted image -> pitch), cut at the horizon and then to the pitch plus a margin.
+function viewOutline(H, k1) {
+  const border = [], n = 24;
+  for (let i = 0; i < n; i++) border.push([i / n, 0]);
+  for (let i = 0; i < n; i++) border.push([1, i / n]);
+  for (let i = 0; i < n; i++) border.push([1 - i / n, 1]);
+  for (let i = 0; i < n; i++) border.push([0, 1 - i / n]);
+  const und = border.map(([u, v]) => {
+    const dx = (u - 0.5) * 2, dy = (v - 0.5) * 2 / ASPECT, s = 1 / (1 + (k1 || 0) * (dx * dx + dy * dy));
+    return [0.5 + dx * s / 2, 0.5 + dy * s * ASPECT / 2];
+  });
+  // H is scaled so that visible ground has w > 0; w <= 0 is at or above the horizon
+  const eps = 1e-6 * Math.hypot(...H);
+  let poly = clipPolygon(und, ([u, v]) => H[6] * u + H[7] * v + H[8] - eps).map(([u, v]) => {
+    const w = H[6] * u + H[7] * v + H[8];
+    return [(H[0] * u + H[1] * v + H[2]) / w, (H[3] * u + H[4] * v + H[5]) / w];
+  });
+  const X = PITCH_L / 2 + VIEW_MARGIN, Y = PITCH_W / 2 + VIEW_MARGIN;
+  for (const f of [(p) => X - p[0], (p) => X + p[0], (p) => Y - p[1], (p) => Y + p[1]]) poly = clipPolygon(poly, f);
+  return poly.length >= 3 ? poly : null;
+}
 const STATE_TEXT = {
   accepted: "calibration confirmed by the pitch lines",
   unconfirmed: "calibration NOT confirmed by the pitch lines here: positions are rough",
@@ -19,7 +56,7 @@ const STATUS_TEXT = {
 class PitchView {
   constructor(box2d, box3d, note) {
     this.c2 = box2d; this.c3 = box3d; this.note = note;
-    this.rows = []; this.cal = null; this.cur = -1; this.fps = 25; this.t0 = 0;
+    this.rows = []; this.cal = null; this.teams = null; this.views = new Map(); this.cur = -1; this.fps = 25; this.t0 = 0;
     this.cache = new Map(); this.key = null; this.gl = null; this.pool = new Map();
     this.canvas = el("canvas", { width: 840, height: 560 });
     this.c2.replaceChildren(this.canvas);
@@ -34,15 +71,19 @@ class PitchView {
     let entry = this.cache.get(key);
     if (!entry) {
       entry = (async () => {
-        const [cr, pr] = await Promise.all([fetch(baseUrl + "/calibration.json"), fetch(baseUrl + "/pitch_positions.jsonl")]);
+        const [cr, pr, fr, tr] = await Promise.all(["calibration.json", "pitch_positions.jsonl",
+          "calibration_frames.jsonl", "teams.json"].map((n) => fetch(baseUrl + "/" + n)));
+        const lines = async (r) => r.ok ? (await r.text()).split("\n").filter(Boolean).map((l) => JSON.parse(l)) : [];
         const cal = cr.ok ? await cr.json() : null;
-        const rows = pr.ok ? (await pr.text()).split("\n").filter(Boolean).map((l) => JSON.parse(l)) : [];
-        return { cal, rows };
+        const views = new Map((await lines(fr)).filter((c) => c.H).map((c) => [c.frame_index, c.H]));
+        return { cal, rows: await lines(pr), views, teams: tr.ok ? await tr.json() : null };
       })();
       this.cache.set(key, entry);
     }
-    const { cal, rows } = await entry;
+    const { cal, rows, views, teams } = await entry;
     if (this.key !== key) return false;
+    this.views = views; this.teams = teams;
+    if (this.gl) { for (const g of this.pool.values()) this.gl.scene.remove(g); this.pool.clear(); }
     this.cal = cal; this.rows = rows; this.fps = fps || 25; this.cur = -1;
     this.t0 = rows.length ? rows[0].frame_index : 0;
     this.buildGL();
@@ -75,6 +116,47 @@ class PitchView {
   }
 
   row(back = 0) { return this.rows[Math.max(this.cur - back, 0)]; }
+
+  teamOf(o) {  // "A", "B" or null
+    if (o.kind !== "player" || !this.teams) return null;
+    return o.team || this.teams.tracks[o.id] || null;
+  }
+
+  colourOf(o) {
+    if (o.kind === "referee") return REF_AMBER;
+    if (!this.teams) return PLAYER_BLUE;
+    const t = this.teamOf(o);
+    return t ? this.teams.teams[t].colour : UNKNOWN_GREY;
+  }
+
+  outline(r) {  // of the camera's view of this row's frame, or null
+    const H = r && this.views.get(r.frame_index);
+    return H ? viewOutline(H, this.cal && this.cal.rig && this.cal.rig.k1) : null;
+  }
+
+  // [colour, text] per group of people drawn on this row
+  counts(r) {
+    const drawn = r.objects.filter((o) => o.x != null), players = drawn.filter((o) => o.kind === "player");
+    const refs = [REF_AMBER, "Refs " + (drawn.length - players.length)];
+    if (!this.teams) return [[PLAYER_BLUE, "Players " + players.length], refs];
+    const n = (t) => players.filter((o) => this.teamOf(o) === t).length;
+    return [...["A", "B"].map((t) => [this.teams.teams[t].colour, t + " " + n(t)]), [UNKNOWN_GREY, "? " + n(null)], refs];
+  }
+
+  drawCounter(ctx, r) {  // bottom right corner; doubles as the legend
+    const items = this.counts(r);
+    ctx.font = "bold 20px sans-serif";
+    const width = items.reduce((s, [, text]) => s + ctx.measureText(text).width + 36, 8);
+    let x = this.canvas.width - width - 8; const y = this.canvas.height - 40;
+    ctx.fillStyle = "rgba(0,0,0,.65)"; ctx.fillRect(x, y, width, 32);
+    x += 10;
+    for (const [colour, text] of items) {
+      ctx.fillStyle = colour; ctx.beginPath(); ctx.arc(x + 7, y + 16, 7, 0, 7); ctx.fill();
+      ctx.strokeStyle = "#fff"; ctx.lineWidth = 1.5; ctx.stroke();
+      ctx.fillStyle = "#fff"; ctx.fillText(text, x + 20, y + 6);
+      x += ctx.measureText(text).width + 36;
+    }
+  }
 
   // ---------------------------------------------------------------- 2D
   px(x, y) { const m = 30, w = this.canvas.width - 2 * m, h = this.canvas.height - 2 * m;
@@ -122,19 +204,27 @@ class PitchView {
       return;
     }
     const scale = this.px(0, 0)[2];
+    const view = this.outline(r);
+    if (view) {
+      ctx.strokeStyle = "rgba(255,255,255,.75)"; ctx.lineWidth = 2; ctx.setLineDash([9, 7]); ctx.beginPath();
+      view.forEach((p, i) => { const [x, y] = this.px(p[0], p[1]); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); });
+      ctx.closePath(); ctx.stroke(); ctx.setLineDash([]);
+    }
     for (const o of r.objects) {
       if (o.x == null) continue;
       const [x, y] = this.px(o.x, o.y);
       const ref = o.kind === "referee", out = o.flag === "out_of_bounds";
       ctx.globalAlpha = out ? 0.35 : 1;
       if (o.sigma_m) { ctx.strokeStyle = "rgba(255,255,255,.4)"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, o.sigma_m * scale, 0, 7); ctx.stroke(); }
-      ctx.fillStyle = ref ? "#ffb020" : "#3aa0ff"; ctx.beginPath(); ctx.arc(x, y, 9, 0, 7); ctx.fill();
+      ctx.fillStyle = this.colourOf(o); ctx.beginPath(); ctx.arc(x, y, 9, 0, 7); ctx.fill();
+      ctx.strokeStyle = "#fff"; ctx.lineWidth = 2; ctx.stroke();  // dark kits must show on the grass
       ctx.fillStyle = "#fff"; ctx.font = "bold 18px sans-serif"; ctx.fillText((ref ? "ref " : "") + o.id, x + 11, y - 9);
       ctx.font = "bold 22px sans-serif";
       ctx.globalAlpha = 1;
     }
     this.drawBall2d(ctx, scale);
     ctx.fillStyle = state === "accepted" ? "#9be39b" : "#ffd27a"; ctx.fillText(STATE_TEXT[state], 12, 6);
+    this.drawCounter(ctx, r);
   }
 
   ballShown(r) {  // where to draw the ball and how
@@ -206,9 +296,11 @@ class PitchView {
     const ray = new T.Line(new T.BufferGeometry().setFromPoints([new T.Vector3(), new T.Vector3(0, 1, 0)]), new T.LineBasicMaterial({ color: 0xff5577, transparent: true, opacity: 0.45 }));
     const trail = new T.Line(new T.BufferGeometry(), new T.LineBasicMaterial({ color: 0xffe600 }));
     const unk = new T.Mesh(new T.RingGeometry(0.9, 1.1, 24), new T.MeshBasicMaterial({ color: 0xffd27a, side: T.DoubleSide })); unk.rotation.x = -Math.PI / 2;
-    scene.add(ball, shadow, stick, ray, trail, unk);
+    const view = new T.Line(new T.BufferGeometry(), new T.LineDashedMaterial({ color: 0xffffff, dashSize: 2, gapSize: 1.5, transparent: true, opacity: 0.7 }));
+    view.frustumCulled = false;  // its geometry changes every frame
+    scene.add(ball, shadow, stick, ray, trail, unk, view);
     const banner = el("div", { class: "pitch-banner hidden" }); this.c3.style.position = "relative"; this.c3.append(banner);
-    this.gl = { T, renderer, scene, cam, controls, ball, shadow, stick, ray, trail, unk, banner, rig };
+    this.gl = { T, renderer, scene, cam, controls, ball, shadow, stick, ray, trail, unk, view, banner, rig };
     this.pool = new Map();
     const loop = () => { if (!this.c3.isConnected) return; this.gl.controls.update(); this.gl.renderer.render(scene, cam); requestAnimationFrame(loop); };
     loop();
@@ -223,7 +315,7 @@ class PitchView {
 
   person(o) {
     const T = THREE, ref = o.kind === "referee", g = new T.Group();
-    const body = new T.Mesh(new T.CylinderGeometry(0.35, 0.35, 1.7, 12), new T.MeshLambertMaterial({ color: ref ? 0xffb020 : 0x3aa0ff }));
+    const body = new T.Mesh(new T.CylinderGeometry(0.35, 0.35, 1.7, 12), new T.MeshLambertMaterial({ color: this.colourOf(o) }));
     body.position.y = 0.85; g.add(body);
     const head = new T.Mesh(new T.SphereGeometry(0.22, 10, 8), new T.MeshLambertMaterial({ color: 0xe8c9a8 })); head.position.y = 1.85; g.add(head);
     const ring = new T.Mesh(new T.RingGeometry(0.98, 1, 32), new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.5, side: T.DoubleSide }));
@@ -245,12 +337,19 @@ class PitchView {
         const k = o.kind + o.id; seen.add(k);
         let g = this.pool.get(k); if (!g) { g = this.person(o); this.pool.set(k, g); }
         g.visible = true; g.position.set(o.x, 0, -o.y);
+        g.children[0].material.color.set(this.colourOf(o));
         const s = Math.max(o.sigma_m || 0.3, 0.3); g.userData.ring.scale.set(s, s, 1);
         g.children.forEach((c) => { if (c.material && c.material.color && c !== g.userData.ring) c.material.opacity = 1; });
         g.userData.out = o.flag === "out_of_bounds"; g.scale.setScalar(g.userData.out ? 0.6 : 1);
       }
     }
     for (const [k, g] of this.pool) if (!seen.has(k)) g.visible = false;
+    const outline = proj ? this.outline(r) : null;
+    gl.view.visible = !!outline;
+    if (outline) {
+      gl.view.geometry.setFromPoints([...outline, outline[0]].map(([x, y]) => new T.Vector3(x, 0.06, -y)));
+      gl.view.computeLineDistances();
+    }
     const s = proj ? this.ballShown(r) : null;
     for (const m of [gl.ball, gl.shadow, gl.stick, gl.unk, gl.ray, gl.trail]) m.visible = false;
     if (!s) return;
