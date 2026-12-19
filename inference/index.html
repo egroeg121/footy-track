@@ -1275,6 +1275,11 @@ frames{accepted, unconfirmed, low_quality, not_main_camera, no_calibration, acce
 projectable_frac}, quality{median_q}, solver{...}, seconds, cpu_seconds}</code>.</p>
 <p><code>calibration_frames.jsonl</code>, one row per frame: <code>{frame_index, state, q, pan_deg, tilt_deg, f_px, H[9]}</code>
 (<code>H</code> only for projectable frames; normalised undistorted image to pitch metres).</p>
+<p>With calibration on, players are also split into two teams by kit colour (<code>inference/teams.py</code>):
+<code>teams.json</code> is <code>{teams: {A, B: {colour, tracks}}, tracks: {track_id: A|B}, centres}</code>, player objects in
+<code>pitch_positions.jsonl</code> gain <code>team</code>, and unclear ones (goalkeepers, short tracklets) have none. The overlay video
+also shows the camera's pitch lines, behind the people (<code>inference/overlay_lines.py</code>). Finished jobs can get team
+colours without a re-run: <code>python -m footy_track.inference.teams --job-dir &lt;job&gt;</code>.</p>
 <p><code>pitch_positions.jsonl</code>, one row per frame: <code>{frame_index, t_s, cal, q, objects[], ball}</code>.</p>
 <ul>
 <li><code>objects[]</code>: <code>{id, kind: player|referee, x, y, sigma_m, in_pitch, flag}</code>. <code>(x, y)</code> is the foot point
