@@ -388,7 +388,8 @@ def create_router(  # noqa: PLR0915 - one flat list of routes
             True, description="unknown ground: estimate the rig from this match's clips"
         ),
         fresh: bool = Query(
-            False, description="recompute even if a finished result with the same options exists"
+            False,
+            description="recompute even if a finished result with the same options exists",
         ),
     ) -> dict:
         """Start a job on a held-out match from the server's own video (no upload).
@@ -499,11 +500,20 @@ def create_router(  # noqa: PLR0915 - one flat list of routes
         kind, key = prov["source"]["kind"], prov["source"].get("key")
         if kind == "heldout":
             source = _heldout_source(key)
-            options = _heldout_options(source, {**p, "ground": p["ground"] or ("unknown" if prov["params"]["calibrate"] else "auto")})
+            options = _heldout_options(
+                source,
+                {
+                    **p,
+                    "ground": p["ground"]
+                    or ("unknown" if prov["params"]["calibrate"] else "auto"),
+                },
+            )
             return {**_start_heldout(source, options, job_id), "reused": False}
         old = runner.input_file(job_id)
         if old is None:
-            raise HTTPException(409, "The input video of this job is no longer on disk.")
+            raise HTTPException(
+                409, "The input video of this job is no longer on disk."
+            )
         options = {
             "max_frames": p["max_frames"],
             "stride": p["stride"],
@@ -577,6 +587,16 @@ def create_app(
         )
     )
     app.mount("/infer/static", StaticFiles(directory=str(WEB_DIR)), name="infer-static")
+
+    @app.middleware("http")
+    async def revalidate_ui(request, call_next):
+        """Make browsers check for a newer page / script, so an update never leaves a stale script running."""
+        response = await call_next(request)
+        path = request.url.path
+        if path.startswith("/infer") and not path.startswith("/infer/api/"):
+            response.headers["Cache-Control"] = "no-cache"
+        return response
+
     app.state.runner = runner
 
     @app.get("/", include_in_schema=False)
