@@ -23,9 +23,10 @@ Rigs (the fixed camera centre, roll and lens of a ground)
     reported as ``confidence: "low"``:
 
     * ``estimated``: ``estimate_rig`` fits the rig from the job's own clips (the label-free multi-start shared fit of
-      ``scripts/ptz_rig_search``: one confident frame per clip, needs >= ``rig_search.MIN_UNITS`` anchored clips);
-    * ``generic_prior``: ``camera_rigs/generic_gantry_prior_v2.json`` (a guessed gantry), used when there are too few
-      clips to estimate. Its fit is checked only by the line F1 above.
+      ``scripts/ptz_rig_search``: one confident frame per clip, needs >= ``rig_search.MIN_UNITS`` anchored clips), or
+      ``estimate_rig_from_video`` does the same from frames sampled across one video;
+    * ``generic_prior``: ``camera_rigs/generic_gantry_prior_v2.json`` (a guessed gantry), used when the estimate is
+      switched off or gives no rig. Its fit is checked only by the line F1 above.
 
     The per-frame quality is the same in every mode, so a rig that does not fit the ground shows up as low ``q``, but a
     wrong rig with a lucky fit can still look fine: that is why the summary carries the rig source next to the numbers.
@@ -176,6 +177,7 @@ def estimate_rig(
     grid: str = "emirates",
     cancel: threading.Event | None = None,
     log=print,
+    min_units: int | None = None,
 ) -> tuple[RigChoice | None, dict]:
     """Fit a rig from the job's own clips (label-free multi-start shared fit, ``scripts/ptz_rig_search`` in a subprocess).
 
@@ -216,6 +218,8 @@ def estimate_rig(
         "--grid",
         grid,
     ]
+    if min_units is not None:
+        cmd += ["--min-units", str(min_units)]
     t0 = time.time()
     log(f"rig search over {len(segs)} of {n} clips")
     with (work_dir / "rig_search.log").open("wb") as lf:
@@ -249,10 +253,75 @@ def estimate_rig(
     ):
         return None, summary
     note = (
-        f"rig estimated from {rep.get('n_units')} confident frames of this job's own clips (label-free); "
+        f"rig estimated from {rep.get('n_units')} confident frames of this footage (label-free); "
         f"finalist spread {rep.get('finalist_spread_m', float('nan')):.1f} m"
     )
     return RigChoice(out / f"{stem}.json", ESTIMATED, None, False, note), summary
+
+
+def estimate_rig_from_video(
+    video: Path,
+    work_dir: Path,
+    *,
+    n_samples: int = 40,
+    start: int = 0,
+    cancel: threading.Event | None = None,
+    log=print,
+) -> tuple[RigChoice | None, dict]:
+    """Fit a rig from one video's own frames (no ground needed).
+
+    Samples up to ``n_samples`` frames evenly across the whole video, writes each as a 3-frame mini clip (the rig search
+    anchors the middle frame of a "segment") and runs the same label-free search as :func:`estimate_rig`, with the lower
+    ``rig_search.MIN_UNITS_SINGLE_VIDEO`` floor because the views come from one shot sequence. Returns ``(None, report)``
+    when the search aborts (the caller falls back to the generic prior)."""
+    import cv2  # noqa: PLC0415
+
+    from footy_track.calibration import rig_search  # noqa: PLC0415
+
+    cap = cv2.VideoCapture(str(video))
+    total = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
+    fps = cap.get(cv2.CAP_PROP_FPS) or 25.0
+    w, h = (
+        int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)),
+        int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT)),
+    )
+    if total < 6:
+        cap.release()
+        return None, {"status": "aborted", "reasons": ["video too short"]}
+    ts = sorted(
+        {
+            int(round(t))
+            for t in np.linspace(
+                start + 1, total - 2, min(n_samples, max(total - start - 2, 1))
+            )
+        }
+    )
+    # start clean: samples and cached anchors left by an earlier video in the same folder would be silently reused
+    shutil.rmtree(work_dir, ignore_errors=True)
+    clips_dir = work_dir / "samples"
+    clips_dir.mkdir(parents=True)
+    clips = []
+    for i, t in enumerate(ts):
+        path = clips_dir / f"s{i:03d}.mp4"
+        cap.set(cv2.CAP_PROP_POS_FRAMES, t - 1)
+        frames = [f for f in (cap.read()[1] for _ in range(3)) if f is not None]
+        if len(frames) < 3:
+            continue
+        vw = cv2.VideoWriter(str(path), cv2.VideoWriter_fourcc(*"mp4v"), fps, (w, h))
+        for f in frames:
+            vw.write(f)
+        vw.release()
+        clips.append((path.name, path, 3))
+    cap.release()
+    return estimate_rig(
+        clips,
+        work_dir,
+        name=video.stem,
+        max_clips=n_samples,
+        cancel=cancel,
+        log=log,
+        min_units=min(rig_search.MIN_UNITS_SINGLE_VIDEO, max(len(clips) // 4, 3)),
+    )
 
 
 @dataclass

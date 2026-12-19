@@ -8,8 +8,9 @@ time (there is one GPU) through these stages:
    loads the broadcast classifier), then reads the ``segments.json`` it writes.
 2. **track**: ``run_inference`` on every clip, with an overlay video. With the ``calibrate`` option this also
    calibrates the camera and projects players, referees and the ball onto the pitch (``inference/calibration.py``).
-   For a ground without a camera rig and at least ``rig_search.MIN_UNITS`` clips, a ``rig`` stage first estimates the
-   rig from the job's own clips; otherwise it falls back to the generic prior, flagged low confidence.
+   For a ground without a camera rig, a ``rig`` stage first estimates the rig from the job's own clips or, with too few
+   clips (or no result from them), from frames across the whole upload; the last fallback is the generic prior, flagged
+   low confidence.
 3. **stitch**: build ``full.mp4``, the whole upload in order, with the overlay on
    tracked clips and plain footage for everything the cutter dropped
    (``inference/stitch.py``). The timeline of tracked and skipped spans is kept in
@@ -64,6 +65,9 @@ from footy_track.inference.stitch import (
 from footy_track.schema import FrameDetections
 
 logger = logging.getLogger(__name__)
+
+#: fewest clips worth running the rig search on (the anchored-unit floor scales down with the clip count)
+MIN_CLIPS_FOR_RIG_SEARCH = 4
 
 JOB_ID_RE = re.compile(r"^[0-9a-f]{12}$")
 CLIP_ID_RE = re.compile(r"^c\d{3,5}$")
@@ -284,7 +288,14 @@ def make_chunk_segmenter(chunk_frames: int = 100, gap_frames: int = 0) -> Segmen
 
 # ------------------------------------------------------------------ provenance
 
-PARAM_KEYS = ("max_frames", "stride", "max_clips", "calibrate", "ground", "estimate_rig")
+PARAM_KEYS = (
+    "max_frames",
+    "stride",
+    "max_clips",
+    "calibrate",
+    "ground",
+    "estimate_rig",
+)
 
 
 def normalize_params(options: dict) -> dict:
@@ -326,13 +337,18 @@ def code_version() -> str | None:
     try:
         sha = subprocess.run(
             ["git", "-C", str(here), "rev-parse", "HEAD"],
-            capture_output=True, text=True, timeout=10, check=True,
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=True,
         ).stdout.strip()
         if not re.fullmatch(r"[0-9a-f]{40}", sha):
             return None
         dirty = subprocess.run(
             ["git", "-C", str(here), "diff", "--quiet", "HEAD"],
-            capture_output=True, timeout=10,
+            check=False,
+            capture_output=True,
+            timeout=10,
         ).returncode
         return sha + ("-dirty" if dirty else "")
     except (OSError, subprocess.SubprocessError):
@@ -826,9 +842,9 @@ class JobRunner:
             protected: set[str] = set()
             seen: set[str] = set()
             for j in fin:
-                key = ((j.get("provenance") or {}).get("source") or {}).get(
-                    "key"
-                ) or j["options"].get("source_key")
+                key = ((j.get("provenance") or {}).get("source") or {}).get("key") or j[
+                    "options"
+                ].get("source_key")
                 if j["status"] == DONE and key and key not in seen:
                     seen.add(key)
                     protected.add(j["id"])
@@ -837,7 +853,9 @@ class JobRunner:
                 doomed |= {j["id"] for j in fin[self.keep_jobs :]}
             if self.keep_days:
                 cutoff = _now() - self.keep_days * 86400
-                doomed |= {j["id"] for j in fin if (j["finished"] or j["created"]) < cutoff}
+                doomed |= {
+                    j["id"] for j in fin if (j["finished"] or j["created"]) < cutoff
+                }
             doomed -= protected
             for jid in doomed:
                 del self._jobs[jid]
@@ -1021,9 +1039,12 @@ class JobRunner:
             self._fail(job, str(exc))
 
     def _choose_rig(self, job: dict, clips: list[dict], clips_dir: Path, job_dir: Path):
-        """The camera rig of the job's ground: a known one by name, else estimated from the job's clips, else the
-        generic prior. Never raises except ``Cancelled``; the outcome is in ``job["rig"]`` (honest about which)."""
-        from footy_track.calibration import rig_search  # noqa: PLC0415
+        """The camera rig of the job's ground: a known one by name, else estimated from the footage, else the
+        generic prior. Never raises except ``Cancelled``; the outcome is in ``job["rig"]`` (honest about which).
+
+        The estimate first uses the job's clips (broadcast shots only) when there are enough of them; when there are
+        not, or that search gives no rig, it samples frames across the whole source video. Pre-cut jobs have no
+        source video, so only a lone pre-cut clip stands in for it."""
         from footy_track.inference import calibration as cb  # noqa: PLC0415
 
         stage = job["stages"]["rig"]
@@ -1032,45 +1053,9 @@ class JobRunner:
         self._update(job, lambda _j: stage.update(status=RUNNING))
         rig = cb.resolve_rig(opts.get("ground"), clip_hint=opts.get("source_key"))
         search = None
-        try:
-            if (
-                rig.source == cb.GENERIC
-                and len(clips) >= rig_search.MIN_UNITS
-                and opts.get("estimate_rig", True)
-            ):
-                files = [
-                    (
-                        f"{c['id']}.mp4",
-                        clips_dir / f"{c['id']}.mp4",
-                        int(c["frame_count"]),
-                    )
-                    for c in clips
-                ]
-                est, search = cb.estimate_rig(
-                    files,
-                    job_dir / "rig_work",
-                    name=f"job{job['id']}",
-                    cancel=self._cancel,
-                )
-                if est is not None:
-                    rig = est
-            elif rig.source == cb.GENERIC:
-                search = {
-                    "status": "skipped",
-                    "reasons": [
-                        f"only {len(clips)} clips; the rig search needs at least {rig_search.MIN_UNITS}"
-                    ],
-                }
-        except RuntimeError as exc:
-            if self._cancel.is_set():
-                raise Cancelled from None
-            search = {"status": "failed", "reasons": [str(exc)[:200]]}
-        except Exception as exc:  # noqa: BLE001 - fall back to the generic prior
-            logger.exception("rig search failed")
-            search = {
-                "status": "failed",
-                "reasons": [f"{type(exc).__name__}: {exc}"[:200]],
-            }
+        if rig.source == cb.GENERIC and opts.get("estimate_rig", True):
+            est, search = self._search_rig(job, clips, clips_dir, job_dir)
+            rig = est or rig
         brief = {**rig.brief(), "search": search}
         self._update(
             job,
@@ -1082,6 +1067,70 @@ class JobRunner:
             ),
         )
         return rig
+
+    def _search_rig(
+        self, job: dict, clips: list[dict], clips_dir: Path, job_dir: Path
+    ) -> tuple:
+        """``(rig or None, report)`` of the label-free rig search (see :meth:`_choose_rig`). The report is that of the
+        last search run; when both ran, the per-clip one is under ``"clips_search"``."""
+        from footy_track.calibration import rig_search  # noqa: PLC0415
+        from footy_track.inference import calibration as cb  # noqa: PLC0415
+
+        def attempt(search: Callable[[], tuple]) -> tuple:
+            if self._cancel.is_set():
+                raise Cancelled
+            try:
+                est, report = search()
+            except Exception as exc:  # noqa: BLE001 - fall back to the next option
+                if self._cancel.is_set():
+                    raise Cancelled from None
+                logger.exception("rig search failed")
+                reason = f"{type(exc).__name__}: {exc}"[:200]
+                return None, {"status": "failed", "reasons": [reason]}
+            return est, report
+
+        report = None
+        if len(clips) >= MIN_CLIPS_FOR_RIG_SEARCH:
+            files = [
+                (
+                    f"{c['id']}.mp4",
+                    clips_dir / f"{c['id']}.mp4",
+                    int(c["frame_count"]),
+                )
+                for c in clips
+            ]
+            est, report = attempt(
+                lambda: cb.estimate_rig(
+                    files,
+                    job_dir / "rig_work",
+                    name=f"job{job['id']}",
+                    cancel=self._cancel,
+                    min_units=min(rig_search.MIN_UNITS, max(len(clips) // 4, 3)),
+                )
+            )
+            if est is not None:
+                return est, {**report, "method": "clips"}
+
+        video = next(job_dir.glob("input.*"), None)
+        if video is None and len(clips) == 1:
+            video = clips_dir / f"{clips[0]['id']}.mp4"
+        if video is None:
+            return None, report or {
+                "status": "skipped",
+                "reasons": [
+                    f"only {len(clips)} pre-cut clips and no source video; the per-clip rig search "
+                    f"needs at least {MIN_CLIPS_FOR_RIG_SEARCH}"
+                ],
+            }
+        est, video_report = attempt(
+            lambda: cb.estimate_rig_from_video(
+                video, job_dir / "rig_work_video", cancel=self._cancel
+            )
+        )
+        video_report = {**video_report, "method": "video"}
+        if report is not None:
+            video_report["clips_search"] = report
+        return est, video_report
 
     def _precut_cuts(self, job_dir: Path, precut: dict, options: dict) -> list[dict]:
         """Describe the symlinked pre-cut clips like a segmenter would."""

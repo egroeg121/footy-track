@@ -73,6 +73,11 @@ def main(argv: list[str] | None = None) -> int:
         "unknown ground = generic prior, flagged low confidence",
     )
     ap.add_argument(
+        "--no-estimate-rig",
+        action="store_true",
+        help="with no known ground, use the generic prior instead of fitting the rig from the video",
+    )
+    ap.add_argument(
         "--rig-json",
         type=Path,
         default=None,
@@ -122,6 +127,7 @@ def main(argv: list[str] | None = None) -> int:
         ball_tracker=args.ball_tracker,
         overlay=args.overlay,
         calibrate=args.calibrate,
+        estimate_rig=not args.no_estimate_rig,
         ground=args.ground,
         rig_json=str(args.rig_json) if args.rig_json else None,
         calibration_recover=args.calibration_recover,

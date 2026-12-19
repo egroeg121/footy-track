@@ -114,6 +114,8 @@ class InferenceConfig:
     #: a ground with a camera rig ("emirates", "vitality"), "auto" (by the video / match name) or None (unknown: the
     #: generic gantry prior, flagged low confidence). ``rig_json`` (an explicit rig file) overrides it.
     ground: str | None = None
+    #: with no known ground / rig file, fit the rig from the video's own frames (else the generic prior)
+    estimate_rig: bool = True
     rig_json: str | None = None
     calibration_recover: bool = (
         False  # also run the (slow) weak-segment recovery pass of the solver
@@ -274,11 +276,20 @@ def _calibrate_and_project(
     from footy_track.inference import pitch_track as pt  # noqa: PLC0415
 
     try:
+        passed_rig = rig is not None
         rig = rig or cb.resolve_rig(
             config.ground,
             clip_hint=video.stem,
             rig_json=Path(config.rig_json) if config.rig_json else None,
         )
+        rig_search_report = None
+        if not passed_rig and rig.source == cb.GENERIC and config.estimate_rig:
+            # no known ground: fit the rig from this video's own frames, across the whole video
+            est, rig_search_report = cb.estimate_rig_from_video(
+                video, out_dir / "rig_work", start=frame_indices[0]
+            )
+            if est is not None:
+                rig = est
         work = out_dir / "calibration_work"
         n_frames = len(frame_indices)
         cal = cb.calibrate_clip(
@@ -300,6 +311,8 @@ def _calibrate_and_project(
         )
         (out_dir / "calibration.json").write_text(json.dumps(summary, indent=2) + "\n")
         return summary, None
+    if rig_search_report is not None:
+        cal.summary["rig_search"] = rig_search_report
     pos_rows, cam_rows = pt.build_positions(
         tracklets, ball, cal, frame_indices, fps, config.stride
     )
