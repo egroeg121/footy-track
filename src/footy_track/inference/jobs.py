@@ -15,9 +15,8 @@ time (there is one GPU) through these stages:
    too few clips (or no result from them), from frames across the whole upload; the last fallback is the generic
    prior, flagged low confidence.
 
-With ``workers`` > 1 the CPU work (overlays, calibration) runs in separate processes (``inference/parallel.py``) and
-calibration starts while later clips are still being tracked; detection stays in the worker thread (one GPU). A job
-interrupted by a restart after tracking finished is queued again and only calibrates what is left.
+A job interrupted by a restart after cutting is queued again and keeps its finished clips. With ``workers`` > 1 the CPU work (overlays, calibration) runs in separate processes (``inference/parallel.py``) and
+calibration starts while later clips are still being tracked; detection stays in the worker thread (one GPU).
 
 4. **stitch**: build ``full.mp4``, the whole upload in order, with the overlay on
    tracked clips and plain footage for everything the cutter dropped
@@ -731,24 +730,39 @@ class JobRunner:
 
     @staticmethod
     def _requeue(job: dict) -> bool:
-        """Queue an interrupted job again when only calibration (and stitching) is left. Jobs from before the
-        ``calibrate`` stage, or interrupted while tracking, are not resumable."""
+        """Queue an interrupted job again if it got as far as cutting: clips already finished are kept, the rest is
+        done. Also takes over jobs started before calibration was its own stage."""
         stages = job["stages"]
         if (
-            "calibrate" not in stages
-            or stages["track"]["status"] != DONE
+            stages["segment"]["status"] != DONE
+            or not job["clips"]
             or job.get("resumes", 0) >= MAX_RESUMES
         ):
             return False
         job["status"] = QUEUED
         job["resumes"] = job.get("resumes", 0) + 1
+        calibrate = bool(job["options"].get("calibrate"))
+        for clip in job["clips"]:
+            if clip["status"] == RUNNING:
+                clip.update(status=QUEUED, phase=None, frames_done=0)
+            if not calibrate:
+                continue
+            cal = clip.get("calibration")
+            if cal is None:  # older job: a done clip was calibrated along the way
+                old = (clip.get("summary") or {}).get("calibration")
+                state = QUEUED
+                if clip["status"] == DONE and old:
+                    state = FAILED if old.get("status") == "failed" else DONE
+                clip["calibration"] = {"status": state, "error": None}
+            elif cal["status"] == RUNNING:
+                cal["status"] = QUEUED
+        if any(c["status"] == QUEUED for c in job["clips"]):
+            stages["track"]["status"] = QUEUED
+        if calibrate:
+            stages.setdefault("calibrate", _calibrate_stage(len(job["clips"])))
         for name in ("rig", "calibrate", "stitch"):
             if stages.get(name, {}).get("status") == RUNNING:
                 stages[name]["status"] = QUEUED
-        for clip in job["clips"]:
-            cal = clip.get("calibration")
-            if cal and cal["status"] == RUNNING:
-                cal["status"] = QUEUED
         return True
 
     @staticmethod
@@ -1088,7 +1102,7 @@ class JobRunner:
         precut = job.get("precut")
         video = None if precut else next(job_dir.glob("input.*"))
         seg, trk = job["stages"]["segment"], job["stages"]["track"]
-        resumed = trk["status"] == DONE  # a restart left only calibration to do
+        resumed = seg["status"] == DONE  # a restart: the clips are already cut
         t_job = time.time()
         self._update(
             job, lambda j: j.update(status=RUNNING, started=_now(), error=None)
@@ -1396,14 +1410,32 @@ class JobRunner:
 
     def _saved_rig(self, job: dict):
         """The rig a resumed job had already chosen, if its file is still there."""
-        saved = job.get("rig_choice")
-        if not saved or job["stages"]["rig"]["status"] != DONE:
+        if job["stages"]["rig"]["status"] != DONE:
             return None
-        if not Path(saved["path"]).is_file():
-            return None
-        from footy_track.inference.calibration import RigChoice  # noqa: PLC0415
+        from footy_track.inference import calibration as cb  # noqa: PLC0415
 
-        return RigChoice(**{**saved, "path": Path(saved["path"])})
+        saved = job.get("rig_choice")
+        if saved:
+            path = Path(saved["path"])
+            return cb.RigChoice(**{**saved, "path": path}) if path.is_file() else None
+        brief = job.get("rig")  # older job: find the file again
+        if not brief:
+            return None
+        job_dir = self.jobs_dir / job["id"]
+        for folder in (
+            job_dir / "rig_work" / "out",
+            job_dir / "rig_work_video" / "out",
+            cb.RIG_DIR,
+        ):
+            if (folder / brief["file"]).is_file():
+                return cb.RigChoice(
+                    folder / brief["file"],
+                    brief["source"],
+                    brief["ground"],
+                    brief["label_derived"],
+                    brief["note"],
+                )
+        return None
 
     def _detect_clip(
         self,
@@ -1672,7 +1704,10 @@ class JobRunner:
                 self._update(job, lambda _j: trk.update(status=RUNNING))
                 if calibrating and parallel:
                     start_rig()
+                self._count_clips(job)
                 for index, clip in enumerate(clips):
+                    if clip["status"] != QUEUED:  # finished before a restart
+                        continue
                     while renders:
                         wait()
                     t0 = time.time()
@@ -1705,7 +1740,12 @@ class JobRunner:
 
                 self._update(job, tracked)
                 detected_all[0] = True
-            if calibrating and any(c["status"] == DONE for c in clips):
+            # already done when a restart only interrupted the stitching
+            if (
+                calibrating
+                and cal["status"] != DONE
+                and any(c["status"] == DONE for c in clips)
+            ):
                 if "rig" not in rig_box and rig_thread is None:
                     choose_rig()
                 pump()

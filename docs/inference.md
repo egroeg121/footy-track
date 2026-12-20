@@ -130,7 +130,7 @@ calibration (it is not independent of it).
 
 The web app tracks every clip first (a clip is viewable as soon as that is done), then calibrates and redraws the
 overlay as a second stage; a calibration failure leaves the clip's tracking results. A job interrupted by a restart
-after tracking finished is queued again and only calibrates what is left.
+after cutting is queued again (at most 3 times) and keeps its finished clips.
 
 `--workers N` (`FOOTY_INFERENCE_WORKERS`, default 1) calibrates up to N clips at once, each in its own process, while
 later clips are still being tracked; one more process draws overlays. Detection stays serial. With 1, everything runs

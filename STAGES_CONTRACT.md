@@ -75,9 +75,10 @@ appending `?v=calibrated` once `calibration.status == "done"`.
 ## Job
 
 - `job.status == "done"` only after calibration and stitching.
-- `resumes` (int, optional): how many times a restart queued the job again to finish calibration. Such a job shows
-  `queued` with `stages.track.status == "done"` and finished clips still viewable. Jobs interrupted during tracking,
-  and jobs from before this change, are marked `failed` on restart as before (clips already tracked stay `done`).
+- `resumes` (int, optional): how many times a restart queued the job again (at most 3). Any job interrupted after
+  cutting is queued again, including jobs started before this change: finished clips stay viewable, unfinished ones go
+  back to `queued`, and `stages.track` / `stages.calibrate` go back to `queued` until the job starts. Jobs interrupted
+  while cutting are marked `failed`.
 - `rig_choice` (optional): internal, do not display.
 
 ## Server option

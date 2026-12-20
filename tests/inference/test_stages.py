@@ -93,3 +93,34 @@ def test_restart_resumes_calibration_without_tracking_again(tmp_path, video_path
     assert resumed["resumes"] == 1
     assert resumed["clips"][2]["calibration"]["status"] in ("done", "failed")
     assert outputs(again, resumed) == before
+
+
+def test_restart_takes_over_an_older_job_and_keeps_its_finished_clips(
+    tmp_path, video_path
+):
+    runner = make_runner(tmp_path / "jobs")
+    job = run(runner, video_path, calibrate=True, ground="emirates")
+    runner.shutdown()
+    # an interrupted job as the previous version wrote it: one stage per clip, the last clip unfinished
+    job["status"] = "running"
+    del job["stages"]["calibrate"], job["rig_choice"]
+    job["stages"]["track"].update(status="running", clips_done=2)
+    for clip in job["clips"]:
+        del clip["calibration"]
+    job["clips"][2].update(status="running", summary=None, overlay=None, seconds=None)
+    path = runner.job_dir(job["id"]) / "job.json"
+    path.write_text(json.dumps(job))
+
+    again = make_runner(tmp_path / "jobs", workers=2)
+    assert again.wait_idle(240)
+    resumed = again.get(job["id"])
+    again.shutdown()
+    assert resumed["status"] == "done", resumed["error"]
+    assert resumed["clips"][:2] == [
+        {**c, "calibration": resumed["clips"][i]["calibration"]}
+        for i, c in enumerate(job["clips"][:2])
+    ]  # untouched
+    assert [c["calibration"]["status"] for c in resumed["clips"][:2]] == ["done"] * 2
+    assert resumed["clips"][2]["status"] == "done"
+    assert resumed["clips"][2]["calibration"]["status"] in ("done", "failed")
+    assert resumed["stages"]["calibrate"]["clips_done"] == 3
