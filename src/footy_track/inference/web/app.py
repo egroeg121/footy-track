@@ -660,6 +660,13 @@ def build_from_args(
         default=float(env("FOOTY_INFERENCE_KEEP_DAYS") or 0) or None,
         help="retention: delete finished jobs older than N days (default: off)",
     )
+    ap.add_argument(
+        "--workers",
+        type=int,
+        default=int(env("FOOTY_INFERENCE_WORKERS") or 1),
+        help="clips calibrated and rendered at once, each in its own process (default: 1, "
+        "one clip at a time in the server process)",
+    )
     args = ap.parse_args(argv)
     retention = {"keep_jobs": args.keep_jobs, "keep_days": args.keep_days}
     token = env("FOOTY_INFERENCE_TOKEN") or None
@@ -671,6 +678,7 @@ def build_from_args(
             segmenter=make_chunk_segmenter(gap_frames=25),
             preview=args.preview,
             weights_id="fake-detector",
+            workers=args.workers,
             **retention,
         )
     else:
@@ -690,6 +698,7 @@ def build_from_args(
             detector_factory=make_real_detector_factory(Path(weights), args.device),
             preview=args.preview,
             weights_id=weights_identifier(weights),
+            workers=args.workers,
             **retention,
         )
     app = create_app(
