@@ -19,6 +19,7 @@
   <p id="error" class="err"></p>
 </main>
 <script src="/infer/static/infer.js"></script>
+<script src="/infer/static/stages.js"></script>
 <script>
 renderHeader("Jobs");
 const $ = (id) => document.getElementById(id);
@@ -39,7 +40,8 @@ async function load() {
       rows.append(el("tr", {},
         el("td", {}, el("a", { href: "/infer/jobs/" + j.id }, j.name)),
         el("td", {}, el("span", { class: "badge " + j.status }, j.status),
-           " ", el("span", { class: "muted" }, stageLine(j))),
+           " ", el("span", { class: "muted" }, stageLine(j)),
+           el("div", { class: "stages small" }, ...(j.stages.track.clips_total ? stageChips(j) : []))),
         el("td", { class: "hide-m" }, String(j.clips)),
         el("td", { class: "hide-m" }, fmtDate(j.created)),
         el("td", {}, del)));

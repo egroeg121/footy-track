@@ -49,6 +49,7 @@ from footy_track.inference.jobs import (
     probe_video,
     weights_identifier,
 )
+from footy_track.inference.web import viewing
 from footy_track.match_splits import RegisterError
 
 WEB_DIR = Path(__file__).parent
@@ -220,7 +221,7 @@ def create_router(  # noqa: PLR0915 - one flat list of routes
     demo = _Demo(demo_clip)
 
     def _page(name: str) -> HTMLResponse:
-        return HTMLResponse((WEB_DIR / name).read_text())
+        return HTMLResponse(viewing.versioned_page(name))
 
     @router.get("", response_class=HTMLResponse)
     async def upload_page() -> HTMLResponse:
@@ -565,7 +566,11 @@ def create_router(  # noqa: PLR0915 - one flat list of routes
             else None,
         )
 
-    return router
+    router_all = APIRouter()
+    # first: its ``clips/<id>/boxes.json`` would otherwise be taken by the clip-file route
+    router_all.include_router(viewing.create_router(runner, auth))
+    router_all.include_router(router)
+    return router_all
 
 
 def create_app(

@@ -260,6 +260,7 @@ class PitchView {
 
   // ---------------------------------------------------------------- 3D
   buildGL() {
+    if (!this.c3) return;  // 2D only (the long view)
     if (this.gl || !window.THREE) { if (!window.THREE) this.c3.textContent = "3D view needs three.js (vendor/three.min.js)."; return; }
     const T = THREE;
     let renderer;
