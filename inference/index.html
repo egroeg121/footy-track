@@ -487,6 +487,15 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#web-jobs-stages-and-workers" class="md-nav__link">
+    <span class="md-ellipsis">
+      Web jobs: stages and workers
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#thresholds-and-why" class="md-nav__link">
     <span class="md-ellipsis">
       Thresholds and why
@@ -1090,6 +1099,15 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#web-jobs-stages-and-workers" class="md-nav__link">
+    <span class="md-ellipsis">
+      Web jobs: stages and workers
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#thresholds-and-why" class="md-nav__link">
     <span class="md-ellipsis">
       Thresholds and why
@@ -1305,6 +1323,13 @@ It was checked on synthetic cameras only (lob and low kick recovered to under 1 
 classed ground); there is no 3D ground truth for real clips, so treat real <code>airborne</code> heights as
 unvalidated. It will fail on deflections, on balls undetected for several frames, and on a wrong
 calibration (it is not independent of it).</p>
+<h2 id="web-jobs-stages-and-workers">Web jobs: stages and workers<a class="headerlink" href="#web-jobs-stages-and-workers" title="Permanent link">&para;</a></h2>
+<p>The web app tracks every clip first (a clip is viewable as soon as that is done), then calibrates and redraws the
+overlay as a second stage; a calibration failure leaves the clip's tracking results. A job interrupted by a restart
+after cutting is queued again (at most 3 times) and keeps its finished clips.</p>
+<p><code>--workers N</code> (<code>FOOTY_INFERENCE_WORKERS</code>, default 1) calibrates up to N clips at once, each in its own process, while
+later clips are still being tracked; one more process draws overlays. Detection stays serial. With 1, everything runs
+in the server process. Each worker gets <code>cpus / N</code> threads.</p>
 <h2 id="thresholds-and-why">Thresholds and why<a class="headerlink" href="#thresholds-and-why" title="Permanent link">&para;</a></h2>
 <p>Players and referees reuse the measured defaults in <code>scripts/track_detections.py</code>
 (conf 0.5, iou 0.15, max age 90). Purity of those tracklets is not measured.</p>

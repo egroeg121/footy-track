@@ -458,6 +458,24 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#stages-and-clip-states" class="md-nav__link">
+    <span class="md-ellipsis">
+      Stages and clip states
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-long-view-whole-match" class="md-nav__link">
+    <span class="md-ellipsis">
+      The long view (whole match)
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#the-full-video" class="md-nav__link">
     <span class="md-ellipsis">
       The full video
@@ -1150,6 +1168,24 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#stages-and-clip-states" class="md-nav__link">
+    <span class="md-ellipsis">
+      Stages and clip states
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-long-view-whole-match" class="md-nav__link">
+    <span class="md-ellipsis">
+      The long view (whole match)
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#the-full-video" class="md-nav__link">
     <span class="md-ellipsis">
       The full video
@@ -1391,6 +1427,28 @@ every broadcast cut. The results page repeats this in a banner.</p>
 second upload waits in the queue ("Waiting for the GPU"). The detector is loaded
 once and reused for every clip. A clip that fails (for example out of GPU memory)
 is marked failed and the other clips still finish.</p>
+<h2 id="stages-and-clip-states">Stages and clip states<a class="headerlink" href="#stages-and-clip-states" title="Permanent link">&para;</a></h2>
+<p>Tracking and calibration are shown as two stages, each with its own <code>k/N</code>, on the upload page, the jobs list and the job
+page; each clip button is coloured by its state (waiting, tracking, tracked, calibrating, calibrated, calibration
+failed, tracking failed) and a clip can be watched as soon as it is tracked. The logic is <code>web/stages.js</code>. It reads
+<code>stages.calibrate</code> and <code>clip.calibration</code> where the server writes them. For older job files a clip only counts in
+<code>stages.track.clips_done</code> once tracking and calibration are both over, so the jobs list (which has no per-clip data)
+says "Tracked + calibrated k/N" for them.</p>
+<h2 id="the-long-view-whole-match">The long view (whole match)<a class="headerlink" href="#the-long-view-whole-match" title="Permanent link">&para;</a></h2>
+<p><code>/infer/jobs/&lt;id&gt;/long</code> plays the original video and draws boxes, ball, pitch lines and the 2D pitch map in the browser
+for the moments inside a processed clip. A timeline shows which parts of the match have clips, and it links to and from
+the clip view. Clip frame <code>k</code> is original frame <code>round(start_s * fps) + k + frame_offset</code>.</p>
+<ul>
+<li>Uploads and whole-video jobs play their own input (<code>/api/jobs/&lt;id&gt;/source.mp4</code>; mp4, mov, m4v, webm only).</li>
+<li>Pre-cut held-out jobs need the original match. List it in <code>FOOTY_MATCH_VIDEOS</code> (default
+  <code>&lt;data root&gt;/match_videos.json</code>): <code>{"&lt;key&gt;": {"path": "...", "frame_offset": 1}}</code>. Write entries with
+  <code>python -m footy_track.scripts.build_match_video_map</code>, which checks fps, frame count and pictures at clip
+  boundaries, and finds <code>frame_offset</code>.</li>
+<li>The labeller's <code>/infer</code> proxy answers <code>/infer/api/match-info|match-video/&lt;key&gt;</code> itself when its own machine lists the
+  match, so the matches need not be copied to the GPU box. Opened directly on the GPU box (port 8080), the long view
+  only has a video if that box lists the match too.</li>
+</ul>
+<p>Page scripts and styles are served as <code>...?v=&lt;content hash&gt;</code>, so a changed file always has a new URL.</p>
 <h2 id="the-full-video">The full video<a class="headerlink" href="#the-full-video" title="Permanent link">&para;</a></h2>
 <p>The cutter keeps only broadcast shots of at least a couple of seconds. Replays,
 crowd shots and short stretches are thrown away, so the clips alone do not add up
