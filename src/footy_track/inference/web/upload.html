@@ -72,6 +72,7 @@
     <div id="fileName"><b></b></div>
     <div class="stages" id="stages"></div>
     <div class="bar"><div id="barFill"></div></div>
+    <p id="clipStates" class="muted"></p>
     <p id="line" class="muted"></p>
     <p id="error" class="err"></p>
     <div class="row">
@@ -81,6 +82,7 @@
   </div>
 </main>
 <script src="/infer/static/infer.js"></script>
+<script src="/infer/static/stages.js"></script>
 <script>
 renderHeader("Track a match video");
 const drop = document.getElementById("drop"), fileInput = document.getElementById("file");
@@ -262,6 +264,7 @@ async function poll(keepLine = false) {
     if (clip && clip.frames_total) pct += (100 / trk.clips_total) * (clip.frames_done / clip.frames_total);
     $("barFill").style.width = (trk.clips_total ? Math.min(pct, 100) : 0) + "%";
     if (!keepLine) $("line").textContent = stageLine(job);
+    $("clipStates").textContent = job.clips.length ? "Clips: " + clipSummary(job.clips) : "";
     $("open").classList.remove("hidden");
     if (job.error) $("error").textContent = job.error;
     if (["done", "failed", "cancelled"].includes(job.status)) {

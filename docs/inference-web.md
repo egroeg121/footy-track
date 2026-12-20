@@ -35,6 +35,32 @@ second upload waits in the queue ("Waiting for the GPU"). The detector is loaded
 once and reused for every clip. A clip that fails (for example out of GPU memory)
 is marked failed and the other clips still finish.
 
+## Stages and clip states
+
+Tracking and calibration are shown as two stages, each with its own `k/N`, on the upload page, the jobs list and the job
+page; each clip button is coloured by its state (waiting, tracking, tracked, calibrating, calibrated, calibration
+failed, tracking failed) and a clip can be watched as soon as it is tracked. The logic is `web/stages.js`. It reads
+`stages.calibrate` and `clip.calibration` where the server writes them. For older job files a clip only counts in
+`stages.track.clips_done` once tracking and calibration are both over, so the jobs list (which has no per-clip data)
+says "Tracked + calibrated k/N" for them.
+
+## The long view (whole match)
+
+`/infer/jobs/<id>/long` plays the original video and draws boxes, ball, pitch lines and the 2D pitch map in the browser
+for the moments inside a processed clip. A timeline shows which parts of the match have clips, and it links to and from
+the clip view. Clip frame `k` is original frame `round(start_s * fps) + k + frame_offset`.
+
+- Uploads and whole-video jobs play their own input (`/api/jobs/<id>/source.mp4`; mp4, mov, m4v, webm only).
+- Pre-cut held-out jobs need the original match. List it in `FOOTY_MATCH_VIDEOS` (default
+  `<data root>/match_videos.json`): `{"<key>": {"path": "...", "frame_offset": 1}}`. Write entries with
+  `python -m footy_track.scripts.build_match_video_map`, which checks fps, frame count and pictures at clip
+  boundaries, and finds `frame_offset`.
+- The labeller's `/infer` proxy answers `/infer/api/match-info|match-video/<key>` itself when its own machine lists the
+  match, so the matches need not be copied to the GPU box. Opened directly on the GPU box (port 8080), the long view
+  only has a video if that box lists the match too.
+
+Page scripts and styles are served as `...?v=<content hash>`, so a changed file always has a new URL.
+
 ## The full video
 
 The cutter keeps only broadcast shots of at least a couple of seconds. Replays,

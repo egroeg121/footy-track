@@ -26,6 +26,9 @@ Routing:
 * ``GET /infer-proxy/status`` says which backend is active; HTML pages get a small banner script
   injected (``/infer-proxy/banner.js``) when the fallback is active.
 
+Original match videos for the long view (``/infer/api/match-info|match-video/<key>``, see
+``footy_track.match_video``) are answered here when this machine has the file, else forwarded.
+
 Everything else is streamed both ways (uploads go up to 8 GB; overlay mp4s need HTTP Range, so
 ``Range`` goes upstream and 206 / ``Content-Range`` / ``Accept-Ranges`` come back). Redirects are
 not followed; a ``Location`` pointing at an upstream is rewritten to this host (``/`` -> ``/infer``).
@@ -34,6 +37,7 @@ not followed; a ``Location`` pointing at an upstream is rewritten to this host (
 from __future__ import annotations
 
 import asyncio
+import hmac
 import json
 import os
 import re
@@ -45,6 +49,8 @@ import httpx
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, JSONResponse, Response, StreamingResponse
 from starlette.background import BackgroundTask
+
+from footy_track import match_video
 
 DEFAULT_UPSTREAM = "http://100.74.96.107:8080"
 DEFAULT_FALLBACK = "http://127.0.0.1:8090"
@@ -77,6 +83,16 @@ def upstreams() -> dict[str, str]:
     if fb.lower() not in ("off", "none", "disabled"):
         out[FALLBACK] = fb.rstrip("/")
     return out
+
+
+def _token_ok(request: Request) -> bool:
+    """The inference app's optional shared token, for what the proxy answers itself."""
+    token = os.environ.get("FOOTY_INFERENCE_TOKEN", "")
+    if not token:
+        return True
+    auth = request.headers.get("authorization", "")
+    given = auth[7:] if auth.lower().startswith("bearer ") else request.cookies.get("footy_token", "")
+    return hmac.compare_digest(given.encode(), token.encode())
 
 
 def upstream_base() -> str:
@@ -291,6 +307,16 @@ _BANNER_JS = r"""(async function () {
 @router.get("/infer-proxy/banner.js", include_in_schema=False)
 async def banner_js() -> Response:
     return Response(_BANNER_JS, media_type="application/javascript", headers={"Cache-Control": "no-store"})
+
+
+# registered before the catch-all below, so these two paths land here
+@router.api_route("/infer/api/match-info/{key}", methods=["GET", "HEAD"], include_in_schema=False)
+@router.api_route("/infer/api/match-video/{key}", methods=["GET", "HEAD"], include_in_schema=False)
+async def match_file(request: Request, key: str) -> Response:
+    local = match_video.local_response(request.url.path)
+    if local is None:
+        return await proxy(request)
+    return local if _token_ok(request) else JSONResponse({"detail": "A valid token is required."}, 401)
 
 
 @router.api_route("/infer", methods=_METHODS, include_in_schema=False)

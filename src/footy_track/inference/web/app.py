@@ -49,6 +49,7 @@ from footy_track.inference.jobs import (
     probe_video,
     weights_identifier,
 )
+from footy_track.inference.web import viewing
 from footy_track.match_splits import RegisterError
 
 WEB_DIR = Path(__file__).parent
@@ -220,7 +221,7 @@ def create_router(  # noqa: PLR0915 - one flat list of routes
     demo = _Demo(demo_clip)
 
     def _page(name: str) -> HTMLResponse:
-        return HTMLResponse((WEB_DIR / name).read_text())
+        return HTMLResponse(viewing.versioned_page(name))
 
     @router.get("", response_class=HTMLResponse)
     async def upload_page() -> HTMLResponse:
@@ -565,7 +566,11 @@ def create_router(  # noqa: PLR0915 - one flat list of routes
             else None,
         )
 
-    return router
+    router_all = APIRouter()
+    # first: its ``clips/<id>/boxes.json`` would otherwise be taken by the clip-file route
+    router_all.include_router(viewing.create_router(runner, auth))
+    router_all.include_router(router)
+    return router_all
 
 
 def create_app(
@@ -660,6 +665,13 @@ def build_from_args(
         default=float(env("FOOTY_INFERENCE_KEEP_DAYS") or 0) or None,
         help="retention: delete finished jobs older than N days (default: off)",
     )
+    ap.add_argument(
+        "--workers",
+        type=int,
+        default=int(env("FOOTY_INFERENCE_WORKERS") or 1),
+        help="clips calibrated and rendered at once, each in its own process (default: 1, "
+        "one clip at a time in the server process)",
+    )
     args = ap.parse_args(argv)
     retention = {"keep_jobs": args.keep_jobs, "keep_days": args.keep_days}
     token = env("FOOTY_INFERENCE_TOKEN") or None
@@ -671,6 +683,7 @@ def build_from_args(
             segmenter=make_chunk_segmenter(gap_frames=25),
             preview=args.preview,
             weights_id="fake-detector",
+            workers=args.workers,
             **retention,
         )
     else:
@@ -690,6 +703,7 @@ def build_from_args(
             detector_factory=make_real_detector_factory(Path(weights), args.device),
             preview=args.preview,
             weights_id=weights_identifier(weights),
+            workers=args.workers,
             **retention,
         )
     app = create_app(

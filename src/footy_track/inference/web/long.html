@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="theme-color" content="#0f1419" />
+<title>Full match</title>
+<link rel="stylesheet" href="/infer/static/infer.css" />
+</head>
+<body>
+<header></header>
+<main>
+  <div class="row" style="justify-content:space-between">
+    <h2 id="title" style="margin:0"></h2>
+    <a id="back" class="btn secondary">Clips view</a>
+  </div>
+  <p id="summary" class="muted"></p>
+  <p id="error" class="err"></p>
+  <p id="noVideo" class="caveat hidden"></p>
+
+  <div id="playerBox" class="hidden">
+    <div id="stage" class="lv-stage">
+      <video id="video" playsinline preload="metadata"></video>
+      <canvas id="overlay"></canvas>
+      <div id="badge" class="lv-badge"></div>
+    </div>
+    <div class="lv-controls">
+      <button id="prevClip" type="button" class="secondary" aria-label="Previous clip">&#9198; Clip</button>
+      <button id="back10" type="button" class="secondary" aria-label="Back 10 seconds">&minus;10s</button>
+      <button id="play" type="button" aria-label="Play or pause">Play</button>
+      <button id="fwd10" type="button" class="secondary" aria-label="Forward 10 seconds">+10s</button>
+      <button id="nextClip" type="button" class="secondary" aria-label="Next clip">Clip &#9197;</button>
+    </div>
+    <div class="row lv-opts">
+      <span id="clock" class="muted">0:00</span>
+      <label><input id="showBoxes" type="checkbox" checked /> Boxes</label>
+      <label><input id="showLines" type="checkbox" checked /> Pitch lines</label>
+      <label><input id="showMap" type="checkbox" checked /> Pitch map</label>
+      <label>Speed <select id="rate"><option>0.25</option><option>0.5</option><option selected>1</option><option>2</option></select></label>
+    </div>
+  </div>
+
+  <div class="panel" style="margin-top:12px">
+    <p class="muted" style="margin:0">Whole match (drag to move)</p>
+    <div id="overview" class="lv-bar"><div class="lv-track"></div><div class="lv-head"></div></div>
+    <p class="muted" style="margin:8px 0 0">Around here: <span id="windowLabel"></span> (swipe the strip, or tap a moment)</p>
+    <div id="zoom" class="lv-bar lv-zoom"><div class="lv-track"></div><div class="lv-head" style="left:50%"></div></div>
+    <p id="legend" class="muted legend"></p>
+    <p><a id="openClip" class="hidden"></a></p>
+  </div>
+
+  <div id="mapPanel" class="panel hidden">
+    <p id="mapNote" class="muted"></p>
+    <div class="pitchgrid lv-map"><div id="pitch2d"></div></div>
+  </div>
+</main>
+<script src="/infer/static/infer.js"></script>
+<script src="/infer/static/stages.js"></script>
+<script src="/infer/static/pitch.js"></script>
+<script src="/infer/static/long.js"></script>
+</body>
+</html>

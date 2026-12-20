@@ -1,6 +1,6 @@
 :root { --bg:#0f1419; --panel:#1a2129; --ink:#e6edf3; --muted:#9bb0c0;
         --accent:#1e90ff; --green:#3fb950; --red:#f85149; --amber:#d29922;
-        --border:#2d3742; }
+        --border:#2d3742; color-scheme:dark; }
 * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
 body { margin:0; background:var(--bg); color:var(--ink);
        font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
@@ -45,9 +45,24 @@ button:disabled { opacity:.5; cursor:default; }
 .badge.running, .badge.queued { background:#10283f; color:var(--accent); }
 .err { color:var(--red); }
 video { width:100%; max-height:70vh; background:#000; border-radius:10px; }
-.clips { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px; }
-.clips button { background:#243041; color:var(--ink); padding:8px 12px; font-size:13px; }
-.clips button.sel { background:var(--accent); color:#fff; }
+.clips { display:flex; gap:6px; flex-wrap:wrap; max-height:172px; overflow-y:auto; -webkit-overflow-scrolling:touch; }
+.clips button { background:#243041; color:var(--ink); padding:9px 10px; font-size:13px; min-width:54px;
+                border:2px solid transparent; }
+.clips button.sel { border-color:#fff; }
+.legend { display:flex; flex-wrap:wrap; gap:4px 14px; margin:8px 0; }
+.legend .key { margin-left:0; }
+/* clip states (stages.js CLIP_STATES), on clip buttons, legend keys and timeline spans */
+.st-calibrated { --st:#238636; }
+.st-calibrating { --st:#8957e5; }
+.st-tracked { --st:#1f6feb; }
+.st-calfail { --st:#9e6a03; }
+.st-tracking { --st:#0c7d8c; }
+.st-waiting { --st:#3a4552; }
+.st-failed { --st:#b62324; }
+.clips button[class*="st-"], .key[class*="st-"], .seg[class*="st-"] { background:var(--st); }
+.clips button.st-waiting { color:var(--muted); }
+.stages.small { margin:4px 0 0; gap:4px; }
+.stages.small .stage { padding:2px 8px; font-size:12px; white-space:nowrap; }
 table { width:100%; border-collapse:collapse; font-size:14px; }
 td, th { text-align:left; padding:6px 4px; border-bottom:1px solid var(--border); }
 .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(130px,1fr)); gap:8px; }
@@ -84,3 +99,24 @@ input[type=number] { width:100px; padding:8px; border-radius:8px; border:1px sol
 .muted.warn { color:#f0d9a0; }
 .swatch { display:inline-block; width:11px; height:11px; border-radius:50%; vertical-align:-1px; margin:0 3px 0 10px; }
 @media (max-width:760px) { .pitchgrid { grid-template-columns:1fr; } }
+
+/* long view (long.html): the original match with the results drawn over it */
+.lv-stage { position:relative; aspect-ratio:16/9; background:#000; border-radius:10px; overflow:hidden; }
+.lv-stage video, .lv-stage canvas { position:absolute; inset:0; width:100%; height:100%; max-height:none; border-radius:0; }
+.lv-stage canvas { pointer-events:none; }
+.lv-badge { position:absolute; left:6px; top:6px; max-width:calc(100% - 12px); background:rgba(0,0,0,.7); border:1px solid var(--border);
+            border-radius:8px; padding:2px 8px; font-size:12px; pointer-events:none; }
+.lv-controls { display:flex; gap:6px; margin-top:8px; }
+.lv-controls button { flex:1; padding:11px 4px; font-size:14px; white-space:nowrap; }
+.lv-opts { margin-top:8px; font-size:14px; gap:6px 14px; }
+.lv-opts input { width:18px; height:18px; vertical-align:-4px; }
+.lv-opts select { background:var(--bg); color:var(--ink); border:1px solid var(--border); border-radius:8px; padding:4px; font-size:15px; }
+.lv-bar { position:relative; height:30px; margin:4px 0; background:#1f2630; border-radius:6px; overflow:hidden; cursor:pointer;
+          touch-action:none; user-select:none; -webkit-user-select:none; }
+.lv-zoom { height:44px; cursor:grab; }
+.lv-track { position:absolute; top:0; bottom:0; left:0; width:100%; }
+.lv-bar .seg { position:absolute; top:0; bottom:0; min-width:1px; font-size:11px; padding:2px 3px; overflow:hidden; white-space:nowrap;
+               box-shadow:inset -1px 0 rgba(0,0,0,.5); }
+.lv-head { position:absolute; top:0; bottom:0; left:0; width:2px; margin-left:-1px; background:#fff; pointer-events:none; }
+.key.st-none { background:#1f2630; border:1px solid var(--border); }
+.lv-map { grid-template-columns:minmax(0,640px); justify-content:center; }

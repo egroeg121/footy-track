@@ -6,12 +6,19 @@ time (there is one GPU) through these stages:
 1. **segment**: cut the video into broadcast-shot clips. The default segmenter
    runs ``scripts/split_broadcast_segments.py`` in a subprocess (it is a CLI that
    loads the broadcast classifier), then reads the ``segments.json`` it writes.
-2. **track**: ``run_inference`` on every clip, with an overlay video. With the ``calibrate`` option this also
-   calibrates the camera and projects players, referees and the ball onto the pitch (``inference/calibration.py``).
-   For a ground without a camera rig, a ``rig`` stage first estimates the rig from the job's own clips or, with too few
-   clips (or no result from them), from frames across the whole upload; the last fallback is the generic prior, flagged
-   low confidence.
-3. **stitch**: build ``full.mp4``, the whole upload in order, with the overlay on
+2. **track**: detection and tracking on every clip, with an overlay video of the boxes. A clip is viewable as soon
+   as this is done for it (``clip["status"]``).
+3. **rig** and **calibrate** (only with the ``calibrate`` option): calibrate the camera of every tracked clip, project
+   players, referees and the ball onto the pitch (``inference/calibration.py``), name the teams and redraw the overlay
+   with the pitch lines. Progress per clip is ``clip["calibration"]``; a failure there leaves the clip's tracking
+   results. For a ground without a camera rig, the ``rig`` stage first estimates one from the job's own clips or, with
+   too few clips (or no result from them), from frames across the whole upload; the last fallback is the generic
+   prior, flagged low confidence.
+
+A job interrupted by a restart after cutting is queued again and keeps its finished clips. With ``workers`` > 1 the CPU work (overlays, calibration) runs in separate processes (``inference/parallel.py``) and
+calibration starts while later clips are still being tracked; detection stays in the worker thread (one GPU).
+
+4. **stitch**: build ``full.mp4``, the whole upload in order, with the overlay on
    tracked clips and plain footage for everything the cutter dropped
    (``inference/stitch.py``). The timeline of tracked and skipped spans is kept in
    ``job.json``. A stitch failure does not fail the job.
@@ -37,22 +44,33 @@ import os
 import re
 import secrets
 import shutil
+import signal
 import subprocess
 import sys
 import threading
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Protocol
 
 import cv2
 import numpy as np
 
+from footy_track.inference.parallel import (
+    DIED,
+    Cancelled,
+    ClipProcesses,
+    InlineTasks,
+)
 from footy_track.inference.pipeline import (
+    Detected,
     FrameDetector,
     InferenceConfig,
-    run_inference,
+    assign_teams,
+    detect_video,
+    finish_video,
+    load_detected,
     select_device,
 )
 from footy_track.inference.preview import make_preview
@@ -68,6 +86,8 @@ logger = logging.getLogger(__name__)
 
 #: fewest clips worth running the rig search on (the anchored-unit floor scales down with the clip count)
 MIN_CLIPS_FOR_RIG_SEARCH = 4
+#: how often a restart may queue a job again to finish its calibration (a clip that takes the server down must not loop)
+MAX_RESUMES = 3
 
 JOB_ID_RE = re.compile(r"^[0-9a-f]{12}$")
 CLIP_ID_RE = re.compile(r"^c\d{3,5}$")
@@ -125,10 +145,6 @@ class JobBusy(JobError):
 
 class NoProvenance(JobError):
     """The job predates provenance (or has none), so it cannot be re-run."""
-
-
-class Cancelled(Exception):
-    """Raised inside the worker when the running job is cancelled."""
 
 
 @dataclass
@@ -459,6 +475,114 @@ def make_overlay_browser_playable(path: Path) -> dict:
     return {"codec": "h264", "browser_playable": True}
 
 
+# ------------------------------------------------------------------- one clip
+
+
+def _preview(src: Path, dst: Path, what: str, is_cancelled: Callable[[], bool]) -> dict:
+    """Best-effort small copy of ``src``. Never raises except ``Cancelled``.
+
+    Returns ``{"status": "done", "bytes", "seconds"}`` or ``{"status": "failed", "error"}``.
+    """
+    try:
+        info = make_preview(src, dst, is_cancelled)
+        return {"status": DONE, **info}
+    except StitchCancelled:
+        raise Cancelled from None
+    except Exception as exc:  # noqa: BLE001 - the full-quality file is still good
+        logger.warning("preview of %s failed: %s", what, exc)
+        return {"status": FAILED, "error": f"{type(exc).__name__}: {exc}"[:300]}
+
+
+def render_clip(
+    detected: Detected, preview: bool, is_cancelled: Callable[[], bool] = lambda: False
+) -> dict:
+    """First stage of a detected clip: the overlay (boxes only), its small copy and ``summary.json``."""
+    t0 = time.time()
+    out_dir = detected.out_dir
+    summary = finish_video(detected, calibrate=False)
+    overlay, small = _encode(out_dir / "overlay.mp4", preview, is_cancelled)
+    summary["video"] = detected.video.name  # do not leak server paths
+    _write_summary(out_dir, summary)
+    return _result(summary, overlay, small, t0)
+
+
+def calibrate_tracked_clip(
+    video: Path,
+    out_dir: Path,
+    rig,
+    team_reference: dict | None,
+    teams: bool,
+    preview: bool,
+    is_cancelled: Callable[[], bool] = lambda: False,
+) -> dict:
+    """Second stage: calibrate a rendered clip, then swap in the overlay with the pitch lines."""
+    t0 = time.time()
+    shutil.rmtree(out_dir / "calibration_work", ignore_errors=True)  # interrupted run
+    new = out_dir / "overlay.new.mp4"  # the boxes-only overlay stays playable meanwhile
+    summary = finish_video(
+        load_detected(video, out_dir),
+        rig=rig,
+        team_reference=team_reference,
+        teams=teams,
+        overlay_name=new.name,
+    )
+    overlay, small = _encode(new, preview, is_cancelled)
+    if overlay:
+        os.replace(new, out_dir / "overlay.mp4")
+        made = out_dir / "overlay_preview.new.mp4"
+        if made.exists():
+            os.replace(made, out_dir / "overlay_preview.mp4")
+        else:  # never leave the old small copy next to a new overlay
+            (out_dir / "overlay_preview.mp4").unlink(missing_ok=True)
+    summary["video"] = video.name
+    _write_summary(out_dir, summary)
+    return _result(summary, overlay, small, t0)
+
+
+def _encode(
+    path: Path, preview: bool, is_cancelled: Callable[[], bool]
+) -> tuple[dict | None, dict | None]:
+    if not path.exists():
+        return None, None
+    overlay = make_overlay_browser_playable(path)
+    if not preview:
+        return overlay, {"status": "off"}
+    name = path.name.replace("overlay", "overlay_preview", 1)
+    return overlay, _preview(path, path.with_name(name), path.parent.name, is_cancelled)
+
+
+def _result(summary: dict, overlay, preview, t0: float) -> dict:
+    return {
+        "summary": summary,
+        "overlay": overlay,
+        "preview": preview,
+        "seconds": time.time() - t0,
+    }
+
+
+def _calibrate_stage(total: int = 0) -> dict:
+    return {"status": QUEUED, "seconds": None, "clips_done": 0, "clips_total": total}
+
+
+def _write_summary(out_dir: Path, summary: dict) -> None:
+    (out_dir / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
+
+
+@dataclass
+class _Task:
+    """A clip's overlay (``render``) or calibration task."""
+
+    index: int
+    clip: dict
+    render: bool
+    detected: Detected | None = None  # render only
+    seconds: float = 0.0  # spent detecting
+    reference: dict | None = None  # None: teams are assigned here, in clip order
+    handle: object = None
+    deaths: int = 0  # of its worker process
+    result: dict | None = None
+
+
 # ------------------------------------------------------------------------ runner
 
 
@@ -505,6 +629,7 @@ class JobRunner:
         version: str | None | type(...) = ...,
         keep_jobs: int | None = None,
         keep_days: float | None = None,
+        workers: int = 1,
     ) -> None:
         self.jobs_dir = Path(jobs_dir)
         self.weights_id = weights_id  # identifies the detector weights; None = unknown
@@ -515,6 +640,9 @@ class JobRunner:
         self.detector_factory = detector_factory
         self.segmenter = segmenter
         self.preview = preview  # also make small copies for slow networks
+        #: clips calibrated / rendered at once; 1 = everything in the worker thread
+        self.workers = max(int(workers), 1)
+        self.tasks = ClipProcesses(self.workers) if self.workers > 1 else InlineTasks()
         self._lock = threading.RLock()
         self._jobs: dict[str, dict] = {}
         self._queue: list[str] = []
@@ -575,6 +703,7 @@ class JobRunner:
 
     # -- persistence ------------------------------------------------------
     def _load_existing(self) -> None:
+        interrupted: set[str] = set()
         for d in sorted(self.jobs_dir.iterdir()):
             if not (d.is_dir() and JOB_ID_RE.match(d.name)):
                 continue
@@ -586,6 +715,7 @@ class JobRunner:
             if job["status"] == UPLOADING:
                 shutil.rmtree(d, ignore_errors=True)
                 continue
+            resumed = job["status"] == RUNNING and self._requeue(job)
             if job["status"] == RUNNING:
                 job["status"] = FAILED
                 job["error"] = "The server restarted while this job was running."
@@ -594,9 +724,52 @@ class JobRunner:
             job.setdefault("timeline", None)
             job.setdefault("full_video", None)
             self._jobs[job["id"]] = job
+            if resumed:
+                interrupted.add(job["id"])
             if job["status"] == QUEUED:
                 self._queue.append(job["id"])
             self._save(job, force=True)
+        # the interrupted job first, then in the order they were submitted (ids are random)
+        self._queue.sort(
+            key=lambda i: (i not in interrupted, self._jobs[i].get("created") or 0)
+        )
+
+    @staticmethod
+    def _requeue(job: dict) -> bool:
+        """Queue an interrupted job again if it got as far as cutting: clips already finished are kept, the rest is
+        done. Also takes over jobs started before calibration was its own stage."""
+        stages = job["stages"]
+        if (
+            stages["segment"]["status"] != DONE
+            or not job["clips"]
+            or job.get("resumes", 0) >= MAX_RESUMES
+        ):
+            return False
+        job["status"] = QUEUED
+        job["resumes"] = job.get("resumes", 0) + 1
+        calibrate = bool(job["options"].get("calibrate"))
+        for clip in job["clips"]:
+            if clip["status"] == RUNNING:
+                clip.update(status=QUEUED, phase=None, frames_done=0)
+            if not calibrate:
+                continue
+            cal = clip.get("calibration")
+            if cal is None:  # older job: a done clip was calibrated along the way
+                old = (clip.get("summary") or {}).get("calibration")
+                state = QUEUED
+                if clip["status"] == DONE and old:
+                    state = FAILED if old.get("status") == "failed" else DONE
+                clip["calibration"] = {"status": state, "error": None}
+            elif cal["status"] == RUNNING:
+                cal["status"] = QUEUED
+        if any(c["status"] == QUEUED for c in job["clips"]):
+            stages["track"]["status"] = QUEUED
+        if calibrate:
+            stages.setdefault("calibrate", _calibrate_stage(len(job["clips"])))
+        for name in ("rig", "calibrate", "stitch"):
+            if stages.get(name, {}).get("status") == RUNNING:
+                stages[name]["status"] = QUEUED
+        return True
 
     @staticmethod
     def _mark_unfinished(job: dict) -> None:
@@ -607,6 +780,9 @@ class JobRunner:
             if clip["status"] in (QUEUED, RUNNING):
                 clip["status"] = FAILED
                 clip["error"] = "interrupted"
+            cal = clip.get("calibration")
+            if cal and cal["status"] in (QUEUED, RUNNING):
+                cal.update(status=FAILED, error="interrupted")
 
     def _save(self, job: dict, force: bool = True) -> None:
         with self._lock:
@@ -676,6 +852,7 @@ class JobRunner:
                 }
             if options.get("calibrate"):
                 job["stages"]["rig"] = {"status": QUEUED, "seconds": None}
+                job["stages"]["calibrate"] = _calibrate_stage()
             self._jobs[job_id] = job
             self._save(job)
         return job_id, self.jobs_dir / job_id / f"input{ext}"
@@ -931,96 +1108,21 @@ class JobRunner:
         precut = job.get("precut")
         video = None if precut else next(job_dir.glob("input.*"))
         seg, trk = job["stages"]["segment"], job["stages"]["track"]
+        resumed = seg["status"] == DONE  # a restart: the clips are already cut
         t_job = time.time()
         self._update(
             job, lambda j: j.update(status=RUNNING, started=_now(), error=None)
         )
         try:
-            # Fail early (and cheaply) if the detector cannot load, e.g. weights missing.
-            try:
-                self.detector_factory()
-            except Exception as exc:
-                logger.exception("detector failed to load")
-                raise RuntimeError(f"The detector could not be loaded: {exc}") from exc
-
-            # --- stage 1: cut ---
-            self._update(job, lambda _j: seg.update(status=RUNNING))
-            t0 = time.time()
-            clips_dir = job_dir / "clips"
-            raw_dir = job_dir / "cut"
-            try:
-                cuts = (
-                    self._precut_cuts(job_dir, precut, job["options"])
-                    if precut
-                    else self.segmenter(video, raw_dir, self._cancel)
-                )
-            except Cancelled:
-                raise
-            except Exception as exc:
-                self._update(job, lambda _j: seg.update(status=FAILED))
-                raise RuntimeError(str(exc)) from exc
-            clips_dir.mkdir(exist_ok=True)
-            clips = []
-            for i, cut in enumerate(cuts):
-                cid = f"c{i:03d}"
-                shutil.move(str(cut["file"]), clips_dir / f"{cid}.mp4")
-                clips.append(
-                    {
-                        "id": cid,
-                        "status": QUEUED,
-                        "error": None,
-                        "start_s": cut["start_s"],
-                        "end_s": cut["end_s"],
-                        "frame_count": cut["frame_count"],
-                        "frames_done": 0,
-                        "frames_total": self._planned_frames(
-                            cut["frame_count"], job["options"]
-                        ),
-                        "seconds": None,
-                        "summary": None,
-                        "overlay": None,
-                    }
-                )
-            shutil.rmtree(raw_dir, ignore_errors=True)
-            seg_seconds = round(time.time() - t0, 2)
-
-            def after_cut(j: dict) -> None:
-                seg.update(status=DONE, seconds=seg_seconds)
-                j["clips"] = clips
-                trk["clips_total"] = len(clips)
-
-            self._update(job, after_cut)
-            if not clips:
-                self._update(job, lambda _j: trk.update(status=FAILED))
-                raise RuntimeError(NO_CLIPS_MESSAGE)
-
-            # --- stage 1b: a camera rig for the ground (only when calibrating) ---
-            rig = (
-                self._choose_rig(job, clips, clips_dir, job_dir)
-                if job["options"].get("calibrate")
-                else None
-            )
-
-            # --- stage 2: track each clip ---
-            self._update(job, lambda _j: trk.update(status=RUNNING))
-            t1 = time.time()
-            for clip in clips:
-                self._track_clip(job, clip, job_dir, rig)
-                self._update(
-                    job,
-                    lambda _j: trk.update(
-                        clips_done=sum(c["status"] in (DONE, FAILED) for c in clips)
-                    ),
-                )
+            if not resumed:
+                self._cut_clips(job, video, job_dir, seg, trk)
+            clips = job["clips"]
+            self._process_clips(job, job_dir)
             ok = sum(c["status"] == DONE for c in clips)
             if ok and video is not None:  # pre-cut clips have no whole video to rebuild
                 self._stitch(job, video, job_dir)
 
             def finish(j: dict) -> None:
-                trk.update(
-                    status=DONE if ok else FAILED,
-                    seconds=round(time.time() - t1, 2),
-                )
                 j["status"] = DONE if ok else FAILED
                 if not ok:
                     j["error"] = "Tracking failed on every clip."
@@ -1038,6 +1140,73 @@ class JobRunner:
             )
         except Exception as exc:  # noqa: BLE001
             self._fail(job, str(exc))
+
+    def _cut_clips(
+        self, job: dict, video: Path | None, job_dir: Path, seg: dict, trk: dict
+    ) -> None:
+        """Stage 1: load the detector, cut the video and record the clips."""
+        precut = job.get("precut")
+        # Fail early (and cheaply) if the detector cannot load, e.g. weights missing.
+        try:
+            self.detector_factory()
+        except Exception as exc:
+            logger.exception("detector failed to load")
+            raise RuntimeError(f"The detector could not be loaded: {exc}") from exc
+
+        self._update(job, lambda _j: seg.update(status=RUNNING))
+        t0 = time.time()
+        clips_dir = job_dir / "clips"
+        raw_dir = job_dir / "cut"
+        try:
+            cuts = (
+                self._precut_cuts(job_dir, precut, job["options"])
+                if precut
+                else self.segmenter(video, raw_dir, self._cancel)
+            )
+        except Cancelled:
+            raise
+        except Exception as exc:
+            self._update(job, lambda _j: seg.update(status=FAILED))
+            raise RuntimeError(str(exc)) from exc
+        clips_dir.mkdir(exist_ok=True)
+        clips = []
+        for i, cut in enumerate(cuts):
+            cid = f"c{i:03d}"
+            shutil.move(str(cut["file"]), clips_dir / f"{cid}.mp4")
+            clips.append(
+                {
+                    "id": cid,
+                    "status": QUEUED,
+                    "error": None,
+                    "start_s": cut["start_s"],
+                    "end_s": cut["end_s"],
+                    "frame_count": cut["frame_count"],
+                    "frames_done": 0,
+                    "frames_total": self._planned_frames(
+                        cut["frame_count"], job["options"]
+                    ),
+                    "seconds": None,
+                    "summary": None,
+                    "overlay": None,
+                }
+            )
+            if job["options"].get("calibrate"):
+                clips[-1]["calibration"] = {"status": QUEUED, "error": None}
+        shutil.rmtree(raw_dir, ignore_errors=True)
+        seg_seconds = round(time.time() - t0, 2)
+
+        def after_cut(j: dict) -> None:
+            seg.update(status=DONE, seconds=seg_seconds)
+            j["clips"] = clips
+            trk["clips_total"] = len(clips)
+            if j["options"].get("calibrate"):  # jobs queued by an older version too
+                j["stages"].setdefault("rig", {"status": QUEUED, "seconds": None})
+                j["stages"]["calibrate"] = _calibrate_stage(len(clips))
+
+        self._update(job, after_cut)
+        if not clips:
+            self._update(job, lambda _j: trk.update(status=FAILED))
+            raise RuntimeError(NO_CLIPS_MESSAGE)
 
     def _choose_rig(self, job: dict, clips: list[dict], clips_dir: Path, job_dir: Path):
         """The camera rig of the job's ground: a known one by name, else estimated from the footage, else the
@@ -1061,7 +1230,7 @@ class JobRunner:
         self._update(
             job,
             lambda j: (
-                j.update(rig=brief),
+                j.update(rig=brief, rig_choice={**asdict(rig), "path": str(rig.path)}),
                 stage.update(
                     status=DONE, seconds=round(time.time() - t0, 2), source=rig.source
                 ),
@@ -1167,14 +1336,7 @@ class JobRunner:
         """
         if not self.preview:
             return {"status": "off"}
-        try:
-            info = make_preview(src, dst, self._cancel.is_set)
-            return {"status": DONE, **info}
-        except StitchCancelled:
-            raise Cancelled from None
-        except Exception as exc:  # noqa: BLE001 - the full-quality file is still good
-            logger.warning("preview of %s failed: %s", what, exc)
-            return {"status": FAILED, "error": f"{type(exc).__name__}: {exc}"[:300]}
+        return _preview(src, dst, what, self._cancel.is_set)
 
     def _stitch(self, job: dict, video: Path, job_dir: Path) -> None:
         """Stage 3. Never raises except ``Cancelled``: per-clip results stay usable."""
@@ -1238,97 +1400,394 @@ class JobRunner:
         cap = options.get("max_frames")
         return min(n, int(cap)) if cap else n
 
-    def _track_clip(self, job: dict, clip: dict, job_dir: Path, rig=None) -> None:
+    def _count_clips(self, job: dict) -> None:
+        def f(j: dict) -> None:
+            clips = j["clips"]
+            j["stages"]["track"]["clips_done"] = sum(
+                c["status"] in (DONE, FAILED) for c in clips
+            )
+            if "calibrate" in j["stages"]:
+                j["stages"]["calibrate"]["clips_done"] = sum(
+                    c["status"] == DONE and c["calibration"]["status"] in (DONE, FAILED)
+                    for c in clips
+                )
+
+        self._update(job, f)
+
+    def _saved_rig(self, job: dict):
+        """The rig a resumed job had already chosen, if its file is still there."""
+        if job["stages"]["rig"]["status"] != DONE:
+            return None
+        from footy_track.inference import calibration as cb  # noqa: PLC0415
+
+        saved = job.get("rig_choice")
+        if saved:
+            path = Path(saved["path"])
+            return cb.RigChoice(**{**saved, "path": path}) if path.is_file() else None
+        brief = job.get("rig")  # older job: find the file again
+        if not brief:
+            return None
+        job_dir = self.jobs_dir / job["id"]
+        for folder in (
+            job_dir / "rig_work" / "out",
+            job_dir / "rig_work_video" / "out",
+            cb.RIG_DIR,
+        ):
+            if (folder / brief["file"]).is_file():
+                return cb.RigChoice(
+                    folder / brief["file"],
+                    brief["source"],
+                    brief["ground"],
+                    brief["label_derived"],
+                    brief["note"],
+                )
+        return None
+
+    def _detect_clip(
+        self,
+        job: dict,
+        clip: dict,
+        job_dir: Path,
+        tick: Callable[[], None] | None = None,
+    ) -> Detected:
+        """Detection and tracking of one clip, in this thread. ``tick`` is called after every batch."""
         if self._cancel.is_set():
             raise Cancelled
         cid = clip["id"]
-        out_dir = job_dir / "out" / cid
         self._update(job, lambda _j: clip.update(status=RUNNING))
-        t0 = time.time()
-        try:
-            handle = self.detector_factory()
+        handle = self.detector_factory()
 
-            def on_frames(n: int) -> None:
-                clip["frames_done"] = n  # persisted with the next state save
-                if time.time() - self._last_save > 1.0:
-                    self._last_save = time.time()
-                    self._update(job, lambda _j: None)
-
-            detector = _ProgressDetector(handle.detector, self._cancel, on_frames)
-            opts = job["options"]
-            config = InferenceConfig(
-                max_frames=opts.get("max_frames"),
-                stride=opts.get("stride") or 1,
-                overlay=True,
-                calibrate=bool(opts.get("calibrate")),
-                ground=opts.get("ground"),
-            )
-
-            def on_phase(name: str) -> None:
-                clip["phase"] = name
+        def on_frames(n: int) -> None:
+            clip["frames_done"] = n  # persisted with the next state save
+            if time.time() - self._last_save > 1.0:
+                self._last_save = time.time()
                 self._update(job, lambda _j: None)
+            if tick:
+                tick()
 
-            summary = run_inference(
-                job_dir / "clips" / f"{cid}.mp4",
-                out_dir,
-                detector,  # type: ignore[arg-type]
-                config,
-                checkpoint=handle.checkpoint,
-                device=handle.device,
-                source_tag=handle.source_tag,
-                rig=rig,
-                on_phase=on_phase,
-                team_reference=job.get("team_reference"),
-            )
-            clip["phase"] = None
-            overlay = (
-                make_overlay_browser_playable(out_dir / "overlay.mp4")
-                if (out_dir / "overlay.mp4").exists()
-                else None
-            )
-            preview = (
-                self._make_preview(
-                    out_dir / "overlay.mp4", out_dir / "overlay_preview.mp4", cid
-                )
-                if overlay
-                else None
-            )
-            summary["video"] = f"{cid}.mp4"  # do not leak server paths
-            (out_dir / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
+        opts = job["options"]
+        config = InferenceConfig(
+            max_frames=opts.get("max_frames"),
+            stride=opts.get("stride") or 1,
+            overlay=True,
+            calibrate=bool(opts.get("calibrate")),
+            ground=opts.get("ground"),
+        )
+        return detect_video(
+            job_dir / "clips" / f"{cid}.mp4",
+            job_dir / "out" / cid,
+            _ProgressDetector(handle.detector, self._cancel, on_frames),
+            config,
+            checkpoint=handle.checkpoint,
+            device=handle.device,
+            source_tag=handle.source_tag,
+        )
 
-            def ok(_j: dict) -> None:
-                # the first clip with two kits names the teams for the rest of the job
-                if summary.get("teams"):
-                    _j.setdefault("team_reference", summary["teams"])
-                clip.update(
-                    status=DONE,
-                    seconds=round(time.time() - t0, 2),
-                    summary=summary,
-                    overlay=overlay,
-                    preview=preview,
-                    frames_done=summary["frames_processed"],
+    def _clip_tracked(self, job: dict, task: _Task, seconds: float) -> None:
+        summary, overlay = task.result["summary"], task.result["overlay"]
+
+        def ok(j: dict) -> None:
+            task.clip.update(
+                status=DONE,
+                phase=None,
+                seconds=round(seconds, 2),
+                summary=summary,
+                overlay=overlay,
+                preview=task.result["preview"],
+                frames_done=summary["frames_processed"],
+            )
+            if overlay and not overlay["browser_playable"]:
+                j["overlay_note"] = (
+                    "ffmpeg was not available (or failed), so overlay videos "
+                    "are in a format many browsers cannot play. Download them "
+                    "and play them locally."
                 )
-                if overlay and not overlay["browser_playable"]:
-                    job["overlay_note"] = (
-                        "ffmpeg was not available (or failed), so overlay videos "
-                        "are in a format many browsers cannot play. Download them "
-                        "and play them locally."
+
+        self._update(job, ok)
+
+    def _clip_calibrated(self, job: dict, task: _Task) -> None:
+        d, result = task.clip["calibration"], task.result
+        summary = result["summary"]
+        calibration = summary.get("calibration") or {}
+        failed = calibration.get("status") == "failed"
+
+        def ok(j: dict) -> None:
+            # the first clip with two kits names the teams for the rest of the job
+            if summary.get("teams"):
+                j.setdefault("team_reference", summary["teams"])
+            task.clip.update(
+                summary=summary,
+                overlay=result["overlay"] or task.clip["overlay"],
+                preview=result["preview"] or task.clip.get("preview"),
+            )
+            d.update(
+                status=FAILED if failed else DONE,
+                error="; ".join(calibration.get("reasons") or []) if failed else None,
+                seconds=round(result["seconds"], 2),
+            )
+
+        self._update(job, ok)
+
+    def _process_clips(self, job: dict, job_dir: Path) -> None:  # noqa: C901, PLR0912, PLR0915
+        """Stages 2 and 3: track every clip, then (with ``calibrate``) calibrate every tracked one.
+
+        Detection runs here, one clip at a time (one GPU), at most one clip ahead of its overlay. Calibrations take up
+        to ``self.workers`` processes and overlap with tracking; with one worker they run in this thread after all of
+        it. Team names must not depend on which clip finishes first: a clip started before the job has a team
+        reference gets its teams here, after every earlier clip is finished, so the result is that of a serial run.
+        """
+        clips = job["clips"]
+        calibrating = bool(job["options"].get("calibrate"))
+        parallel = self.workers > 1
+        trk, cal = job["stages"]["track"], job["stages"].get("calibrate")
+        local = {"is_cancelled": self._cancel.is_set}
+        renders: list[_Task] = []  # waiting
+        calibrations: list[_Task] = []  # waiting
+        running: list[_Task] = []
+        held: dict[int, _Task] = {}  # calibrated, waiting for the earlier clips
+        rig_box: dict = {}  # "rig" or "error", once chosen
+        rig_thread: threading.Thread | None = None
+        detected_all = [trk["status"] == DONE]
+        started: dict[str, float] = {}
+
+        def settled(i: int) -> bool:
+            c = clips[i]
+            return c["status"] == FAILED or (
+                c["status"] == DONE and c["calibration"]["status"] in (DONE, FAILED)
+            )
+
+        def choose_rig() -> None:
+            try:
+                rig_box["rig"] = self._saved_rig(job) or self._choose_rig(
+                    job, clips, job_dir / "clips", job_dir
+                )
+            except Exception as exc:  # noqa: BLE001 - Cancelled; re-raised by pump
+                rig_box["error"] = exc
+
+        def commit(t: _Task) -> None:
+            d = t.result["summary"]
+            if (
+                t.reference is None
+                and d["config"]["calibrate"]
+                and d["frames_processed"]
+            ):
+                out_dir = job_dir / "out" / t.clip["id"]
+                d["teams"] = assign_teams(
+                    job_dir / "clips" / f"{t.clip['id']}.mp4",
+                    out_dir,
+                    job.get("team_reference"),
+                )
+                _write_summary(out_dir, d)
+            self._clip_calibrated(job, t)
+            self._count_clips(job)
+
+        def release() -> None:
+            while held:
+                first = next(
+                    i for i in range(len(clips)) if i in held or not settled(i)
+                )
+                if first not in held:
+                    return
+                commit(held.pop(first))
+
+        def failed(t: _Task, message: str) -> None:
+            logger.error("clip %s failed: %s", t.clip["id"], message)
+            if t.render:
+                self._clip_failed(job, t.clip, message, t.seconds)
+            else:
+                self._update(
+                    job,
+                    lambda _j: t.clip["calibration"].update(
+                        status=FAILED, error=message
+                    ),
+                )
+            self._count_clips(job)
+
+        def receive(t: _Task, kind: str, value) -> None:
+            running.remove(t)
+            if kind == "ok":
+                t.result = value
+                if t.render:
+                    self._clip_tracked(job, t, t.seconds + value["seconds"])
+                    self._count_clips(job)
+                    if calibrating:
+                        calibrations.append(_Task(t.index, t.clip, render=False))
+                elif t.reference is None:
+                    held[t.index] = t
+                else:
+                    commit(t)
+            elif kind == DIED:
+                t.deaths += 1
+                # SIGTERM is someone stopping the server, not the clip's fault: keep it
+                # unsettled, so that a restart picks it up
+                if t.deaths < (5 if value == -signal.SIGTERM else 2):
+                    logger.warning("clip %s: worker died (%s)", t.clip["id"], value)
+                    (renders if t.render else calibrations).insert(0, t)
+                else:
+                    failed(t, f"the worker process died (exit code {value})")
+            else:
+                failed(t, value)
+
+        def start(t: _Task) -> None:
+            video = job_dir / "clips" / f"{t.clip['id']}.mp4"
+            out_dir = job_dir / "out" / t.clip["id"]
+            if t.render:
+                target, args = render_clip, (t.detected, self.preview)
+            else:
+                t.reference = job.get("team_reference")
+                started.setdefault("calibrate", time.time())
+                self._update(
+                    job,
+                    lambda _j: (
+                        cal.update(status=RUNNING),
+                        t.clip["calibration"].update(status=RUNNING),
+                    ),
+                )
+                target = calibrate_tracked_clip
+                args = (
+                    video,
+                    out_dir,
+                    rig_box["rig"],
+                    t.reference,
+                    t.reference is not None,
+                    self.preview,
+                )
+            running.append(t)
+            try:
+                t.handle = self.tasks.start(target, args, **local)
+            except (Cancelled, StitchCancelled):
+                raise Cancelled from None
+            except OSError as exc:  # could not start a process
+                running.remove(t)
+                failed(t, f"{type(exc).__name__}: {exc}"[:300])
+
+        def pump() -> None:
+            """Record what finished and fill free slots. Never waits for a process."""
+            while True:
+                if self._cancel.is_set():
+                    raise Cancelled
+                if "error" in rig_box:
+                    raise rig_box["error"]
+                for t in list(running):
+                    if t.handle is not None and (message := t.handle.poll()):
+                        receive(t, *message)
+                release()
+                # one overlay at a time beside the calibrations, so results show early
+                if renders and not any(t.render for t in running):
+                    start(renders.pop(0))
+                elif (
+                    calibrations
+                    and "rig" in rig_box
+                    and (parallel or detected_all[0])
+                    and sum(not t.render for t in running) < self.workers
+                ):
+                    calibrations.sort(key=lambda t: t.index)
+                    start(calibrations.pop(0))
+                else:
+                    return
+
+        def wait() -> None:
+            if parallel and running:
+                self.tasks.wait([t.handle for t in running], 0.5)
+            else:
+                time.sleep(0.05)  # the rig search is still running
+            pump()
+
+        def start_rig() -> None:
+            nonlocal rig_thread
+            if parallel:  # beside tracking, so it does not delay the first results
+                rig_thread = threading.Thread(target=choose_rig, daemon=True)
+                rig_thread.start()
+            else:
+                choose_rig()
+
+        try:
+            if calibrating:  # resumed: clips tracked earlier, not yet calibrated
+                calibrations += [
+                    _Task(i, c, render=False)
+                    for i, c in enumerate(clips)
+                    if c["status"] == DONE and c["calibration"]["status"] == QUEUED
+                ]
+            if not detected_all[0]:
+                t_track = time.time()
+                self._update(job, lambda _j: trk.update(status=RUNNING))
+                if calibrating and parallel:
+                    start_rig()
+                self._count_clips(job)
+                for index, clip in enumerate(clips):
+                    if clip["status"] != QUEUED:  # finished before a restart
+                        continue
+                    while renders:
+                        wait()
+                    t0 = time.time()
+                    try:
+                        detected = self._detect_clip(job, clip, job_dir, tick=pump)
+                    except Cancelled:
+                        raise
+                    except Exception as exc:  # noqa: BLE001 - one bad clip only
+                        logger.exception("clip %s failed", clip["id"])
+                        message = f"{type(exc).__name__}: {exc}"[:300]
+                        self._clip_failed(job, clip, message, time.time() - t0)
+                        self._count_clips(job)
+                        continue
+                    self._update(job, lambda _j, c=clip: c.update(phase="rendering"))
+                    task = _Task(index, clip, render=True, detected=detected)
+                    task.seconds = time.time() - t0
+                    renders.append(task)
+                    pump()
+                while renders or any(t.render for t in running):
+                    wait()
+                ok = sum(c["status"] == DONE for c in clips)
+
+                def tracked(j: dict) -> None:
+                    trk.update(
+                        status=DONE if ok else FAILED,
+                        seconds=round(time.time() - t_track, 2),
                     )
+                    if cal is not None:
+                        cal["clips_total"] = ok
 
-            self._update(job, ok)
-        except Cancelled:
-            raise
-        except Exception as exc:  # noqa: BLE001 - one bad clip must not sink the job
-            logger.exception("clip %s failed", cid)
-            message = f"{type(exc).__name__}: {exc}"[:300]
-            self._update(
-                job,
-                lambda _j: clip.update(
-                    status=FAILED,
-                    error=message,
-                    seconds=round(time.time() - t0, 2),
-                ),
-            )
+                self._update(job, tracked)
+                detected_all[0] = True
+            # already done when a restart only interrupted the stitching
+            if (
+                calibrating
+                and cal["status"] != DONE
+                and any(c["status"] == DONE for c in clips)
+            ):
+                if "rig" not in rig_box and rig_thread is None:
+                    choose_rig()
+                pump()
+                while running or calibrations or held:
+                    wait()
+                done = [
+                    c["calibration"]["status"] for c in clips if c["status"] == DONE
+                ]
+                self._update(
+                    job,
+                    lambda _j: cal.update(
+                        status=DONE if DONE in done else FAILED,
+                        seconds=round(
+                            time.time() - started.get("calibrate", time.time()), 2
+                        ),
+                    ),
+                )
+        finally:
+            for t in running:
+                if t.handle is not None:
+                    t.handle.kill()
+            if rig_thread is not None:
+                if rig_thread.is_alive() and sys.exc_info()[0] is not None:
+                    self._cancel.set()  # stop the search of a job that is failing
+                rig_thread.join()
+
+    def _clip_failed(self, job: dict, clip: dict, message: str, seconds: float) -> None:
+        self._update(
+            job,
+            lambda _j: clip.update(
+                status=FAILED, error=message, phase=None, seconds=round(seconds, 2)
+            ),
+        )
 
 
 def jobs_dir_from_env() -> Path:
