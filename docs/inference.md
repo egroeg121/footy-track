@@ -126,6 +126,16 @@ classed ground); there is no 3D ground truth for real clips, so treat real `airb
 unvalidated. It will fail on deflections, on balls undetected for several frames, and on a wrong
 calibration (it is not independent of it).
 
+## Web jobs: stages and workers
+
+The web app tracks every clip first (a clip is viewable as soon as that is done), then calibrates and redraws the
+overlay as a second stage; a calibration failure leaves the clip's tracking results. A job interrupted by a restart
+after cutting is queued again (at most 3 times) and keeps its finished clips.
+
+`--workers N` (`FOOTY_INFERENCE_WORKERS`, default 1) calibrates up to N clips at once, each in its own process, while
+later clips are still being tracked; one more process draws overlays. Detection stays serial. With 1, everything runs
+in the server process. Each worker gets `cpus / N` threads.
+
 ## Thresholds and why
 
 Players and referees reuse the measured defaults in `scripts/track_detections.py`

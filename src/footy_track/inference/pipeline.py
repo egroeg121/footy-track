@@ -343,7 +343,7 @@ def _calibrate_and_project(
     return cal.summary, pitch
 
 
-def _teams(video: Path, out_dir: Path, reference: dict | None) -> dict | None:
+def assign_teams(video: Path, out_dir: Path, reference: dict | None) -> dict | None:
     """Team colours (``teams.json``, ``team`` on the pitch objects). Never raises: they are a decoration."""
     from footy_track.inference.teams import backfill_clip  # noqa: PLC0415
 
@@ -357,7 +357,29 @@ def _teams(video: Path, out_dir: Path, reference: dict | None) -> dict | None:
     return result
 
 
-def run_inference(  # noqa: PLR0915
+@dataclass
+class Detected:
+    """The GPU half of a run (:func:`detect_video`), everything :func:`finish_video` needs. Picklable: the job runner
+    hands it to another process."""
+
+    video: Path
+    out_dir: Path
+    config: InferenceConfig
+    checkpoint: str
+    device: str
+    model_id: str
+    run_id: str
+    fps: float
+    total_frames: int
+    frame_indices: list[int]
+    rows: list[dict]
+    tracklets: list[dict]
+    ball: list[BallPoint]
+    detect_seconds: float
+    seconds: float  # the whole of detect_video
+
+
+def run_inference(
     video: Path,
     out_dir: Path,
     detector: FrameDetector,
@@ -377,6 +399,31 @@ def run_inference(  # noqa: PLR0915
     ``team_reference``: ``summary["teams"]`` of an earlier clip of the same match, so team A stays team A.
     Returns the ``summary.json`` dict.
     """
+    detected = detect_video(
+        video,
+        out_dir,
+        detector,
+        config,
+        checkpoint=checkpoint,
+        device=device,
+        source_tag=source_tag,
+    )
+    return finish_video(
+        detected, rig=rig, on_phase=on_phase, team_reference=team_reference
+    )
+
+
+def detect_video(
+    video: Path,
+    out_dir: Path,
+    detector: FrameDetector,
+    config: InferenceConfig | None = None,
+    *,
+    checkpoint: str = "unknown",
+    device: str = "unknown",
+    source_tag: str = "rtdetr",
+) -> Detected:
+    """Detect and track (the part that needs the detector): writes detections, tracklets and the ball track."""
     config = config or InferenceConfig()
     out_dir.mkdir(parents=True, exist_ok=True)
     cap = cv2.VideoCapture(str(video))
@@ -455,9 +502,54 @@ def run_inference(  # noqa: PLR0915
     ball = ball_tracker.points()
     _write_jsonl(out_dir / "ball_track.jsonl", [p.to_row() for p in ball])
 
+    return Detected(
+        video=video,
+        out_dir=out_dir,
+        config=config,
+        checkpoint=checkpoint,
+        device=device,
+        model_id=model_id,
+        run_id=run_id,
+        fps=fps,
+        total_frames=total_frames,
+        frame_indices=frame_indices,
+        rows=rows,
+        tracklets=tracklets,
+        ball=ball,
+        detect_seconds=detect_s,
+        seconds=time.time() - t0,
+    )
+
+
+def finish_video(
+    detected: Detected,
+    *,
+    rig=None,
+    on_phase: Callable[[str], None] | None = None,
+    team_reference: dict | None = None,
+    teams: bool = True,
+    calibrate: bool = True,
+    overlay_name: str = "overlay.mp4",
+) -> dict:
+    """The CPU part: calibrate, teams, overlay and ``summary.json``.
+
+    ``teams=False`` leaves ``summary["teams"]`` empty, for a caller that runs :func:`assign_teams` itself once the
+    earlier clips' teams are known. ``calibrate=False`` skips calibration even when the config asks for it (the job
+    runner's first stage: boxes only, calibrated later from :func:`load_detected`).
+    """
+    d = detected
+    video, out_dir, config, fps = d.video, d.out_dir, d.config, d.fps
+    frame_indices, rows, tracklets, ball = (
+        d.frame_indices,
+        d.rows,
+        d.tracklets,
+        d.ball,
+    )
+    t0 = time.time()
+    calibrate = calibrate and config.calibrate
     calibration_block, pitch_block, calib_s = None, None, None
     teams_block = None
-    if config.calibrate and frame_indices:
+    if calibrate and frame_indices:
         t_cal = time.time()
         if on_phase:
             on_phase("calibrating")
@@ -465,12 +557,13 @@ def run_inference(  # noqa: PLR0915
             video, out_dir, tracklets, ball, frame_indices, fps, config, rig
         )
         calib_s = round(time.time() - t_cal, 2)
-        teams_block = _teams(video, out_dir, team_reference)
+        if teams:
+            teams_block = assign_teams(video, out_dir, team_reference)
 
     if config.overlay and frame_indices:
         lines = calibration_block and calibration_block.get("status") != "failed"
         write_overlay(
-            video, out_dir / "overlay.mp4", frame_indices, tracklets, ball,
+            video, out_dir / overlay_name, frame_indices, tracklets, ball,
             fps / config.stride,
             cameras=load_cameras(out_dir) if lines else None, occluders=rows,
         )  # fmt: skip
@@ -478,26 +571,63 @@ def run_inference(  # noqa: PLR0915
     summary = {
         "video": str(video),
         "video_fps": fps,
-        "video_frames": total_frames,
+        "video_frames": d.total_frames,
         "frames_processed": len(frame_indices),
         "detections": len(rows),
         "detections_by_label": dict(collections.Counter(r["tags"][0] for r in rows)),
         "players": summarise(tracklets),
         "ball": _ball_coverage(ball),
-        "detect_seconds": round(detect_s, 2),
-        "detect_fps": round(len(frame_indices) / max(detect_s, 1e-6), 2),
-        "total_seconds": round(time.time() - t0, 2),
-        "checkpoint": checkpoint,
-        "model_id": model_id,
-        "run_id": run_id,
-        "device": device,
+        "detect_seconds": round(d.detect_seconds, 2),
+        "detect_fps": round(len(frame_indices) / max(d.detect_seconds, 1e-6), 2),
+        "total_seconds": round(d.seconds + time.time() - t0, 2),
+        "checkpoint": d.checkpoint,
+        "model_id": d.model_id,
+        "run_id": d.run_id,
+        "device": d.device,
         "git_sha": _git_sha(),
         "config": asdict(config),
     }
-    if config.calibrate:
+    if calibrate:
         summary["calibration"] = calibration_block
         summary["pitch"] = pitch_block
         summary["calibrate_seconds"] = calib_s
         summary["teams"] = teams_block
     (out_dir / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
     return summary
+
+
+def _read_rows(path: Path) -> list[dict]:
+    return [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
+
+
+def load_detected(video: Path, out_dir: Path) -> Detected:
+    """A :class:`Detected` rebuilt from the files of an earlier :func:`finish_video`, to calibrate without detecting
+    again (the job runner's second stage, also after a restart)."""
+    summary = json.loads((out_dir / "summary.json").read_text())
+    ball = [
+        BallPoint(
+            frame_index=r["frame_index"],
+            source=r["source"],
+            track_id=r["track_id"],
+            confidence=r["confidence"],
+            **(r["bbox"] or {}),
+        )
+        for r in _read_rows(out_dir / "ball_track.jsonl")
+    ]
+    return Detected(
+        video=video,
+        out_dir=out_dir,
+        config=InferenceConfig(**summary["config"]),
+        checkpoint=summary["checkpoint"],
+        device=summary["device"],
+        model_id=summary["model_id"],
+        run_id=summary["run_id"],
+        fps=summary["video_fps"],
+        total_frames=summary["video_frames"],
+        frame_indices=[p.frame_index for p in ball],  # one row per processed frame
+        rows=_read_rows(out_dir / "detections.jsonl"),
+        tracklets=_read_rows(out_dir / "tracklets.jsonl"),
+        ball=ball,
+        detect_seconds=summary["detect_seconds"],
+        seconds=summary["total_seconds"],
+    )
