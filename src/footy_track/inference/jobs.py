@@ -703,6 +703,7 @@ class JobRunner:
 
     # -- persistence ------------------------------------------------------
     def _load_existing(self) -> None:
+        interrupted: set[str] = set()
         for d in sorted(self.jobs_dir.iterdir()):
             if not (d.is_dir() and JOB_ID_RE.match(d.name)):
                 continue
@@ -724,10 +725,14 @@ class JobRunner:
             job.setdefault("full_video", None)
             self._jobs[job["id"]] = job
             if resumed:
-                self._queue.insert(0, job["id"])  # it was running: it goes first
-            elif job["status"] == QUEUED:
+                interrupted.add(job["id"])
+            if job["status"] == QUEUED:
                 self._queue.append(job["id"])
             self._save(job, force=True)
+        # the interrupted job first, then in the order they were submitted (ids are random)
+        self._queue.sort(
+            key=lambda i: (i not in interrupted, self._jobs[i].get("created") or 0)
+        )
 
     @staticmethod
     def _requeue(job: dict) -> bool:

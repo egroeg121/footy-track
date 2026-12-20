@@ -152,3 +152,16 @@ def test_a_dead_worker_is_retried_and_only_fails_its_own_clip(tmp_path, video_pa
         job = run(runner, video_path)
         runner.shutdown()
         assert [c["status"] for c in job["clips"]] == statuses
+
+
+def test_restart_keeps_submission_order(tmp_path, monkeypatch):
+    """Job ids are random: the queue after a restart follows ``created``, not the directory name."""
+    for job_id, created in (("bbbbbbbbbbbb", 1.0), ("aaaaaaaaaaaa", 2.0)):
+        d = tmp_path / job_id
+        d.mkdir()
+        job = {"id": job_id, "status": "queued", "created": created, "clips": []}
+        job["stages"] = {"segment": {"status": "queued"}}
+        (d / "job.json").write_text(json.dumps(job))
+    monkeypatch.setattr(JobRunner, "_worker", lambda self: None)  # only load
+    runner = JobRunner(tmp_path, detector_factory=None, segmenter=None)
+    assert runner._queue == ["bbbbbbbbbbbb", "aaaaaaaaaaaa"]
