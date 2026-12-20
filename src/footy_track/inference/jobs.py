@@ -44,6 +44,7 @@ import os
 import re
 import secrets
 import shutil
+import signal
 import subprocess
 import sys
 import threading
@@ -578,7 +579,7 @@ class _Task:
     seconds: float = 0.0  # spent detecting
     reference: dict | None = None  # None: teams are assigned here, in clip order
     handle: object = None
-    retried: bool = False
+    deaths: int = 0  # of its worker process
     result: dict | None = None
 
 
@@ -1610,12 +1611,15 @@ class JobRunner:
                     held[t.index] = t
                 else:
                     commit(t)
-            elif kind == DIED and not t.retried:
-                logger.warning("clip %s: worker died (%s), retry", t.clip["id"], value)
-                t.retried = True
-                (renders if t.render else calibrations).insert(0, t)
             elif kind == DIED:
-                failed(t, f"the worker process died twice (exit code {value})")
+                t.deaths += 1
+                # SIGTERM is someone stopping the server, not the clip's fault: keep it
+                # unsettled, so that a restart picks it up
+                if t.deaths < (5 if value == -signal.SIGTERM else 2):
+                    logger.warning("clip %s: worker died (%s)", t.clip["id"], value)
+                    (renders if t.render else calibrations).insert(0, t)
+                else:
+                    failed(t, f"the worker process died (exit code {value})")
             else:
                 failed(t, value)
 

@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import json
 import shutil
+import signal
 
+from footy_track.inference import parallel
 from footy_track.inference.jobs import (
     JobRunner,
     fake_detector_factory,
@@ -124,3 +126,29 @@ def test_restart_takes_over_an_older_job_and_keeps_its_finished_clips(
     assert resumed["clips"][2]["status"] == "done"
     assert resumed["clips"][2]["calibration"]["status"] in ("done", "failed")
     assert resumed["stages"]["calibrate"]["clips_done"] == 3
+
+
+class DyingProcesses(parallel.InlineTasks):
+    """The first ``deaths`` tasks report a dead worker process."""
+
+    def __init__(self, deaths: int, exit_code: int) -> None:
+        self.left, self.exit_code = deaths, exit_code
+
+    def start(self, target, args, **local):
+        if self.left:
+            self.left -= 1
+            return parallel._DoneTask((parallel.DIED, self.exit_code))
+        return super().start(target, args, **local)
+
+
+def test_a_dead_worker_is_retried_and_only_fails_its_own_clip(tmp_path, video_path):
+    for deaths, code, statuses in (
+        (1, -signal.SIGKILL, ["done", "done", "done"]),
+        (2, -signal.SIGKILL, ["failed", "done", "done"]),
+        (4, -signal.SIGTERM, ["done", "done", "done"]),  # the server being stopped
+    ):
+        runner = make_runner(tmp_path / f"{deaths}{code}")
+        runner.tasks = DyingProcesses(deaths, code)
+        job = run(runner, video_path)
+        runner.shutdown()
+        assert [c["status"] for c in job["clips"]] == statuses
