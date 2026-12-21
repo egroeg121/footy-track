@@ -100,6 +100,13 @@ class InferenceConfig:
     detect_conf: float = 0.1  # keep everything; the trackers decide what to trust
     # players / referees: scripts.track_detections measured defaults
     player_conf: float = 0.5
+    #: collapse every person-like detector class (player, referee, goalkeeper, coach, linesman) into one ``person``, track
+    #: that, then decide player / referee per tracklet segment from kit colour alone (``identity/kit_roles.py``): the
+    #: two team kits by majority, anyone else is the referee. Off: the detector's player / referee classes, as before.
+    person_only: bool = False
+    #: the detector classes collapsed to ``person``; coaches and subs (``coach``, ``player_sub``, ``person``) are left
+    #: out by default, as they are today, because the colour rule would call them referees.
+    person_labels: tuple[str, ...] = ("player", "referee", "goalkeeper", "linesman")
     track_iou: float = 0.15
     track_max_age: int = 90
     # ball: see DetectionBallTracker for what each threshold does
@@ -343,6 +350,22 @@ def _calibrate_and_project(
     return cal.summary, pitch
 
 
+PERSON_TAG = "person"
+
+
+def _kit_roles(video: Path, tracklets: list[dict]) -> tuple[list[dict], dict | None]:
+    """Person-only tracklets -> player / referee rows from kit colour. Never raises: falls back to ``player``."""
+    from footy_track.identity.kit_roles import assign_kit_roles  # noqa: PLC0415
+
+    try:
+        return assign_kit_roles(video, tracklets)
+    except Exception:  # noqa: BLE001 - rows stay valid; the role is the weakest part
+        logger.exception("kit roles failed for %s", video.name)
+        for r in tracklets:
+            r["tags"] = ["player", *r["tags"][1:]]
+        return tracklets, {"status": "failed"}
+
+
 def assign_teams(video: Path, out_dir: Path, reference: dict | None) -> dict | None:
     """Team colours (``teams.json``, ``team`` on the pitch objects). Never raises: they are a decoration."""
     from footy_track.inference.teams import backfill_clip  # noqa: PLC0415
@@ -486,9 +509,18 @@ def detect_video(
 
     # Players and referees: re-read what we just wrote, exactly as
     # scripts.track_detections does for machine_labels/, so both paths agree.
-    by_frame = load_detections(
-        detections_path, min_confidence=config.player_conf, keep_labels=DEFAULT_LABELS
-    )
+    if config.person_only:
+        by_frame = load_detections(
+            detections_path, min_confidence=config.player_conf, keep_labels=tuple(config.person_labels)
+        )
+        by_frame = {
+            f: [(PERSON_TAG, box, conf) for _, box, conf in dets]
+            for f, dets in by_frame.items()
+        }
+    else:
+        by_frame = load_detections(
+            detections_path, min_confidence=config.player_conf, keep_labels=DEFAULT_LABELS
+        )
     tracklets = track_clip(
         by_frame,
         iou_threshold=config.track_iou,
@@ -497,6 +529,9 @@ def detect_video(
         width=width,
         height=height,
     )
+    kit_roles_block = None
+    if config.person_only:
+        tracklets, kit_roles_block = _kit_roles(video, tracklets)
     _write_jsonl(out_dir / "tracklets.jsonl", tracklets)
 
     ball = ball_tracker.points()
@@ -587,6 +622,8 @@ def finish_video(
         "git_sha": _git_sha(),
         "config": asdict(config),
     }
+    if kit_roles_block is not None:
+        summary["kit_roles"] = kit_roles_block
     if calibrate:
         summary["calibration"] = calibration_block
         summary["pitch"] = pitch_block

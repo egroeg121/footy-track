@@ -53,6 +53,11 @@ def main(argv: list[str] | None = None) -> int:
     )
     ap.add_argument("--overlay", action="store_true", help="also write overlay.mp4")
     ap.add_argument("--player-conf", type=float, default=d.player_conf)
+    ap.add_argument(
+        "--person-only",
+        action="store_true",
+        help="track one 'person' class, then decide player/referee from kit colour (identity/kit_roles.py)",
+    )
     ap.add_argument("--track-iou", type=float, default=d.track_iou)
     ap.add_argument("--track-max-age", type=int, default=d.track_max_age)
     ap.add_argument("--ball-start-conf", type=float, default=d.ball_start_conf)
@@ -117,6 +122,7 @@ def main(argv: list[str] | None = None) -> int:
         imgsz=args.imgsz,
         detect_conf=args.detect_conf,
         player_conf=args.player_conf,
+        person_only=args.person_only,
         track_iou=args.track_iou,
         track_max_age=args.track_max_age,
         ball_start_conf=args.ball_start_conf,
