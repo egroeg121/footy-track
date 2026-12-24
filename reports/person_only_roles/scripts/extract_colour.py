@@ -27,13 +27,16 @@ def is_grass(hsv):
     return (h >= 30) & (h <= 90) & (s >= 50) & (v >= 30)
 
 
-def torso_lab(frame, x0, y0, x1, y1):
+def torso_lab(frame, x0, y0, x1, y1, band=(0.18, 0.48), mask_grass=True):
+    """Median Lab of the non-grass part of a horizontal band of the box (torso, shorts or socks)."""
     w, h = x1 - x0, y1 - y0
     torso = frame[
-        y0 + int(0.18 * h) : y0 + max(int(0.48 * h), int(0.18 * h) + 1),
+        y0 + int(band[0] * h) : y0 + max(int(band[1] * h), int(band[0] * h) + 1),
         x0 + int(0.25 * w) : x0 + max(int(0.75 * w), int(0.25 * w) + 1),
     ]
     lab = cv2.cvtColor(torso, cv2.COLOR_BGR2LAB).reshape(-1, 3)
+    if not mask_grass:  # a green kit has the hue of grass: the plain median of the band is safer
+        return np.median(lab, axis=0)
     keep = ~is_grass(cv2.cvtColor(torso, cv2.COLOR_BGR2HSV)).reshape(-1)
     return np.median(lab[keep] if keep.sum() >= 5 else lab, axis=0)
 
@@ -77,14 +80,18 @@ def clip_job(path: Path, out_dir: Path) -> None:
                 y1 = max(min(int(round((b["y"] + b["h"]) * H)), H), y0 + 4)
                 meta.append(
                     (tid, idx, *torso_lab(frame, x0, y0, x1, y1), *grass_share(frame, x0, y0, x1, y1),
-                     (b["x"] + b["w"] / 2), (b["y"] + b["h"] / 2))
+                     (b["x"] + b["w"] / 2), (b["y"] + b["h"] / 2),
+                     *torso_lab(frame, x0, y0, x1, y1, (0.50, 0.66)), *torso_lab(frame, x0, y0, x1, y1, (0.80, 0.95)),
+                     b["w"] * W, b["h"] * H,
+                     *torso_lab(frame, x0, y0, x1, y1, mask_grass=False),
+                     *torso_lab(frame, x0, y0, x1, y1, (0.50, 0.66), False), *torso_lab(frame, x0, y0, x1, y1, (0.80, 0.95), False))
                 )  # fmt: skip
         idx += 1
     cap.release()
     m = np.asarray(meta, np.float32)
     tmp = out.with_suffix(".tmp.npz")
     np.savez(tmp, track_id=m[:, 0].astype(np.int32), frame=m[:, 1].astype(np.int32),
-             lab=m[:, 2:5], grass=m[:, 5:7], cxy=m[:, 7:9])  # fmt: skip
+             lab=m[:, 2:5], grass=m[:, 5:7], cxy=m[:, 7:9], shorts=m[:, 9:12], socks=m[:, 12:15], size=m[:, 15:17], raw_torso=m[:, 17:20], raw_shorts=m[:, 20:23], raw_socks=m[:, 23:26])  # fmt: skip
     tmp.replace(out)
     print(path.stem, len(m), flush=True)
 
@@ -92,8 +99,14 @@ def clip_job(path: Path, out_dir: Path) -> None:
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", type=Path, required=True)
+    ap.add_argument("--shard", default="0/1", help="i/n: this worker takes every n-th clip")
     a = ap.parse_args()
+    shard, n_shards = map(int, a.shard.split("/"))
     cv2.setNumThreads(2)
     a.out.mkdir(parents=True, exist_ok=True)
-    for p in sorted((DATA / "tracklets").glob("*.jsonl")):
-        clip_job(p, a.out)
+    # half of the clips (seg number mod 4 in 0, 1: even and odd alike) first, so a partial run is usable
+    clips = sorted((DATA / "tracklets").glob("*.jsonl"))
+    clips.sort(key=lambda p: (int(p.stem.rsplit("seg", 1)[1]) % 4 > 1, p.stem))
+    for i, p in enumerate(clips):
+        if i % n_shards == shard:
+            clip_job(p, a.out)

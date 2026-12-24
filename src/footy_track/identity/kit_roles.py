@@ -1,5 +1,9 @@
 """Person-only roles from kit colour alone.
 
+The pipeline stage at the bottom (:func:`assign_kit_roles`) uses the v2 model of :mod:`footy_track.identity.kit_classes`
+(team, referee, goalkeeper). The first half of this module is the torso-only v1 (kept for ``reports/person_only_roles/``
+v1 scripts and its tests).
+
 The detector's person classes are collapsed to one ``person``. The two outfield kits of a match are
 found by majority (the two big clusters of torso colours, no class labels); every tracklet *segment*
 is then team ``0``/``1`` or ``other``. ``other`` is the referee, the "last person".
@@ -220,15 +224,17 @@ def split_others(
 
 
 # ---------------------------------------------------------------------------
-# Pipeline stage: person-only tracklets + video -> player / referee rows with a kit team
+# Pipeline stage: person-only tracklets + video -> player / referee / goalkeeper rows
+# (the v2 model of :mod:`footy_track.identity.kit_classes`; the code above is the first, torso-only try)
 # ---------------------------------------------------------------------------
 
 SAMPLE_STRIDE = 5
 MIN_DETECTIONS = 5  # shorter tracklets are too short to read a kit from; they stay ``player``
+BANDS = ((0.18, 0.48), (0.50, 0.66), (0.80, 0.95))  # torso, shorts, socks: share of the box height
 
 
-def _torso_lab(frame, box: dict) -> np.ndarray:
-    """Median Lab (OpenCV 8-bit) of the non-grass torso of a normalised ``box``."""
+def _band_lab(frame, box: dict, band: tuple[float, float]) -> np.ndarray:
+    """Median Lab (OpenCV 8-bit) of the non-grass pixels of a horizontal band of a normalised ``box``."""
     import cv2  # noqa: PLC0415
 
     H, W = frame.shape[:2]
@@ -236,22 +242,38 @@ def _torso_lab(frame, box: dict) -> np.ndarray:
     x1 = max(min(int(round((box["x"] + box["w"]) * W)), W), x0 + 2)
     y1 = max(min(int(round((box["y"] + box["h"]) * H)), H), y0 + 4)
     w, h = x1 - x0, y1 - y0
-    torso = frame[
-        y0 + int(0.18 * h) : y0 + max(int(0.48 * h), int(0.18 * h) + 1),
+    crop = frame[
+        y0 + int(band[0] * h) : y0 + max(int(band[1] * h), int(band[0] * h) + 1),
         x0 + int(0.25 * w) : x0 + max(int(0.75 * w), int(0.25 * w) + 1),
     ]
-    hsv = cv2.cvtColor(torso, cv2.COLOR_BGR2HSV).reshape(-1, 3)
-    grass = (
-        (hsv[:, 0] >= 30) & (hsv[:, 0] <= 90) & (hsv[:, 1] >= 50) & (hsv[:, 2] >= 30)
-    )
-    lab = cv2.cvtColor(torso, cv2.COLOR_BGR2LAB).reshape(-1, 3)
+    hsv = cv2.cvtColor(crop, cv2.COLOR_BGR2HSV).reshape(-1, 3)
+    grass = (hsv[:, 0] >= 30) & (hsv[:, 0] <= 90) & (hsv[:, 1] >= 50) & (hsv[:, 2] >= 30)
+    lab = cv2.cvtColor(crop, cv2.COLOR_BGR2LAB).reshape(-1, 3)
     return np.median(lab[~grass] if (~grass).sum() >= 5 else lab, axis=0)
 
 
-def sample_track_colours(video, tracklets: list[dict], *, stride: int = SAMPLE_STRIDE):
-    """``track id -> (frames, Lab[N, 3])`` for every ``stride``-th detection (and the last) of each track."""
+def frame_offsets(tracklets: list[dict]) -> dict[tuple[int, int], float]:
+    """``(track id, frame) -> |box centre x - median centre x of the frame's people| / spread``: 0 in the
+    middle of the people, large at the edge of play, where a goalkeeper stands."""
+    by_frame: dict[int, list[float]] = {}
+    for r in tracklets:
+        by_frame.setdefault(r["frame_index"], []).append(r["bbox"]["x"] + r["bbox"]["w"] / 2)
+    stats = {f: (float(np.median(v)), float(np.std(v)) + 0.05) for f, v in by_frame.items() if len(v) >= 5}
+    return {
+        (r["track_id"], r["frame_index"]): abs(r["bbox"]["x"] + r["bbox"]["w"] / 2 - stats[r["frame_index"]][0])
+        / stats[r["frame_index"]][1]
+        for r in tracklets
+        if r["frame_index"] in stats
+    }
+
+
+def sample_track_features(video, tracklets: list[dict], *, stride: int = SAMPLE_STRIDE):
+    """``track id -> (frames, features[N, 9], offsets[N])`` for every ``stride``-th detection (and the last)."""
     import cv2  # noqa: PLC0415
 
+    from footy_track.identity import kit_classes as C  # noqa: PLC0415
+
+    offsets = frame_offsets(tracklets)
     by_track: dict[int, list[dict]] = {}
     for r in tracklets:
         by_track.setdefault(r["track_id"], []).append(r)
@@ -266,41 +288,48 @@ def sample_track_colours(video, tracklets: list[dict], *, stride: int = SAMPLE_S
     cap = cv2.VideoCapture(str(video))
     if not cap.isOpened():
         raise FileNotFoundError(f"Cannot open video: {video}")
-    out: dict[int, tuple[list[int], list[np.ndarray]]] = {}
+    got: dict[int, tuple[list, list, list]] = {}
     index, last = 0, max(wanted, default=-1)
     while index <= last and cap.grab():
         if index in wanted:
             ok, frame = cap.retrieve()
             if ok:
                 for tid, box in wanted[index]:
-                    f, c = out.setdefault(tid, ([], []))
+                    f, c, o = got.setdefault(tid, ([], [], []))
                     f.append(index)
-                    c.append(_torso_lab(frame, box))
+                    c.append([_band_lab(frame, box, b) for b in BANDS])
+                    o.append(offsets.get((tid, index), 0.5))
         index += 1
     cap.release()
-    return {t: (np.asarray(f), np.asarray(c)) for t, (f, c) in out.items()}
+    return {
+        t: (np.asarray(f), C.kit_features(*np.asarray(c).transpose(1, 0, 2), parts=3), np.asarray(o))
+        for t, (f, c, o) in got.items()
+    }
 
 
-def assign_kit_roles(
-    video, tracklets: list[dict], *, kits: TeamKits | None = None
-) -> tuple[list[dict], dict]:
-    """Give person-only tracklet rows a role from kit colour: ``player`` (+ ``kit_team`` 0/1) or ``referee``.
+def assign_kit_roles(video, tracklets: list[dict], *, model=None, seeds=None) -> tuple[list[dict], dict]:
+    """Give person-only tracklet rows a role from kit colour: ``player`` (+ ``kit_team`` 0/1), ``referee`` or ``goalkeeper``.
 
-    ``kits``: the match's two kits (fit them once over all of a match's clips with
-    :func:`fit_team_kits`); omitted, they are fit on this clip alone, which is weaker (fewer
-    people, and a clip without both teams has no second kit). Rows are modified in place and
-    returned with a summary of what was found.
+    ``model``: a :class:`~footy_track.identity.kit_classes.KitModel` fitted on the whole match (the
+    kits of one clip are weaker: fewer people, and the goalkeeper's end may be out of shot). Omitted,
+    one is fit on this clip: automatically, or seeded when ``seeds`` is given (``{REF|GK0|GK1: [feature
+    arrays of example tracklets]}``). Rows are modified in place; the summary says what was found.
     """
-    samples = sample_track_colours(video, tracklets)
-    if kits is None:
-        pooled = [c for _, c in samples.values()]
-        if not pooled or sum(len(c) for c in pooled) < 10:
+    from footy_track.identity import kit_classes as C  # noqa: PLC0415
+
+    samples = sample_track_features(video, tracklets)
+    if model is None:
+        if not samples or sum(len(v[1]) for v in samples.values()) < 50:
+            for r in tracklets:  # nothing to learn the kits from: every person stays a player
+                r["tags"] = ["player", *r["tags"][1:]]
             return tracklets, {"status": "skipped", "reason": "too few people to find kits"}
-        kits = fit_team_kits(np.concatenate(pooled))
+        feat = np.concatenate([v[1] for v in samples.values()])
+        off = np.concatenate([v[2] for v in samples.values()])
+        model = C.fit_seeded(feat, seeds) if seeds else C.fit_auto(feat, off)
     by_track: dict[int, list[dict]] = {}
     for r in tracklets:
         by_track.setdefault(r["track_id"], []).append(r)
-    counts = {"player": 0, "referee": 0, "unread": 0}
+    counts = {"player": 0, "referee": 0, "goalkeeper": 0, "unread": 0}
     for tid, rows in by_track.items():
         rows.sort(key=lambda r: r["frame_index"])
         if tid not in samples:
@@ -308,20 +337,15 @@ def assign_kit_roles(
                 r["tags"] = ["player", *r["tags"][1:]]
             counts["unread"] += 1
             continue
-        frames, lab = samples[tid]
-        labels, _ = segment_kit_labels(
-            frames, label_colours(lab, kits), [r["frame_index"] for r in rows],
-            sample_lab=lab, kits=kits,
-        )  # fmt: skip
+        frames, feat, _ = samples[tid]
+        labels, _ = C.segment_labels(frames, feat, [r["frame_index"] for r in rows], model)
         for r, v in zip(rows, labels, strict=True):
-            r["tags"] = [role_of(int(v)), *r["tags"][1:]]
-            r["kit_team"] = None if v == OTHER else int(v)
-        counts["referee" if (labels == OTHER).any() else "player"] += 1
+            r["tags"] = [C.role_of(int(v)), *r["tags"][1:]]
+            r["kit_team"] = int(v) if v in (0, 1) else None
+        vals, n = np.unique(labels, return_counts=True)
+        counts[C.role_of(int(vals[n.argmax()]))] += 1
     return tracklets, {
         "status": "ok",
-        "kits_lab_weighted": kits.centres.round(1).tolist(),
-        "outlier_radius": kits.outlier_radius,
-        "modes_lab_weighted": kits.modes.round(1).tolist(),
-        "mode_team": kits.mode_team.tolist(),
+        "mode_class": model.mode_class.tolist(),
         "tracks": counts,
     }

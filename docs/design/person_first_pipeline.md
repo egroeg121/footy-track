@@ -294,22 +294,22 @@ The evaluations are done; gate numbers are proposals.
 2. Is a Hippocratic-licensed model (PRTReID) acceptable here? Appearance cuts and identity now both rest on it.
 3. Is the retrain still wanted if phase 2 already removes the flicker?
 
-## Person-only now, colour roles (decision 2026-12-21)
+## Person-only now, colour roles (decision 2026-12-21, goalkeepers added 2026-12-23)
 
-Decision (George): use the person-only route for now. The two team kits are known by majority, so the last person
-is the referee. No retrain; the detector's role classes are not used. Code: `identity/kit_roles.py`; option
-`InferenceConfig.person_only` / `run_inference --person-only` (default **off**, default behaviour unchanged).
-Numbers and failure crops: `reports/person_only_roles/README.md`.
+Decision (George): use the person-only route for now. Team, referee **and goalkeeper** come from kit colour alone;
+no retrain, the detector's role classes are not used. Code: `identity/kit_classes.py` (model) and
+`identity/kit_roles.py` (video stage); option `InferenceConfig.person_only` / `run_inference --person-only`
+(default **off**, default behaviour unchanged). Method, numbers, crops: `reports/person_only_roles/README.md`.
 
 - **Collapse.** With the option on, the pipeline keeps `person_labels` (player, referee, goalkeeper, linesman;
   coaches and subs stay dropped, as today) as one `person` class and tracks that.
-- **Kits by majority.** Per match, torso colours (median Lab of the non-grass torso, every 5th detection) of every
-  person give the two team kits and a few colour modes (sun, shade). The big mode farthest from both kits is the
-  referee mode. Without a match-wide fit, a clip is fit alone (weaker).
-- **Per segment.** Segments are cut at detection gaps of 12 frames or more and at sustained kit-colour changes
-  (`roles.py` cuts). Each gets team 0/1 or `other` = referee; rows are rewritten to `player` (+ `kit_team`) or
-  `referee`, so projection and team code downstream are unchanged.
-- **Measured (one match, AI-verified roles):** teams are right 96.6% of the time (human jersey labels), but referee
-  precision / recall is only about .72 / .76 (.69 / .72 on held-out clips) against .961 / .995 for the detector
-  class. It does **not** match the detector yet. Linesmen and coaches are colour outliers, and a black referee kit in
-  sun is close to shaded players. The optional goalkeeper / linesman rule is flagged and weak.
+- **Features.** Median Lab of the non-grass torso, shorts and socks bands, every 5th detection.
+- **Kits.** Two teams by majority; the referee is the big colour mode farthest from both kits; goalkeeper kits
+  are small far-away modes at the edge of play. Optional seeds (a few example tracklets per kit, one click each)
+  add recall and cost precision. A match-wide fit is better than a per-clip fit; the stage accepts a `KitModel`.
+- **Per segment.** Gap and kit-change cuts (`roles.py`); rows are rewritten to `player` (+ `kit_team` 0/1),
+  `referee` or `goalkeeper`; projection treats anything not `referee` as a player, so downstream is unchanged.
+- **Measured (82 of 162 clips, one match, held-out odd clips):** referee P/R .95/.71 (detector .96/.995; the referee
+  proper is found 84%, linesmen 51%, coaches are called referee), goalkeeper recall .80 at about 1% false alarms
+  (the detector has no goalkeeper class), team accuracy .995. Fragile in the number of colour modes (referee
+  recall .27 to .80 over 6 to 20 modes); the referee rule is untested on a second match.

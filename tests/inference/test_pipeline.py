@@ -84,7 +84,7 @@ def test_person_only_is_off_by_default_and_roles_come_from_colour(video, tmp_pat
         video, out, FakeDetector(), InferenceConfig(batch_size=4, person_only=True)
     )
     rows = _read(out / "tracklets.jsonl")
-    assert rows and {r["tags"][0] for r in rows} <= {"player", "referee"}
+    assert rows and {r["tags"][0] for r in rows} <= {"player", "referee", "goalkeeper"}
     assert summary["kit_roles"]["status"] in {"ok", "skipped", "failed"}
     assert summary["players"] == default["players"]  # same people tracked either way
 

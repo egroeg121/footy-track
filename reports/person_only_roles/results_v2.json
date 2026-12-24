@@ -1,0 +1,2298 @@
+{
+ "n_tracklets": 4335,
+ "n_clips": 82,
+ "auto, torso only": {
+  "referee": {
+   "precision": 0.786,
+   "recall": 0.687,
+   "precision_ci": [
+    0.525,
+    0.991
+   ],
+   "recall_ci": [
+    0.526,
+    0.888
+   ]
+  },
+  "landing_by_ai_role": {
+   "player": {
+    "player": 4758,
+    "referee": 37,
+    "goalkeeper": 6
+   },
+   "linesman": {
+    "player": 653,
+    "referee": 721
+   },
+   "referee": {
+    "referee": 1513,
+    "player": 353,
+    "goalkeeper": 26
+   },
+   "coach": {
+    "referee": 115,
+    "player": 72
+   }
+  },
+  "goalkeeper": {
+   "known_keeper_detections": 1793,
+   "recall": 0.693,
+   "precision_on_known": 0.975,
+   "false_keeper_of_known_others": 0.0019,
+   "predicted_keeper_detections_unknown_truth": 3868
+  },
+  "team_accuracy_where_team_assigned": 0.9954,
+  "outfield_called_referee": 0.0154,
+  "outfield_called_keeper": 0.0
+ },
+ "auto, torso+shorts+socks (default)": {
+  "referee": {
+   "precision": 0.953,
+   "recall": 0.705,
+   "precision_ci": [
+    0.882,
+    0.999
+   ],
+   "recall_ci": [
+    0.555,
+    0.894
+   ]
+  },
+  "landing_by_ai_role": {
+   "player": {
+    "player": 4793,
+    "referee": 2,
+    "goalkeeper": 6
+   },
+   "linesman": {
+    "player": 668,
+    "referee": 706
+   },
+   "referee": {
+    "referee": 1598,
+    "player": 279,
+    "goalkeeper": 15
+   },
+   "coach": {
+    "referee": 115,
+    "player": 72
+   }
+  },
+  "goalkeeper": {
+   "known_keeper_detections": 1793,
+   "recall": 0.796,
+   "precision_on_known": 0.985,
+   "false_keeper_of_known_others": 0.0012,
+   "predicted_keeper_detections_unknown_truth": 4639
+  },
+  "team_accuracy_where_team_assigned": 0.9954,
+  "outfield_called_referee": 0.0047,
+  "outfield_called_keeper": 0.0
+ },
+ "auto, whole tracklet (no segments)": {
+  "referee": {
+   "precision": 0.858,
+   "recall": 0.726,
+   "precision_ci": [
+    0.742,
+    0.958
+   ],
+   "recall_ci": [
+    0.489,
+    0.955
+   ]
+  },
+  "landing_by_ai_role": {
+   "player": {
+    "player": 4500,
+    "referee": 301
+   },
+   "linesman": {
+    "referee": 1021,
+    "player": 353
+   },
+   "referee": {
+    "player": 546,
+    "referee": 1346
+   },
+   "coach": {
+    "referee": 115,
+    "player": 72
+   }
+  },
+  "goalkeeper": {
+   "known_keeper_detections": 1793,
+   "recall": 0.915,
+   "precision_on_known": 1.0,
+   "false_keeper_of_known_others": 0.0,
+   "predicted_keeper_detections_unknown_truth": 4106
+  },
+  "team_accuracy_where_team_assigned": 0.9887,
+  "outfield_called_referee": 0.0,
+  "outfield_called_keeper": 0.0
+ },
+ "auto, no position cue for keepers": {
+  "referee": {
+   "precision": 0.953,
+   "recall": 0.705,
+   "precision_ci": [
+    0.882,
+    0.999
+   ],
+   "recall_ci": [
+    0.555,
+    0.894
+   ]
+  },
+  "landing_by_ai_role": {
+   "player": {
+    "player": 4793,
+    "referee": 2,
+    "goalkeeper": 6
+   },
+   "linesman": {
+    "player": 668,
+    "referee": 706
+   },
+   "referee": {
+    "referee": 1598,
+    "player": 279,
+    "goalkeeper": 15
+   },
+   "coach": {
+    "referee": 115,
+    "player": 72
+   }
+  },
+  "goalkeeper": {
+   "known_keeper_detections": 1793,
+   "recall": 0.796,
+   "precision_on_known": 0.985,
+   "false_keeper_of_known_others": 0.0012,
+   "predicted_keeper_detections_unknown_truth": 4639
+  },
+  "team_accuracy_where_team_assigned": 0.9954,
+  "outfield_called_referee": 0.0047,
+  "outfield_called_keeper": 0.0
+ },
+ "auto, modes=6": {
+  "referee": {
+   "precision": 0.709,
+   "recall": 0.803,
+   "precision_ci": [
+    0.478,
+    0.971
+   ],
+   "recall_ci": [
+    0.631,
+    0.947
+   ]
+  },
+  "landing_by_ai_role": {
+   "player": {
+    "player": 4728,
+    "referee": 67,
+    "goalkeeper": 6
+   },
+   "linesman": {
+    "referee": 931,
+    "player": 443
+   },
+   "referee": {
+    "referee": 1709,
+    "player": 168,
+    "goalkeeper": 15
+   },
+   "coach": {
+    "referee": 157,
+    "player": 30
+   }
+  },
+  "goalkeeper": {
+   "known_keeper_detections": 1793,
+   "recall": 0.838,
+   "precision_on_known": 0.986,
+   "false_keeper_of_known_others": 0.0012,
+   "predicted_keeper_detections_unknown_truth": 4777
+  },
+  "team_accuracy_where_team_assigned": 0.9961,
+  "outfield_called_referee": 0.0281,
+  "outfield_called_keeper": 0.0
+ },
+ "auto, modes=8": {
+  "referee": {
+   "precision": 0.953,
+   "recall": 0.705,
+   "precision_ci": [
+    0.882,
+    0.999
+   ],
+   "recall_ci": [
+    0.555,
+    0.894
+   ]
+  },
+  "landing_by_ai_role": {
+   "player": {
+    "player": 4793,
+    "referee": 2,
+    "goalkeeper": 6
+   },
+   "linesman": {
+    "player": 668,
+    "referee": 706
+   },
+   "referee": {
+    "referee": 1598,
+    "player": 279,
+    "goalkeeper": 15
+   },
+   "coach": {
+    "referee": 115,
+    "player": 72
+   }
+  },
+  "goalkeeper": {
+   "known_keeper_detections": 1793,
+   "recall": 0.796,
+   "precision_on_known": 0.985,
+   "false_keeper_of_known_others": 0.0012,
+   "predicted_keeper_detections_unknown_truth": 4639
+  },
+  "team_accuracy_where_team_assigned": 0.9954,
+  "outfield_called_referee": 0.0047,
+  "outfield_called_keeper": 0.0
+ },
+ "auto, modes=10": {
+  "referee": {
+   "precision": 0.947,
+   "recall": 0.625,
+   "precision_ci": [
+    0.867,
+    0.999
+   ],
+   "recall_ci": [
+    0.457,
+    0.859
+   ]
+  },
+  "landing_by_ai_role": {
+   "player": {
+    "player": 4799,
+    "referee": 2
+   },
+   "linesman": {
+    "player": 733,
+    "referee": 641
+   },
+   "referee": {
+    "referee": 1383,
+    "player": 509
+   },
+   "coach": {
+    "referee": 115,
+    "player": 72
+   }
+  },
+  "goalkeeper": {
+   "known_keeper_detections": 1793,
+   "recall": 0.707,
+   "precision_on_known": 1.0,
+   "false_keeper_of_known_others": 0.0,
+   "predicted_keeper_detections_unknown_truth": 4139
+  },
+  "team_accuracy_where_team_assigned": 0.9962,
+  "outfield_called_referee": 0.0035,
+  "outfield_called_keeper": 0.0
+ },
+ "auto, modes=12": {
+  "referee": {
+   "precision": 0.944,
+   "recall": 0.591,
+   "precision_ci": [
+    0.858,
+    0.999
+   ],
+   "recall_ci": [
+    0.421,
+    0.826
+   ]
+  },
+  "landing_by_ai_role": {
+   "player": {
+    "player": 4793,
+    "referee": 2,
+    "goalkeeper": 6
+   },
+   "linesman": {
+    "player": 768,
+    "referee": 606
+   },
+   "referee": {
+    "referee": 1300,
+    "player": 592
+   },
+   "coach": {
+    "referee": 115,
+    "player": 72
+   }
+  },
+  "goalkeeper": {
+   "known_keeper_detections": 1793,
+   "recall": 0.771,
+   "precision_on_known": 0.996,
+   "false_keeper_of_known_others": 0.0004,
+   "predicted_keeper_detections_unknown_truth": 4604
+  },
+  "team_accuracy_where_team_assigned": 0.9962,
+  "outfield_called_referee": 0.0035,
+  "outfield_called_keeper": 0.0
+ },
+ "auto, modes=16": {
+  "referee": {
+   "precision": 0.939,
+   "recall": 0.537,
+   "precision_ci": [
+    0.844,
+    0.999
+   ],
+   "recall_ci": [
+    0.367,
+    0.792
+   ]
+  },
+  "landing_by_ai_role": {
+   "player": {
+    "player": 4793,
+    "referee": 2,
+    "goalkeeper": 6
+   },
+   "linesman": {
+    "player": 881,
+    "referee": 493
+   },
+   "referee": {
+    "referee": 1238,
+    "player": 654
+   },
+   "coach": {
+    "referee": 115,
+    "player": 72
+   }
+  },
+  "goalkeeper": {
+   "known_keeper_detections": 1793,
+   "recall": 0.521,
+   "precision_on_known": 0.994,
+   "false_keeper_of_known_others": 0.0004,
+   "predicted_keeper_detections_unknown_truth": 3488
+  },
+  "team_accuracy_where_team_assigned": 0.997,
+  "outfield_called_referee": 0.0013,
+  "outfield_called_keeper": 0.0
+ },
+ "auto, modes=20": {
+  "referee": {
+   "precision": 0.887,
+   "recall": 0.272,
+   "precision_ci": [
+    0.682,
+    0.997
+   ],
+   "recall_ci": [
+    0.122,
+    0.485
+   ]
+  },
+  "landing_by_ai_role": {
+   "player": {
+    "player": 4793,
+    "referee": 2,
+    "goalkeeper": 6
+   },
+   "linesman": {
+    "player": 1259,
+    "referee": 79,
+    "goalkeeper": 36
+   },
+   "referee": {
+    "referee": 777,
+    "player": 1115
+   },
+   "coach": {
+    "referee": 115,
+    "player": 72
+   }
+  },
+  "goalkeeper": {
+   "known_keeper_detections": 1793,
+   "recall": 0.898,
+   "precision_on_known": 0.975,
+   "false_keeper_of_known_others": 0.0025,
+   "predicted_keeper_detections_unknown_truth": 4906
+  },
+  "team_accuracy_where_team_assigned": 0.997,
+  "outfield_called_referee": 0.0013,
+  "outfield_called_keeper": 0.0
+ },
+ "seeded k=1, torso only": {
+  "mean": {
+   "ref_P": 0.807,
+   "ref_R": 0.724,
+   "gk_recall": 0.934,
+   "gk_precision_on_known": 0.491,
+   "false_keeper_rate": 0.13,
+   "team_acc": 0.996,
+   "outfield_called_referee": 0.026,
+   "outfield_called_keeper": 0.13
+  },
+  "min": {
+   "ref_P": 0.726,
+   "ref_R": 0.611,
+   "gk_recall": 0.843,
+   "gk_precision_on_known": 0.302,
+   "false_keeper_rate": 0.032,
+   "team_acc": 0.995,
+   "outfield_called_referee": 0.006,
+   "outfield_called_keeper": 0.006
+  },
+  "max": {
+   "ref_P": 0.933,
+   "ref_R": 0.891,
+   "gk_recall": 0.97,
+   "gk_precision_on_known": 0.758,
+   "false_keeper_rate": 0.23,
+   "team_acc": 0.996,
+   "outfield_called_referee": 0.083,
+   "outfield_called_keeper": 0.245
+  },
+  "draws": [
+   {
+    "referee": {
+     "precision": 0.804,
+     "recall": 0.891,
+     "precision_ci": [
+      0.575,
+      0.971
+     ],
+     "recall_ci": [
+      0.691,
+      1.0
+     ]
+    },
+    "landing_by_ai_role": {
+     "player": {
+      "player": 4219,
+      "referee": 154,
+      "goalkeeper": 428
+     },
+     "linesman": {
+      "referee": 1374
+     },
+     "referee": {
+      "referee": 1508,
+      "goalkeeper": 381,
+      "player": 3
+     },
+     "coach": {
+      "referee": 138,
+      "goalkeeper": 14,
+      "player": 35
+     }
+    },
+    "goalkeeper": {
+     "known_keeper_detections": 1793,
+     "recall": 0.843,
+     "precision_on_known": 0.431,
+     "false_keeper_of_known_others": 0.1173,
+     "predicted_keeper_detections_unknown_truth": 39879
+    },
+    "team_accuracy_where_team_assigned": 0.995,
+    "outfield_called_referee": 0.0834,
+    "outfield_called_keeper": 0.134
+   },
+   {
+    "referee": {
+     "precision": 0.789,
+     "recall": 0.735,
+     "precision_ci": [
+      0.536,
+      0.982
+     ],
+     "recall_ci": [
+      0.572,
+      0.911
+     ]
+    },
+    "landing_by_ai_role": {
+     "player": {
+      "player": 4527,
+      "goalkeeper": 237,
+      "referee": 37
+     },
+     "linesman": {
+      "player": 548,
+      "referee": 806,
+      "goalkeeper": 20
+     },
+     "referee": {
+      "referee": 1598,
+      "goalkeeper": 291,
+      "player": 3
+     },
+     "coach": {
+      "referee": 147,
+      "player": 40
+     }
+    },
+    "goalkeeper": {
+     "known_keeper_detections": 1793,
+     "recall": 0.96,
+     "precision_on_known": 0.737,
+     "false_keeper_of_known_others": 0.036,
+     "predicted_keeper_detections_unknown_truth": 16724
+    },
+    "team_accuracy_where_team_assigned": 0.9962,
+    "outfield_called_referee": 0.0115,
+    "outfield_called_keeper": 0.0074
+   },
+   {
+    "referee": {
+     "precision": 0.933,
+     "recall": 0.654,
+     "precision_ci": [
+      0.84,
+      0.988
+     ],
+     "recall_ci": [
+      0.464,
+      0.88
+     ]
+    },
+    "landing_by_ai_role": {
+     "player": {
+      "player": 4270,
+      "goalkeeper": 529,
+      "referee": 2
+     },
+     "linesman": {
+      "goalkeeper": 512,
+      "referee": 837,
+      "player": 25
+     },
+     "referee": {
+      "referee": 1282,
+      "goalkeeper": 607,
+      "player": 3
+     },
+     "coach": {
+      "referee": 157,
+      "player": 30
+     }
+    },
+    "goalkeeper": {
+     "known_keeper_detections": 1793,
+     "recall": 0.97,
+     "precision_on_known": 0.325,
+     "false_keeper_of_known_others": 0.2128,
+     "predicted_keeper_detections_unknown_truth": 58227
+    },
+    "team_accuracy_where_team_assigned": 0.9953,
+    "outfield_called_referee": 0.0209,
+    "outfield_called_keeper": 0.2252
+   },
+   {
+    "referee": {
+     "precision": 0.796,
+     "recall": 0.684,
+     "precision_ci": [
+      0.547,
+      0.98
+     ],
+     "recall_ci": [
+      0.501,
+      0.895
+     ]
+    },
+    "landing_by_ai_role": {
+     "player": {
+      "player": 4313,
+      "goalkeeper": 456,
+      "referee": 32
+     },
+     "linesman": {
+      "referee": 836,
+      "player": 392,
+      "goalkeeper": 146
+     },
+     "referee": {
+      "referee": 1383,
+      "goalkeeper": 506,
+      "player": 3
+     },
+     "coach": {
+      "referee": 148,
+      "goalkeeper": 9,
+      "player": 30
+     }
+    },
+    "goalkeeper": {
+     "known_keeper_detections": 1793,
+     "recall": 0.927,
+     "precision_on_known": 0.395,
+     "false_keeper_of_known_others": 0.1499,
+     "predicted_keeper_detections_unknown_truth": 47952
+    },
+    "team_accuracy_where_team_assigned": 0.9954,
+    "outfield_called_referee": 0.0225,
+    "outfield_called_keeper": 0.1637
+   },
+   {
+    "referee": {
+     "precision": 0.726,
+     "recall": 0.611,
+     "precision_ci": [
+      0.443,
+      0.99
+     ],
+     "recall_ci": [
+      0.428,
+      0.85
+     ]
+    },
+    "landing_by_ai_role": {
+     "player": {
+      "player": 4255,
+      "goalkeeper": 499,
+      "referee": 47
+     },
+     "linesman": {
+      "goalkeeper": 723,
+      "referee": 626,
+      "player": 25
+     },
+     "referee": {
+      "referee": 1343,
+      "goalkeeper": 546,
+      "player": 3
+     },
+     "coach": {
+      "referee": 115,
+      "player": 72
+     }
+    },
+    "goalkeeper": {
+     "known_keeper_detections": 1793,
+     "recall": 0.943,
+     "precision_on_known": 0.302,
+     "false_keeper_of_known_others": 0.2299,
+     "predicted_keeper_detections_unknown_truth": 60630
+    },
+    "team_accuracy_where_team_assigned": 0.9953,
+    "outfield_called_referee": 0.0058,
+    "outfield_called_keeper": 0.2447
+   },
+   {
+    "referee": {
+     "precision": 0.797,
+     "recall": 0.771,
+     "precision_ci": [
+      0.551,
+      0.983
+     ],
+     "recall_ci": [
+      0.599,
+      0.941
+     ]
+    },
+    "landing_by_ai_role": {
+     "player": {
+      "player": 4470,
+      "referee": 38,
+      "goalkeeper": 293
+     },
+     "linesman": {
+      "player": 527,
+      "referee": 816,
+      "goalkeeper": 31
+     },
+     "referee": {
+      "referee": 1713,
+      "goalkeeper": 176,
+      "player": 3
+     },
+     "coach": {
+      "referee": 147,
+      "player": 40
+     }
+    },
+    "goalkeeper": {
+     "known_keeper_detections": 1793,
+     "recall": 0.96,
+     "precision_on_known": 0.758,
+     "false_keeper_of_known_others": 0.0323,
+     "predicted_keeper_detections_unknown_truth": 19150
+    },
+    "team_accuracy_where_team_assigned": 0.9962,
+    "outfield_called_referee": 0.0138,
+    "outfield_called_keeper": 0.0057
+   }
+  ]
+ },
+ "seeded k=3, torso only": {
+  "mean": {
+   "ref_P": 0.822,
+   "ref_R": 0.852,
+   "gk_recall": 0.922,
+   "gk_precision_on_known": 0.395,
+   "false_keeper_rate": 0.149,
+   "team_acc": 0.995,
+   "outfield_called_referee": 0.026,
+   "outfield_called_keeper": 0.204
+  },
+  "min": {
+   "ref_P": 0.764,
+   "ref_R": 0.71,
+   "gk_recall": 0.856,
+   "gk_precision_on_known": 0.383,
+   "false_keeper_rate": 0.141,
+   "team_acc": 0.994,
+   "outfield_called_referee": 0.006,
+   "outfield_called_keeper": 0.193
+  },
+  "max": {
+   "ref_P": 0.859,
+   "ref_R": 0.946,
+   "gk_recall": 0.982,
+   "gk_precision_on_known": 0.419,
+   "false_keeper_rate": 0.167,
+   "team_acc": 0.995,
+   "outfield_called_referee": 0.045,
+   "outfield_called_keeper": 0.215
+  },
+  "draws": [
+   {
+    "referee": {
+     "precision": 0.859,
+     "recall": 0.941,
+     "precision_ci": [
+      0.689,
+      0.971
+     ],
+     "recall_ci": [
+      0.877,
+      0.988
+     ]
+    },
+    "landing_by_ai_role": {
+     "player": {
+      "player": 4147,
+      "referee": 139,
+      "goalkeeper": 515
+     },
+     "linesman": {
+      "referee": 1312,
+      "goalkeeper": 62
+     },
+     "referee": {
+      "referee": 1758,
+      "goalkeeper": 131,
+      "player": 3
+     },
+     "coach": {
+      "referee": 152,
+      "player": 35
+     }
+    },
+    "goalkeeper": {
+     "known_keeper_detections": 1793,
+     "recall": 0.856,
+     "precision_on_known": 0.39,
+     "false_keeper_of_known_others": 0.1411,
+     "predicted_keeper_detections_unknown_truth": 44512
+    },
+    "team_accuracy_where_team_assigned": 0.9949,
+    "outfield_called_referee": 0.0455,
+    "outfield_called_keeper": 0.1932
+   },
+   {
+    "referee": {
+     "precision": 0.815,
+     "recall": 0.946,
+     "precision_ci": [
+      0.591,
+      0.972
+     ],
+     "recall_ci": [
+      0.875,
+      0.996
+     ]
+    },
+    "landing_by_ai_role": {
+     "player": {
+      "player": 4182,
+      "referee": 139,
+      "goalkeeper": 480
+     },
+     "linesman": {
+      "referee": 1352,
+      "goalkeeper": 22
+     },
+     "referee": {
+      "referee": 1728,
+      "goalkeeper": 161,
+      "player": 3
+     },
+     "coach": {
+      "referee": 147,
+      "player": 40
+     }
+    },
+    "goalkeeper": {
+     "known_keeper_detections": 1793,
+     "recall": 0.89,
+     "precision_on_known": 0.391,
+     "false_keeper_of_known_others": 0.1461,
+     "predicted_keeper_detections_unknown_truth": 50365
+    },
+    "team_accuracy_where_team_assigned": 0.9941,
+    "outfield_called_referee": 0.0363,
+    "outfield_called_keeper": 0.2081
+   },
+   {
+    "referee": {
+     "precision": 0.823,
+     "recall": 0.817,
+     "precision_ci": [
+      0.595,
+      0.984
+     ],
+     "recall_ci": [
+      0.642,
+      0.973
+     ]
+    },
+    "landing_by_ai_role": {
+     "player": {
+      "player": 4268,
+      "goalkeeper": 501,
+      "referee": 32
+     },
+     "linesman": {
+      "player": 467,
+      "referee": 876,
+      "goalkeeper": 31
+     },
+     "referee": {
+      "referee": 1813,
+      "goalkeeper": 76,
+      "player": 3
+     },
+     "coach": {
+      "referee": 152,
+      "player": 35
+     }
+    },
+    "goalkeeper": {
+     "known_keeper_detections": 1793,
+     "recall": 0.963,
+     "precision_on_known": 0.419,
+     "false_keeper_of_known_others": 0.1408,
+     "predicted_keeper_detections_unknown_truth": 47452
+    },
+    "team_accuracy_where_team_assigned": 0.9952,
+    "outfield_called_referee": 0.0167,
+    "outfield_called_keeper": 0.2041
+   },
+   {
+    "referee": {
+     "precision": 0.815,
+     "recall": 0.767,
+     "precision_ci": [
+      0.58,
+      0.983
+     ],
+     "recall_ci": [
+      0.59,
+      0.945
+     ]
+    },
+    "landing_by_ai_role": {
+     "player": {
+      "player": 4268,
+      "goalkeeper": 501,
+      "referee": 32
+     },
+     "linesman": {
+      "player": 482,
+      "referee": 826,
+      "goalkeeper": 66
+     },
+     "referee": {
+      "referee": 1689,
+      "goalkeeper": 200,
+      "player": 3
+     },
+     "coach": {
+      "referee": 147,
+      "player": 40
+     }
+    },
+    "goalkeeper": {
+     "known_keeper_detections": 1793,
+     "recall": 0.97,
+     "precision_on_known": 0.4,
+     "false_keeper_of_known_others": 0.1534,
+     "predicted_keeper_detections_unknown_truth": 48460
+    },
+    "team_accuracy_where_team_assigned": 0.9952,
+    "outfield_called_referee": 0.0087,
+    "outfield_called_keeper": 0.2104
+   },
+   {
+    "referee": {
+     "precision": 0.859,
+     "recall": 0.931,
+     "precision_ci": [
+      0.687,
+      0.971
+     ],
+     "recall_ci": [
+      0.847,
+      0.988
+     ]
+    },
+    "landing_by_ai_role": {
+     "player": {
+      "player": 4157,
+      "referee": 139,
+      "goalkeeper": 505
+     },
+     "linesman": {
+      "referee": 1332,
+      "goalkeeper": 42
+     },
+     "referee": {
+      "referee": 1698,
+      "goalkeeper": 191,
+      "player": 3
+     },
+     "coach": {
+      "referee": 147,
+      "player": 40
+     }
+    },
+    "goalkeeper": {
+     "known_keeper_detections": 1793,
+     "recall": 0.869,
+     "precision_on_known": 0.389,
+     "false_keeper_of_known_others": 0.1437,
+     "predicted_keeper_detections_unknown_truth": 45099
+    },
+    "team_accuracy_where_team_assigned": 0.9949,
+    "outfield_called_referee": 0.0449,
+    "outfield_called_keeper": 0.195
+   },
+   {
+    "referee": {
+     "precision": 0.764,
+     "recall": 0.71,
+     "precision_ci": [
+      0.494,
+      0.981
+     ],
+     "recall_ci": [
+      0.53,
+      0.898
+     ]
+    },
+    "landing_by_ai_role": {
+     "player": {
+      "player": 4275,
+      "goalkeeper": 484,
+      "referee": 42
+     },
+     "linesman": {
+      "player": 482,
+      "referee": 811,
+      "goalkeeper": 81
+     },
+     "referee": {
+      "referee": 1504,
+      "goalkeeper": 385,
+      "player": 3
+     },
+     "coach": {
+      "referee": 152,
+      "player": 35
+     }
+    },
+    "goalkeeper": {
+     "known_keeper_detections": 1793,
+     "recall": 0.982,
+     "precision_on_known": 0.383,
+     "false_keeper_of_known_others": 0.1668,
+     "predicted_keeper_detections_unknown_truth": 51151
+    },
+    "team_accuracy_where_team_assigned": 0.9952,
+    "outfield_called_referee": 0.0064,
+    "outfield_called_keeper": 0.2155
+   }
+  ]
+ },
+ "seeded k=5, torso only": {
+  "mean": {
+   "ref_P": 0.814,
+   "ref_R": 0.841,
+   "gk_recall": 0.925,
+   "gk_precision_on_known": 0.394,
+   "false_keeper_rate": 0.151,
+   "team_acc": 0.995,
+   "outfield_called_referee": 0.024,
+   "outfield_called_keeper": 0.204
+  },
+  "min": {
+   "ref_P": 0.781,
+   "ref_R": 0.664,
+   "gk_recall": 0.886,
+   "gk_precision_on_known": 0.372,
+   "false_keeper_rate": 0.138,
+   "team_acc": 0.994,
+   "outfield_called_referee": 0.007,
+   "outfield_called_keeper": 0.196
+  },
+  "max": {
+   "ref_P": 0.836,
+   "ref_R": 0.975,
+   "gk_recall": 0.97,
+   "gk_precision_on_known": 0.404,
+   "false_keeper_rate": 0.173,
+   "team_acc": 0.995,
+   "outfield_called_referee": 0.042,
+   "outfield_called_keeper": 0.213
+  },
+  "draws": [
+   {
+    "referee": {
+     "precision": 0.83,
+     "recall": 0.939,
+     "precision_ci": [
+      0.623,
+      0.974
+     ],
+     "recall_ci": [
+      0.849,
+      0.996
+     ]
+    },
+    "landing_by_ai_role": {
+     "player": {
+      "player": 4172,
+      "referee": 124,
+      "goalkeeper": 505
+     },
+     "linesman": {
+      "referee": 1352,
+      "goalkeeper": 22
+     },
+     "referee": {
+      "referee": 1704,
+      "goalkeeper": 185,
+      "player": 3
+     },
+     "coach": {
+      "referee": 147,
+      "player": 40
+     }
+    },
+    "goalkeeper": {
+     "known_keeper_detections": 1793,
+     "recall": 0.886,
+     "precision_on_known": 0.396,
+     "false_keeper_of_known_others": 0.1425,
+     "predicted_keeper_detections_unknown_truth": 45958
+    },
+    "team_accuracy_where_team_assigned": 0.9942,
+    "outfield_called_referee": 0.0415,
+    "outfield_called_keeper": 0.1955
+   },
+   {
+    "referee": {
+     "precision": 0.781,
+     "recall": 0.775,
+     "precision_ci": [
+      0.518,
+      0.984
+     ],
+     "recall_ci": [
+      0.599,
+      0.941
+     ]
+    },
+    "landing_by_ai_role": {
+     "player": {
+      "player": 4268,
+      "goalkeeper": 491,
+      "referee": 42
+     },
+     "linesman": {
+      "player": 442,
+      "referee": 881,
+      "goalkeeper": 51
+     },
+     "referee": {
+      "referee": 1664,
+      "goalkeeper": 225,
+      "player": 3
+     },
+     "coach": {
+      "referee": 147,
+      "player": 40
+     }
+    },
+    "goalkeeper": {
+     "known_keeper_detections": 1793,
+     "recall": 0.962,
+     "precision_on_known": 0.396,
+     "false_keeper_of_known_others": 0.1549,
+     "predicted_keeper_detections_unknown_truth": 51718
+    },
+    "team_accuracy_where_team_assigned": 0.9952,
+    "outfield_called_referee": 0.0093,
+    "outfield_called_keeper": 0.2132
+   },
+   {
+    "referee": {
+     "precision": 0.812,
+     "recall": 0.759,
+     "precision_ci": [
+      0.577,
+      0.982
+     ],
+     "recall_ci": [
+      0.573,
+      0.946
+     ]
+    },
+    "landing_by_ai_role": {
+     "player": {
+      "player": 4268,
+      "goalkeeper": 501,
+      "referee": 32
+     },
+     "linesman": {
+      "player": 513,
+      "referee": 846,
+      "goalkeeper": 15
+     },
+     "referee": {
+      "referee": 1638,
+      "goalkeeper": 251,
+      "player": 3
+     },
+     "coach": {
+      "referee": 152,
+      "player": 35
+     }
+    },
+    "goalkeeper": {
+     "known_keeper_detections": 1793,
+     "recall": 0.963,
+     "precision_on_known": 0.399,
+     "false_keeper_of_known_others": 0.1531,
+     "predicted_keeper_detections_unknown_truth": 48629
+    },
+    "team_accuracy_where_team_assigned": 0.9952,
+    "outfield_called_referee": 0.0087,
+    "outfield_called_keeper": 0.2098
+   },
+   {
+    "referee": {
+     "precision": 0.836,
+     "recall": 0.975,
+     "precision_ci": [
+      0.629,
+      0.975
+     ],
+     "recall_ci": [
+      0.945,
+      0.996
+     ]
+    },
+    "landing_by_ai_role": {
+     "player": {
+      "player": 4172,
+      "referee": 124,
+      "goalkeeper": 505
+     },
+     "linesman": {
+      "referee": 1352,
+      "goalkeeper": 22
+     },
+     "referee": {
+      "referee": 1828,
+      "goalkeeper": 61,
+      "player": 3
+     },
+     "coach": {
+      "referee": 147,
+      "player": 40
+     }
+    },
+    "goalkeeper": {
+     "known_keeper_detections": 1793,
+     "recall": 0.886,
+     "precision_on_known": 0.404,
+     "false_keeper_of_known_others": 0.1376,
+     "predicted_keeper_detections_unknown_truth": 46452
+    },
+    "team_accuracy_where_team_assigned": 0.9942,
+    "outfield_called_referee": 0.038,
+    "outfield_called_keeper": 0.2001
+   },
+   {
+    "referee": {
+     "precision": 0.792,
+     "recall": 0.664,
+     "precision_ci": [
+      0.539,
+      0.981
+     ],
+     "recall_ci": [
+      0.487,
+      0.877
+     ]
+    },
+    "landing_by_ai_role": {
+     "player": {
+      "player": 4268,
+      "goalkeeper": 501,
+      "referee": 32
+     },
+     "linesman": {
+      "player": 502,
+      "referee": 786,
+      "goalkeeper": 86
+     },
+     "referee": {
+      "referee": 1368,
+      "goalkeeper": 506,
+      "player": 18
+     },
+     "coach": {
+      "referee": 147,
+      "player": 40
+     }
+    },
+    "goalkeeper": {
+     "known_keeper_detections": 1793,
+     "recall": 0.97,
+     "precision_on_known": 0.372,
+     "false_keeper_of_known_others": 0.1728,
+     "predicted_keeper_detections_unknown_truth": 50323
+    },
+    "team_accuracy_where_team_assigned": 0.9952,
+    "outfield_called_referee": 0.0075,
+    "outfield_called_keeper": 0.2109
+   },
+   {
+    "referee": {
+     "precision": 0.83,
+     "recall": 0.935,
+     "precision_ci": [
+      0.623,
+      0.974
+     ],
+     "recall_ci": [
+      0.844,
+      0.993
+     ]
+    },
+    "landing_by_ai_role": {
+     "player": {
+      "player": 4172,
+      "referee": 124,
+      "goalkeeper": 505
+     },
+     "linesman": {
+      "referee": 1352,
+      "goalkeeper": 22
+     },
+     "referee": {
+      "referee": 1689,
+      "goalkeeper": 200,
+      "player": 3
+     },
+     "coach": {
+      "referee": 147,
+      "player": 40
+     }
+    },
+    "goalkeeper": {
+     "known_keeper_detections": 1793,
+     "recall": 0.886,
+     "precision_on_known": 0.394,
+     "false_keeper_of_known_others": 0.1434,
+     "predicted_keeper_detections_unknown_truth": 45826
+    },
+    "team_accuracy_where_team_assigned": 0.9942,
+    "outfield_called_referee": 0.0415,
+    "outfield_called_keeper": 0.1955
+   }
+  ]
+ },
+ "seeded k=1, torso+shorts+socks": {
+  "mean": {
+   "ref_P": 0.88,
+   "ref_R": 0.737,
+   "gk_recall": 0.935,
+   "gk_precision_on_known": 0.725,
+   "false_keeper_rate": 0.042,
+   "team_acc": 0.996,
+   "outfield_called_referee": 0.01,
+   "outfield_called_keeper": 0.007
+  },
+  "min": {
+   "ref_P": 0.81,
+   "ref_R": 0.6,
+   "gk_recall": 0.863,
+   "gk_precision_on_known": 0.581,
+   "false_keeper_rate": 0.003,
+   "team_acc": 0.995,
+   "outfield_called_referee": 0.004,
+   "outfield_called_keeper": 0.0
+  },
+  "max": {
+   "ref_P": 0.945,
+   "ref_R": 0.962,
+   "gk_recall": 0.959,
+   "gk_precision_on_known": 0.969,
+   "false_keeper_rate": 0.071,
+   "team_acc": 0.996,
+   "outfield_called_referee": 0.023,
+   "outfield_called_keeper": 0.014
+  },
+  "draws": [
+   {
+    "referee": {
+     "precision": 0.885,
+     "recall": 0.962,
+     "precision_ci": [
+      0.715,
+      0.99
+     ],
+     "recall_ci": [
+      0.923,
+      0.994
+     ]
+    },
+    "landing_by_ai_role": {
+     "player": {
+      "player": 4757,
+      "referee": 38,
+      "goalkeeper": 6
+     },
+     "linesman": {
+      "referee": 1276,
+      "goalkeeper": 28,
+      "player": 70
+     },
+     "referee": {
+      "referee": 1873,
+      "goalkeeper": 16,
+      "player": 3
+     },
+     "coach": {
+      "referee": 115,
+      "player": 72
+     }
+    },
+    "goalkeeper": {
+     "known_keeper_detections": 1793,
+     "recall": 0.863,
+     "precision_on_known": 0.969,
+     "false_keeper_of_known_others": 0.0029,
+     "predicted_keeper_detections_unknown_truth": 6338
+    },
+    "team_accuracy_where_team_assigned": 0.996,
+    "outfield_called_referee": 0.0231,
+    "outfield_called_keeper": 0.0
+   },
+   {
+    "referee": {
+     "precision": 0.879,
+     "recall": 0.73,
+     "precision_ci": [
+      0.708,
+      0.991
+     ],
+     "recall_ci": [
+      0.564,
+      0.91
+     ]
+    },
+    "landing_by_ai_role": {
+     "player": {
+      "player": 4768,
+      "referee": 17,
+      "goalkeeper": 16
+     },
+     "linesman": {
+      "player": 286,
+      "referee": 886,
+      "goalkeeper": 202
+     },
+     "referee": {
+      "referee": 1499,
+      "goalkeeper": 370,
+      "player": 23
+     },
+     "coach": {
+      "referee": 115,
+      "player": 72
+     }
+    },
+    "goalkeeper": {
+     "known_keeper_detections": 1793,
+     "recall": 0.959,
+     "precision_on_known": 0.728,
+     "false_keeper_of_known_others": 0.0378,
+     "predicted_keeper_detections_unknown_truth": 7478
+    },
+    "team_accuracy_where_team_assigned": 0.9954,
+    "outfield_called_referee": 0.0075,
+    "outfield_called_keeper": 0.0063
+   },
+   {
+    "referee": {
+     "precision": 0.936,
+     "recall": 0.658,
+     "precision_ci": [
+      0.845,
+      0.989
+     ],
+     "recall_ci": [
+      0.461,
+      0.892
+     ]
+    },
+    "landing_by_ai_role": {
+     "player": {
+      "player": 4757,
+      "goalkeeper": 42,
+      "referee": 2
+     },
+     "linesman": {
+      "referee": 836,
+      "goalkeeper": 333,
+      "player": 205
+     },
+     "referee": {
+      "referee": 1305,
+      "goalkeeper": 584,
+      "player": 3
+     },
+     "coach": {
+      "referee": 152,
+      "player": 35
+     }
+    },
+    "goalkeeper": {
+     "known_keeper_detections": 1793,
+     "recall": 0.959,
+     "precision_on_known": 0.622,
+     "false_keeper_of_known_others": 0.0614,
+     "predicted_keeper_detections_unknown_truth": 11329
+    },
+    "team_accuracy_where_team_assigned": 0.9955,
+    "outfield_called_referee": 0.0075,
+    "outfield_called_keeper": 0.0098
+   },
+   {
+    "referee": {
+     "precision": 0.828,
+     "recall": 0.638,
+     "precision_ci": [
+      0.616,
+      0.979
+     ],
+     "recall_ci": [
+      0.45,
+      0.867
+     ]
+    },
+    "landing_by_ai_role": {
+     "player": {
+      "player": 4758,
+      "referee": 22,
+      "goalkeeper": 21
+     },
+     "linesman": {
+      "referee": 781,
+      "goalkeeper": 276,
+      "player": 317
+     },
+     "referee": {
+      "referee": 1283,
+      "goalkeeper": 606,
+      "player": 3
+     },
+     "coach": {
+      "referee": 152,
+      "player": 35
+     }
+    },
+    "goalkeeper": {
+     "known_keeper_detections": 1793,
+     "recall": 0.94,
+     "precision_on_known": 0.622,
+     "false_keeper_of_known_others": 0.0602,
+     "predicted_keeper_detections_unknown_truth": 10811
+    },
+    "team_accuracy_where_team_assigned": 0.996,
+    "outfield_called_referee": 0.0035,
+    "outfield_called_keeper": 0.0138
+   },
+   {
+    "referee": {
+     "precision": 0.945,
+     "recall": 0.6,
+     "precision_ci": [
+      0.86,
+      0.999
+     ],
+     "recall_ci": [
+      0.42,
+      0.835
+     ]
+    },
+    "landing_by_ai_role": {
+     "player": {
+      "player": 4757,
+      "goalkeeper": 42,
+      "referee": 2
+     },
+     "linesman": {
+      "goalkeeper": 482,
+      "referee": 658,
+      "player": 234
+     },
+     "referee": {
+      "referee": 1283,
+      "goalkeeper": 606,
+      "player": 3
+     },
+     "coach": {
+      "referee": 115,
+      "player": 72
+     }
+    },
+    "goalkeeper": {
+     "known_keeper_detections": 1793,
+     "recall": 0.933,
+     "precision_on_known": 0.581,
+     "false_keeper_of_known_others": 0.0709,
+     "predicted_keeper_detections_unknown_truth": 12335
+    },
+    "team_accuracy_where_team_assigned": 0.9955,
+    "outfield_called_referee": 0.0041,
+    "outfield_called_keeper": 0.0087
+   },
+   {
+    "referee": {
+     "precision": 0.81,
+     "recall": 0.832,
+     "precision_ci": [
+      0.566,
+      0.985
+     ],
+     "recall_ci": [
+      0.65,
+      0.973
+     ]
+    },
+    "landing_by_ai_role": {
+     "player": {
+      "player": 4748,
+      "referee": 37,
+      "goalkeeper": 16
+     },
+     "linesman": {
+      "referee": 986,
+      "player": 221,
+      "goalkeeper": 167
+     },
+     "referee": {
+      "referee": 1754,
+      "goalkeeper": 135,
+      "player": 3
+     },
+     "coach": {
+      "referee": 145,
+      "player": 42
+     }
+    },
+    "goalkeeper": {
+     "known_keeper_detections": 1793,
+     "recall": 0.954,
+     "precision_on_known": 0.831,
+     "false_keeper_of_known_others": 0.0205,
+     "predicted_keeper_detections_unknown_truth": 6744
+    },
+    "team_accuracy_where_team_assigned": 0.9954,
+    "outfield_called_referee": 0.012,
+    "outfield_called_keeper": 0.0034
+   }
+  ]
+ },
+ "seeded k=3, torso+shorts+socks": {
+  "mean": {
+   "ref_P": 0.858,
+   "ref_R": 0.799,
+   "gk_recall": 0.93,
+   "gk_precision_on_known": 0.754,
+   "false_keeper_rate": 0.034,
+   "team_acc": 0.995,
+   "outfield_called_referee": 0.012,
+   "outfield_called_keeper": 0.008
+  },
+  "min": {
+   "ref_P": 0.763,
+   "ref_R": 0.707,
+   "gk_recall": 0.886,
+   "gk_precision_on_known": 0.662,
+   "false_keeper_rate": 0.008,
+   "team_acc": 0.994,
+   "outfield_called_referee": 0.005,
+   "outfield_called_keeper": 0.004
+  },
+  "max": {
+   "ref_P": 0.945,
+   "ref_R": 0.923,
+   "gk_recall": 0.968,
+   "gk_precision_on_known": 0.925,
+   "false_keeper_rate": 0.052,
+   "team_acc": 0.996,
+   "outfield_called_referee": 0.019,
+   "outfield_called_keeper": 0.012
+  },
+  "draws": [
+   {
+    "referee": {
+     "precision": 0.885,
+     "recall": 0.843,
+     "precision_ci": [
+      0.722,
+      0.984
+     ],
+     "recall_ci": [
+      0.646,
+      0.999
+     ]
+    },
+    "landing_by_ai_role": {
+     "player": {
+      "player": 4777,
+      "referee": 18,
+      "goalkeeper": 6
+     },
+     "linesman": {
+      "referee": 1223,
+      "player": 105,
+      "goalkeeper": 46
+     },
+     "referee": {
+      "referee": 1519,
+      "goalkeeper": 370,
+      "player": 3
+     },
+     "coach": {
+      "referee": 147,
+      "player": 40
+     }
+    },
+    "goalkeeper": {
+     "known_keeper_detections": 1793,
+     "recall": 0.886,
+     "precision_on_known": 0.777,
+     "false_keeper_of_known_others": 0.0269,
+     "predicted_keeper_detections_unknown_truth": 7652
+    },
+    "team_accuracy_where_team_assigned": 0.996,
+    "outfield_called_referee": 0.0175,
+    "outfield_called_keeper": 0.004
+   },
+   {
+    "referee": {
+     "precision": 0.894,
+     "recall": 0.848,
+     "precision_ci": [
+      0.733,
+      0.992
+     ],
+     "recall_ci": [
+      0.669,
+      0.999
+     ]
+    },
+    "landing_by_ai_role": {
+     "player": {
+      "player": 4777,
+      "referee": 18,
+      "goalkeeper": 6
+     },
+     "linesman": {
+      "referee": 1192,
+      "player": 115,
+      "goalkeeper": 67
+     },
+     "referee": {
+      "referee": 1574,
+      "goalkeeper": 315,
+      "player": 3
+     },
+     "coach": {
+      "referee": 115,
+      "player": 72
+     }
+    },
+    "goalkeeper": {
+     "known_keeper_detections": 1793,
+     "recall": 0.895,
+     "precision_on_known": 0.791,
+     "false_keeper_of_known_others": 0.0249,
+     "predicted_keeper_detections_unknown_truth": 8142
+    },
+    "team_accuracy_where_team_assigned": 0.996,
+    "outfield_called_referee": 0.0191,
+    "outfield_called_keeper": 0.004
+   },
+   {
+    "referee": {
+     "precision": 0.763,
+     "recall": 0.707,
+     "precision_ci": [
+      0.491,
+      0.98
+     ],
+     "recall_ci": [
+      0.545,
+      0.905
+     ]
+    },
+    "landing_by_ai_role": {
+     "player": {
+      "player": 4752,
+      "referee": 49
+     },
+     "linesman": {
+      "referee": 953,
+      "goalkeeper": 236,
+      "player": 185
+     },
+     "referee": {
+      "referee": 1334,
+      "goalkeeper": 555,
+      "player": 3
+     },
+     "coach": {
+      "referee": 147,
+      "player": 40
+     }
+    },
+    "goalkeeper": {
+     "known_keeper_detections": 1793,
+     "recall": 0.968,
+     "precision_on_known": 0.662,
+     "false_keeper_of_known_others": 0.0521,
+     "predicted_keeper_detections_unknown_truth": 10777
+    },
+    "team_accuracy_where_team_assigned": 0.9955,
+    "outfield_called_referee": 0.0096,
+    "outfield_called_keeper": 0.0108
+   },
+   {
+    "referee": {
+     "precision": 0.764,
+     "recall": 0.716,
+     "precision_ci": [
+      0.484,
+      0.98
+     ],
+     "recall_ci": [
+      0.508,
+      0.946
+     ]
+    },
+    "landing_by_ai_role": {
+     "player": {
+      "player": 4752,
+      "goalkeeper": 7,
+      "referee": 42
+     },
+     "linesman": {
+      "referee": 973,
+      "goalkeeper": 221,
+      "player": 180
+     },
+     "referee": {
+      "referee": 1369,
+      "goalkeeper": 520,
+      "player": 3
+     },
+     "coach": {
+      "referee": 157,
+      "player": 30
+     }
+    },
+    "goalkeeper": {
+     "known_keeper_detections": 1793,
+     "recall": 0.949,
+     "precision_on_known": 0.669,
+     "false_keeper_of_known_others": 0.0496,
+     "predicted_keeper_detections_unknown_truth": 11442
+    },
+    "team_accuracy_where_team_assigned": 0.9943,
+    "outfield_called_referee": 0.0071,
+    "outfield_called_keeper": 0.0108
+   },
+   {
+    "referee": {
+     "precision": 0.894,
+     "recall": 0.923,
+     "precision_ci": [
+      0.743,
+      0.985
+     ],
+     "recall_ci": [
+      0.787,
+      1.0
+     ]
+    },
+    "landing_by_ai_role": {
+     "player": {
+      "player": 4777,
+      "referee": 18,
+      "goalkeeper": 6
+     },
+     "linesman": {
+      "referee": 1147,
+      "player": 135,
+      "goalkeeper": 92
+     },
+     "referee": {
+      "referee": 1889,
+      "player": 3
+     },
+     "coach": {
+      "referee": 147,
+      "player": 40
+     }
+    },
+    "goalkeeper": {
+     "known_keeper_detections": 1793,
+     "recall": 0.914,
+     "precision_on_known": 0.925,
+     "false_keeper_of_known_others": 0.0078,
+     "predicted_keeper_detections_unknown_truth": 8437
+    },
+    "team_accuracy_where_team_assigned": 0.996,
+    "outfield_called_referee": 0.0163,
+    "outfield_called_keeper": 0.004
+   },
+   {
+    "referee": {
+     "precision": 0.945,
+     "recall": 0.755,
+     "precision_ci": [
+      0.869,
+      0.991
+     ],
+     "recall_ci": [
+      0.592,
+      0.913
+     ]
+    },
+    "landing_by_ai_role": {
+     "player": {
+      "player": 4757,
+      "goalkeeper": 42,
+      "referee": 2
+     },
+     "linesman": {
+      "referee": 866,
+      "goalkeeper": 323,
+      "player": 185
+     },
+     "referee": {
+      "referee": 1612,
+      "goalkeeper": 277,
+      "player": 3
+     },
+     "coach": {
+      "referee": 147,
+      "player": 40
+     }
+    },
+    "goalkeeper": {
+     "known_keeper_detections": 1793,
+     "recall": 0.968,
+     "precision_on_known": 0.699,
+     "false_keeper_of_known_others": 0.0439,
+     "predicted_keeper_detections_unknown_truth": 10991
+    },
+    "team_accuracy_where_team_assigned": 0.9952,
+    "outfield_called_referee": 0.0051,
+    "outfield_called_keeper": 0.012
+   }
+  ]
+ },
+ "seeded k=5, torso+shorts+socks": {
+  "mean": {
+   "ref_P": 0.857,
+   "ref_R": 0.787,
+   "gk_recall": 0.933,
+   "gk_precision_on_known": 0.761,
+   "false_keeper_rate": 0.037,
+   "team_acc": 0.995,
+   "outfield_called_referee": 0.012,
+   "outfield_called_keeper": 0.008
+  },
+  "min": {
+   "ref_P": 0.752,
+   "ref_R": 0.636,
+   "gk_recall": 0.886,
+   "gk_precision_on_known": 0.598,
+   "false_keeper_rate": 0.007,
+   "team_acc": 0.993,
+   "outfield_called_referee": 0.004,
+   "outfield_called_keeper": 0.004
+  },
+  "max": {
+   "ref_P": 0.935,
+   "ref_R": 0.922,
+   "gk_recall": 0.968,
+   "gk_precision_on_known": 0.929,
+   "false_keeper_rate": 0.069,
+   "team_acc": 0.996,
+   "outfield_called_referee": 0.019,
+   "outfield_called_keeper": 0.013
+  },
+  "draws": [
+   {
+    "referee": {
+     "precision": 0.902,
+     "recall": 0.922,
+     "precision_ci": [
+      0.754,
+      0.993
+     ],
+     "recall_ci": [
+      0.826,
+      0.991
+     ]
+    },
+    "landing_by_ai_role": {
+     "player": {
+      "player": 4777,
+      "referee": 18,
+      "goalkeeper": 6
+     },
+     "linesman": {
+      "referee": 1173,
+      "goalkeeper": 81,
+      "player": 120
+     },
+     "referee": {
+      "referee": 1849,
+      "goalkeeper": 40,
+      "player": 3
+     },
+     "coach": {
+      "referee": 115,
+      "player": 72
+     }
+    },
+    "goalkeeper": {
+     "known_keeper_detections": 1793,
+     "recall": 0.886,
+     "precision_on_known": 0.905,
+     "false_keeper_of_known_others": 0.0098,
+     "predicted_keeper_detections_unknown_truth": 7638
+    },
+    "team_accuracy_where_team_assigned": 0.996,
+    "outfield_called_referee": 0.0186,
+    "outfield_called_keeper": 0.0045
+   },
+   {
+    "referee": {
+     "precision": 0.761,
+     "recall": 0.676,
+     "precision_ci": [
+      0.493,
+      0.985
+     ],
+     "recall_ci": [
+      0.524,
+      0.877
+     ]
+    },
+    "landing_by_ai_role": {
+     "player": {
+      "player": 4752,
+      "goalkeeper": 1,
+      "referee": 48
+     },
+     "linesman": {
+      "referee": 848,
+      "goalkeeper": 391,
+      "player": 135
+     },
+     "referee": {
+      "referee": 1320,
+      "goalkeeper": 569,
+      "player": 3
+     },
+     "coach": {
+      "referee": 122,
+      "player": 65
+     }
+    },
+    "goalkeeper": {
+     "known_keeper_detections": 1793,
+     "recall": 0.968,
+     "precision_on_known": 0.621,
+     "false_keeper_of_known_others": 0.0624,
+     "predicted_keeper_detections_unknown_truth": 11071
+    },
+    "team_accuracy_where_team_assigned": 0.9931,
+    "outfield_called_referee": 0.0067,
+    "outfield_called_keeper": 0.0114
+   },
+   {
+    "referee": {
+     "precision": 0.752,
+     "recall": 0.671,
+     "precision_ci": [
+      0.479,
+      0.978
+     ],
+     "recall_ci": [
+      0.486,
+      0.892
+     ]
+    },
+    "landing_by_ai_role": {
+     "player": {
+      "player": 4752,
+      "goalkeeper": 7,
+      "referee": 42
+     },
+     "linesman": {
+      "referee": 836,
+      "goalkeeper": 358,
+      "player": 180
+     },
+     "referee": {
+      "referee": 1344,
+      "goalkeeper": 545,
+      "player": 3
+     },
+     "coach": {
+      "referee": 157,
+      "player": 30
+     }
+    },
+    "goalkeeper": {
+     "known_keeper_detections": 1793,
+     "recall": 0.949,
+     "precision_on_known": 0.629,
+     "false_keeper_of_known_others": 0.0591,
+     "predicted_keeper_detections_unknown_truth": 11355
+    },
+    "team_accuracy_where_team_assigned": 0.9943,
+    "outfield_called_referee": 0.0071,
+    "outfield_called_keeper": 0.0108
+   },
+   {
+    "referee": {
+     "precision": 0.893,
+     "recall": 0.917,
+     "precision_ci": [
+      0.742,
+      0.985
+     ],
+     "recall_ci": [
+      0.778,
+      0.999
+     ]
+    },
+    "landing_by_ai_role": {
+     "player": {
+      "player": 4777,
+      "referee": 18,
+      "goalkeeper": 6
+     },
+     "linesman": {
+      "referee": 1142,
+      "player": 160,
+      "goalkeeper": 72
+     },
+     "referee": {
+      "referee": 1874,
+      "goalkeeper": 15,
+      "player": 3
+     },
+     "coach": {
+      "referee": 147,
+      "player": 40
+     }
+    },
+    "goalkeeper": {
+     "known_keeper_detections": 1793,
+     "recall": 0.94,
+     "precision_on_known": 0.929,
+     "false_keeper_of_known_others": 0.0075,
+     "predicted_keeper_detections_unknown_truth": 7915
+    },
+    "team_accuracy_where_team_assigned": 0.996,
+    "outfield_called_referee": 0.0191,
+    "outfield_called_keeper": 0.004
+   },
+   {
+    "referee": {
+     "precision": 0.935,
+     "recall": 0.636,
+     "precision_ci": [
+      0.848,
+      0.99
+     ],
+     "recall_ci": [
+      0.468,
+      0.86
+     ]
+    },
+    "landing_by_ai_role": {
+     "player": {
+      "player": 4757,
+      "goalkeeper": 42,
+      "referee": 2
+     },
+     "linesman": {
+      "referee": 731,
+      "goalkeeper": 453,
+      "player": 190
+     },
+     "referee": {
+      "referee": 1333,
+      "goalkeeper": 556,
+      "player": 3
+     },
+     "coach": {
+      "referee": 147,
+      "player": 40
+     }
+    },
+    "goalkeeper": {
+     "known_keeper_detections": 1793,
+     "recall": 0.968,
+     "precision_on_known": 0.598,
+     "false_keeper_of_known_others": 0.0685,
+     "predicted_keeper_detections_unknown_truth": 11959
+    },
+    "team_accuracy_where_team_assigned": 0.9952,
+    "outfield_called_referee": 0.0035,
+    "outfield_called_keeper": 0.0131
+   },
+   {
+    "referee": {
+     "precision": 0.9,
+     "recall": 0.899,
+     "precision_ci": [
+      0.749,
+      0.993
+     ],
+     "recall_ci": [
+      0.783,
+      0.984
+     ]
+    },
+    "landing_by_ai_role": {
+     "player": {
+      "player": 4777,
+      "referee": 18,
+      "goalkeeper": 6
+     },
+     "linesman": {
+      "referee": 1113,
+      "goalkeeper": 111,
+      "player": 150
+     },
+     "referee": {
+      "referee": 1839,
+      "goalkeeper": 50,
+      "player": 3
+     },
+     "coach": {
+      "referee": 115,
+      "player": 72
+     }
+    },
+    "goalkeeper": {
+     "known_keeper_detections": 1793,
+     "recall": 0.886,
+     "precision_on_known": 0.885,
+     "false_keeper_of_known_others": 0.0121,
+     "predicted_keeper_detections_unknown_truth": 7764
+    },
+    "team_accuracy_where_team_assigned": 0.996,
+    "outfield_called_referee": 0.0186,
+    "outfield_called_keeper": 0.0045
+   }
+  ]
+ },
+ "all_clips_default": {
+  "referee": {
+   "precision": 0.799,
+   "recall": 0.715,
+   "precision_ci": [
+    0.599,
+    0.951
+   ],
+   "recall_ci": [
+    0.563,
+    0.868
+   ]
+  },
+  "landing_by_ai_role": {
+   "player": {
+    "player": 7938,
+    "referee": 11,
+    "goalkeeper": 15
+   },
+   "coach": {
+    "referee": 358,
+    "player": 74
+   },
+   "referee": {
+    "referee": 2730,
+    "player": 570,
+    "goalkeeper": 15
+   },
+   "linesman": {
+    "player": 853,
+    "referee": 819
+   }
+  },
+  "goalkeeper": {
+   "known_keeper_detections": 4805,
+   "recall": 0.775,
+   "precision_on_known": 0.992,
+   "false_keeper_of_known_others": 0.001,
+   "predicted_keeper_detections_unknown_truth": 10022
+  },
+  "team_accuracy_where_team_assigned": 0.9962,
+  "outfield_called_referee": 0.004,
+  "outfield_called_keeper": 0.0001
+ }
+}
