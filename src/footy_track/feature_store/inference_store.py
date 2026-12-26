@@ -291,9 +291,13 @@ def export_job(job_dir: Path, out_root: Path, *, data_root: Path | None = None) 
         raise ExportError(f"job {job['id']} is {job['status']}, not done")
     run_id = web_run_id(job_dir)
     match_key, precut = _job_match(job)
+    # jobs over match segments record each clip's file name; older ones are placed by their times
+    unnamed = any(
+        not c.get("source_file") for c in job["clips"] if c["status"] == "done"
+    )
     segments = (
         _segment_ids(match_key, data_root or splits.data_root())
-        if precut and match_key
+        if precut and match_key and unnamed
         else None
     )
     clips, summaries = [], []
@@ -301,7 +305,9 @@ def export_job(job_dir: Path, out_root: Path, *, data_root: Path | None = None) 
         if clip["status"] != "done":
             continue
         cid = clip["id"]
-        if (
+        if precut and match_key and clip.get("source_file"):
+            game_id = canonical_clip_id(clip["source_file"])
+        elif (
             segments is None
         ):  # cut from a whole video: these clips exist in this job only
             game_id = f"{job['id']}_{cid}"

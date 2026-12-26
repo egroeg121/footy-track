@@ -1,10 +1,5 @@
-"""End-to-end inference: video in, detections + player tracklets + ball track out."""
+"""End-to-end inference: video in, detections + player tracklets + ball track out.
 
-from footy_track.inference.pipeline import (
-    FrameDetector,
-    InferenceConfig,
-    run_inference,
-    select_device,
-)
-
-__all__ = ["FrameDetector", "InferenceConfig", "run_inference", "select_device"]
+The pipeline is ``inference.pipeline``. Nothing is imported here, so light modules (``run_match``,
+``heldout``) can be used without loading the model stack.
+"""
