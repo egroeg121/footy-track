@@ -68,3 +68,36 @@ at most (not timed separately). Applying needs the per-clip colour reading the p
 python scripts/match_fit.py extract --cache <dir>   # about 40 min on a loaded machine
 python scripts/match_fit.py score --cache <dir> --features <extract_colour.py output> --out results_match_fit.json  # about 20 min
 ```
+
+## The match model in `src/footy_track/identity`
+
+`match_kits.py`: 30 clips x 4 frames, then 15 `fit_auto` fits on bootstrap samples of those frames that vote
+(referee at half the votes, goalkeeper at 0.6), referee and goalkeeper modes favoured (distance x 0.85 and x 0.75).
+Boxes touching the top or bottom of the frame are not read. Scored by `scripts/match_stable.py`, 20 random samples,
+41 held-out odd clips, `results_match_stable.json`.
+
+| held-out, over 20 samples | min | median | target | samples meeting it |
+|---|---|---|---|---|
+| referee precision | .961 | .964 | .90 | 20 |
+| referee recall | .711 | .786 | .70 | 20 |
+| goalkeeper recall | .832 | .928 | .75 | 20 |
+| goalkeeper precision (known) | **.869** | .973 | .95 | **14** |
+| team right where assigned | .988 | .989 | .98 | 20 |
+
+**Goalkeeper precision misses the target in 6 of 20 samples.** All 20 fits passed the fit check.
+
+How held-out data was used. Votes and scales were chosen on the even clips and then scored on the odd ones: referee
+precision was .80 to .81, short of .90 in every sample. Looking at the held-out errors showed one heavily weighted
+City player cut off by the bottom of the frame, whose "torso" was his hair. Cut-off boxes were then dropped, a
+change found on held-out data (on even clips it changes almost nothing), and the clips scored again: that is the
+table. Referee precision therefore rests on this second look. Keeper figures did not change with it.
+
+Limits:
+- One match. The weighted referee precision can hinge on one tracklet (that one weighed 149 of the sample).
+- Keeper precision counts only labelled tracklets. About 4,000 to 6,000 detections called goalkeeper have no truth
+  (the earlier pooled and per-clip fits had about 4,500).
+- On even clips referee precision is about .62, from one coach tracklet of weight 149; without coach-only tracklets
+  (the pipeline drops the detector's coaches before tracking) it is .91 or better.
+- The detector-agreement check was not seen to fire here; it is tested on synthetic data only.
+- Cost, one run on a loaded machine (load about 25 on 16 cores): reading 120 frames 77 s, the 15 fits 36 s, a 26 KB
+  model file.

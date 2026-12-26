@@ -28,6 +28,7 @@ import score_v2 as S  # noqa: E402
 
 from footy_track.identity import kit_classes as C  # noqa: E402
 from footy_track.identity import kit_roles as K  # noqa: E402
+from footy_track.identity import match_kits as MK  # noqa: E402
 
 VIDEOS = S.DATA / "arsenal_mancity" / "split_video_broadcast_frames"
 FRAMES_PER_CLIP = 16  # extracted; a fit uses a random subset of them
@@ -52,7 +53,6 @@ def save(path, **arrays):
 def extract_fit_frames(clip, out):
     start = time.time()
     rows = rows_of(clip)
-    offsets = K.frame_offsets(rows)
     by_frame = {}
     for r in rows:
         by_frame.setdefault(r["frame_index"], []).append(r)
@@ -61,25 +61,16 @@ def extract_fit_frames(clip, out):
         {frames[int((i + 0.5) * len(frames) / FRAMES_PER_CLIP)] for i in range(FRAMES_PER_CLIP)}
     )  # fmt: skip
     cap = cv2.VideoCapture(str(VIDEOS / f"{clip}.mp4"))
-    frame_no, lab, off, det_ref = [], [], [], []
+    frame_no, people = [], []
     for f in pick:
-        cap.set(cv2.CAP_PROP_POS_FRAMES, f)  # frame exact on these clips (checked)
-        ok, image = cap.read()
-        if not ok:
-            continue
-        for r in by_frame[f]:
-            frame_no.append(f)
-            lab.append([K._band_lab(image, r["bbox"], b) for b in K.BANDS])
-            off.append(offsets.get((r["track_id"], f), 0.5))
-            det_ref.append(r["tags"][0] == "referee")
+        got = MK.read_people(VIDEOS / f"{clip}.mp4", f, by_frame[f], cap=cap)
+        if got is not None:
+            frame_no += [f] * len(got[0])
+            people.append(got)
     cap.release()
-    feat = (
-        C.kit_features(*np.asarray(lab).transpose(1, 0, 2), parts=3)
-        if lab
-        else np.empty((0, 9))
-    )
-    save(out, frame=np.asarray(frame_no), feat=feat, offset=np.asarray(off),
-         det_ref=np.asarray(det_ref), seconds=time.time() - start, n_frames=len(pick))  # fmt: skip
+    feat, off, det_ref = (np.concatenate([p[i] for p in people]) for i in range(3))
+    save(out, frame=np.asarray(frame_no), feat=feat, offset=off,
+         det_ref=det_ref, seconds=time.time() - start, n_frames=len(pick))  # fmt: skip
 
 
 def extract_apply(clip, out):

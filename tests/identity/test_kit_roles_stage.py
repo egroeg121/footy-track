@@ -16,8 +16,10 @@ BGR = {
 }
 
 
-def _scene(tmp_path, n=N):
-    kinds = ["red"] * 45 + ["blue"] * 45 + ["black"] * 7 + ["yellow"] * 3
+KINDS = ["red"] * 45 + ["blue"] * 45 + ["black"] * 7 + ["yellow"] * 3
+
+
+def _scene(tmp_path, n=N, kinds=KINDS, name="scene"):
     boxes = []
     for i, kind in enumerate(kinds):
         col, row = i % 20, i // 20  # a grid: boxes must not cover each other
@@ -37,7 +39,7 @@ def _scene(tmp_path, n=N):
             ((0.18, 0.48), (0.5, 0.66), (0.8, 0.95)), BGR[kind], strict=True
         ):
             frame[y0 + int(a * h) : y0 + int(c * h), x0 : x0 + w] = colour
-    path = tmp_path / "scene.mp4"
+    path = tmp_path / f"{name}.mp4"
     out = cv2.VideoWriter(str(path), cv2.VideoWriter_fourcc(*"mp4v"), 25, (W, H))
     for _ in range(n):
         out.write(frame)
@@ -121,3 +123,14 @@ def test_every_gap_free_run_is_sampled():
         2,
         3,
     ]
+
+
+def test_a_box_cut_off_by_the_frame_edge_is_not_read(tmp_path):
+    video, rows, _ = _scene(tmp_path, n=20)
+    for r in rows:
+        if r["track_id"] == 0 and r["frame_index"] < 10:
+            r["bbox"] = {**r["bbox"], "y": 0.9, "h": 0.1}  # only the head is in view
+        if r["track_id"] == 1:
+            r["bbox"] = {**r["bbox"], "y": 0.0}
+    samples = K.sample_track_features(video, rows)
+    assert samples[0][0].min() >= 10 and 1 not in samples

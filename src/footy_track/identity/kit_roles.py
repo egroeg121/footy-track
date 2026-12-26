@@ -1,8 +1,9 @@
 """Person-only tracklets + video -> ``player`` / ``referee`` / ``goalkeeper`` rows from kit colour alone.
 
 The detector's person classes are collapsed to one ``person``; this stage reads the colour of each tracklet's torso,
-shorts and socks, fits the kit classes of the clip (:mod:`footy_track.identity.kit_classes`) and gives every
-tracklet segment a role. It does **not** name teams: ``inference/teams.py`` does, from the ``player`` rows.
+shorts and socks and gives every tracklet segment a role from the kit classes
+(:mod:`footy_track.identity.kit_classes`) of the match (:mod:`footy_track.identity.match_kits`) or, without a
+match model, of the clip alone. It does **not** name teams: ``inference/teams.py`` does, from the ``player`` rows.
 Measured in ``reports/person_only_roles``.
 """
 
@@ -23,6 +24,14 @@ BANDS = (
     (0.50, 0.66),
     (0.80, 0.95),
 )  # torso, shorts, socks: share of the box height
+
+
+EDGE = 0.005  # a box this close to the top or bottom of the frame holds only part of a person
+
+
+def cut_off(box: dict) -> bool:
+    """The person is partly outside the picture, so :data:`BANDS` would not fall on shirt, shorts and socks."""
+    return box["y"] <= EDGE or box["y"] + box["h"] >= 1 - EDGE
 
 
 def _band_lab(frame, box: dict, band: tuple[float, float]) -> np.ndarray:
@@ -83,7 +92,8 @@ def sample_positions(frames: list[int], stride: int, min_gap: int) -> list[int]:
 def sample_track_features(
     video, tracklets: list[dict], *, stride: int = SAMPLE_STRIDE, min_gap: int = MIN_GAP
 ):
-    """``track id -> (frames, features[N, 9], offsets[N])`` of the detections picked by :func:`sample_positions`."""
+    """``track id -> (frames, features[N, 9], offsets[N])`` of the detections picked by :func:`sample_positions`
+    among those wholly in the picture (not :func:`cut_off`)."""
     import cv2  # noqa: PLC0415
 
     offsets = frame_offsets(tracklets)
@@ -94,9 +104,15 @@ def sample_track_features(
     for tid, rows in by_track.items():
         if len(rows) < MIN_DETECTIONS:
             continue
-        rows.sort(key=lambda r: r["frame_index"])
-        for i in sample_positions([r["frame_index"] for r in rows], stride, min_gap):
-            wanted.setdefault(rows[i]["frame_index"], []).append((tid, rows[i]["bbox"]))
+        whole = sorted(
+            (r for r in rows if not cut_off(r["bbox"])), key=lambda r: r["frame_index"]
+        )
+        if not whole:
+            continue
+        for i in sample_positions([r["frame_index"] for r in whole], stride, min_gap):
+            wanted.setdefault(whole[i]["frame_index"], []).append(
+                (tid, whole[i]["bbox"])
+            )
     cap = cv2.VideoCapture(str(video))
     if not cap.isOpened():
         raise FileNotFoundError(f"Cannot open video: {video}")
@@ -123,47 +139,82 @@ def sample_track_features(
     }
 
 
+def _det_referee_frames(
+    rows: list[dict], det_referees: set[tuple[int, int]], min_gap: int
+) -> np.ndarray:
+    """Which detections of one (sorted) tracklet are referee by the detector: a majority vote per gap-free run."""
+    frames = [r["frame_index"] for r in rows]
+    said = np.array([(r["track_id"], r["frame_index"]) in det_referees for r in rows])
+    seg = R.segment_ids(frames, R.gap_cuts(frames, min_gap))
+    out = np.zeros(len(rows), bool)
+    for s in np.unique(seg):
+        out[seg == s] = said[seg == s].mean() > 0.5
+    return out
+
+
 def assign_kit_roles(
-    video, tracklets: list[dict], *, frame_step: int = 1
+    video,
+    tracklets: list[dict],
+    *,
+    frame_step: int = 1,
+    model=None,
+    detector_referees: set[tuple[int, int]] | None = None,
 ) -> tuple[list[dict], dict]:
     """Give person-only tracklet rows a role from kit colour: ``player``, ``referee`` or ``goalkeeper``.
 
-    The kit model is fitted on this clip alone. ``frame_step``: the processing stride, so that skipped frames are
-    not read as gaps in a tracklet. Rows are modified in place (``tags[0]``); the summary says what was found.
+    ``model``: the match's :class:`~footy_track.identity.match_kits.MatchKitModel`; without one the kits are
+    fitted on this clip alone. When the model failed its check (``reliable is False``) and ``detector_referees``
+    (``(track id, frame)`` the detector called referee) is given, the referee comes from the detector instead,
+    and the summary says so. ``frame_step``: the processing stride, so that skipped frames are not read as gaps in
+    a tracklet. Rows are modified in place (``tags[0]``); the summary says what was found.
     """
     min_gap = MIN_GAP + frame_step - 1
-    samples = sample_track_features(video, tracklets, min_gap=min_gap)
-    if not samples or sum(len(v[1]) for v in samples.values()) < 50:
-        for (
-            r
-        ) in tracklets:  # nothing to learn the kits from: every person stays a player
-            r["tags"] = ["player", *r["tags"][1:]]
-        return tracklets, {"status": "skipped", "reason": "too few people to find kits"}
-    model = C.fit_auto(
-        np.concatenate([v[1] for v in samples.values()]),
-        np.concatenate([v[2] for v in samples.values()]),
+    fallback = (
+        model is not None and model.reliable is False and detector_referees is not None
     )
+    samples = sample_track_features(video, tracklets, min_gap=min_gap)
+    if model is None:
+        if not samples or sum(len(v[1]) for v in samples.values()) < 50:
+            for r in (
+                tracklets
+            ):  # nothing to learn the kits from: every person stays a player
+                r["tags"] = ["player", *r["tags"][1:]]
+            return tracklets, {
+                "status": "skipped",
+                "reason": "too few people to find kits",
+            }
+        model = C.fit_auto(
+            np.concatenate([v[1] for v in samples.values()]),
+            np.concatenate([v[2] for v in samples.values()]),
+        )
+        found = {"kits": "clip", "mode_class": model.mode_class.tolist()}
+    else:
+        found = {
+            "kits": "match",
+            "reliable": model.reliable,
+            "referee_from": "detector" if fallback else "kit",
+            "fit": model.summary,
+        }
     by_track: dict[int, list[dict]] = {}
     for r in tracklets:
         by_track.setdefault(r["track_id"], []).append(r)
     counts = {"player": 0, "referee": 0, "goalkeeper": 0, "unread": 0}
     for tid, rows in by_track.items():
         rows.sort(key=lambda r: r["frame_index"])
-        if tid not in samples:
-            for r in rows:
-                r["tags"] = ["player", *r["tags"][1:]]
+        if tid in samples:
+            frames, feat, _ = samples[tid]
+            labels, _ = C.segment_labels(
+                frames, feat, [r["frame_index"] for r in rows], model, min_gap=min_gap
+            )
+        else:
+            labels = np.zeros(len(rows), int)
             counts["unread"] += 1
-            continue
-        frames, feat, _ = samples[tid]
-        labels, _ = C.segment_labels(
-            frames, feat, [r["frame_index"] for r in rows], model, min_gap=min_gap
-        )
+        if fallback:
+            det = _det_referee_frames(rows, detector_referees, min_gap)
+            labels = np.where(det, C.REF, np.where(labels == C.REF, 0, labels))
         for r, v in zip(rows, labels, strict=True):
             r["tags"] = [C.role_of(int(v)), *r["tags"][1:]]
-        vals, n = np.unique(labels, return_counts=True)
-        counts[C.role_of(int(vals[n.argmax()]))] += 1
-    return tracklets, {
-        "status": "ok",
-        "mode_class": model.mode_class.tolist(),
-        "tracks": counts,
-    }
+        if tid in samples or (labels == C.REF).any():
+            vals, n = np.unique(labels, return_counts=True)
+            counts[C.role_of(int(vals[n.argmax()]))] += 1
+    return tracklets, {"status": "ok", **found, "tracks": counts}
