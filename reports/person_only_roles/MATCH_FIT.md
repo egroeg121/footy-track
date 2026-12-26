@@ -146,3 +146,54 @@ shipped model's.
 sample, and one referee tracklet alone can supply more than that. Not tried: rejecting a keeper whose shorts and
 socks look like the referee's (suggested by the even clips as well as the held-out crops, so it could be chosen on
 even; but a third held-out score on this match would not be a clean test, and a second match would).
+
+## Real detector, job runner, 30 held-out clips (T-50 done item 5)
+
+Run 2026-12-26 through `JobRunner` as one match (pre-cut job, `person_only`, scratch jobs directory, RTX 2070):
+30 odd clips spread evenly over `arsenal_mancity_20250925` (seg 001, 005, 011, ... 157), stride 1, imgsz 1280,
+`rtdetr_1920_v11/best.pt` (the production weights). Teams by `inference/teams.py --job-dir` (a job without
+calibration gets no teams on its own). Nothing crashed and the wiring needed no fix.
+
+**The fit passed its own check** (`reliable: true`): 1,922 people sampled, the kits agree with 149 of the detector's
+167 referees (.89), referee share .094, goalkeeper share .027. All 30 clips took the referee from the kits.
+
+**Timings:** 18,970 frames; job 1,504 s (detection, fit, roles, overlays), of which the kit fit 57 s; median
+detection 22 fps; team backfill 64 s.
+
+**Output:** 265,566 player, 25,680 referee and 6,505 goalkeeper boxes (detected, not interpolated). 1,696
+tracklets could not be read (no usable crop) and stay `player`. 9% of player boxes have no team.
+
+**Judged by eye** by an AI agent on upscaled crops (wider context for doubtful ones). Uniform random samples,
+seed 50. One fit and one match, so this does not replace the 20-sample table above, and it is not scored the same
+way: it counts boxes, and it includes people off the pitch.
+
+| what | right / judged | |
+|---|---|---|
+| referee precision, 80 random referee boxes | 69 / 80 | .86 |
+| referee precision, everybody in 40 random frames | 43 / 51 | .84 |
+| referee recall, same frames | 43 / 53 | .81 |
+| goalkeeper precision, 80 random keeper boxes (4 unreadable slivers left out) | 68 / 76 | .89 |
+| goalkeeper precision, random frames | 11 / 12 | .92 |
+| goalkeeper recall, random frames | 11 / 16 | .69 |
+| team right, random player boxes that have a team (120 drawn) | 105 / 106 | .99 |
+| team right, 60 random boxes of team A (Arsenal) | 57 / 59 | .97 |
+| team right, 60 random boxes of team B (City) | 53 / 59 | .90 |
+
+"Referee" includes assistant referees. The frame sample is 610 people; its referee and keeper counts are small.
+
+What goes wrong:
+
+- **Referee, false:** in the 80 boxes, 7 are people off the pitch (manager, coach, stewards or photographers, a
+  spectator), 3 a player or keeper, 1 an unreadable sliver. In the random frames, 7 of the 8 are Arsenal players
+  in deep shade and 1 a tangle of players.
+- **Referee, missed (10):** 7 assistant referees on the far touchline, 3 the referee in bright sun.
+- **Keeper, false (8 of 76):** 3 officials, 1 assistant's flag, 3 outfield players, 1 steward.
+- **Keeper, missed:** all 5 are City's keeper in green, labelled `player` (some then get a team).
+- **Team:** nearly every error seen is an Arsenal player called City.
+
+The referee and keeper figures here are **below the levels of check 2** (precision .90 / .95, recall .70 / .75),
+apart from referee recall. The frame-sample recall for keepers and the shaded-player errors are worse than the
+earlier scoring suggested. No model, threshold or target was changed.
+
+Contact sheets (not committed, public repository): `reports/person_only_roles/real_run/` in the worktree,
+with `manifest.json` naming every crop.
