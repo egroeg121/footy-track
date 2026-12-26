@@ -13,6 +13,27 @@ All the code PRs in flight on 2026-11-08 are now merged to `main`: #22 (lint), #
 - [x] **T-03** (P0, M) One canonical clip id shared by the labeller, `ingest_gt` and the eval exclusion and split. Each clip has three aliases today (for example `mancity_seg050`, `arsenal_mancity_seg050`, `arsenal_mancity_20250925_seg050`), so eval footage can leak into training. Ref: `labeller/ball_check.py:709-728`, `scripts/export_training_dataset.py:78-80`, `362-368`, [Datasets and labels](data.md). Status: done, PR #27 merged (980e834).
 - [x] **T-04** (P0, M) `ingest_gt` must replace the clip's rows rather than upsert, otherwise an old vittrack row stays canonical next to the corrected one (ghost rows, both exported). Ref: `feature_store/store.py:197-220`, `feature_store/schema.py:40-48`. Status: done, PR #28 merged (adcb818).
 
+## Ball mining (main goal from 2026-12-26)
+
+Goal: the offline ball track follows the real ball: no jumping, sticking to shoes or impossible paths. Find those failures in inference output, turn them into training data with little hand labelling, and show each round helps on matches we never train on.
+
+Data rule: the five matches with full inference runs on 2026-12-26 (Arsenal v Nottingham Forest, Everton v Crystal Palace, Brentford v Chelsea, Manchester United v Manchester City, Marseille v PSG) are held out. Measure on them; mine training data only from `train` matches in `match_splits.json`.
+
+Done when (agreed with George 2026-12-26; do not weaken without them):
+1. The bad-path finder is right on at least 8 of 10 flagged moments.
+2. Bad events per minute on the held-out matches are at least halved.
+3. Position accuracy and coverage on the held-out matches do not get worse.
+4. The better tracker or model is running in inference.
+5. George can correct a pre-filled sequence in the labeller.
+
+- [ ] **T-52** (P1, M) Bad-path finder (jumps, out-and-back spikes, ball stuck on a foot) and a first labelling job to measure how often it is right. Status: in progress.
+- [ ] **T-53** (P1, M) Path benchmark: short labelled sequences on held-out matches; score position accuracy, coverage and bad events per minute. Reuse existing ball eval marks. Depends on T-52. Status: open.
+- [ ] **T-54** (P1, M) Tracker fix: compare `online` with `viterbi` on saved detections and add a penalty for tracks that stay on a player's foot (see T-34). Depends on T-52. Status: open.
+- [ ] **T-55** (P1, M) Run detection and tracking on about five `train` matches. Status: in progress.
+- [ ] **T-56** (P1, M) Mine them: automatic labels from confident smooth stretches, hard negatives from rejected shoe or spare-ball boxes (see T-26), unclear moments as "Ball mining" labelling jobs. Depends on T-52, T-55. Status: open.
+- [ ] **T-57** (P1, M) Offline labeller: pre-fill a short sequence with the best detected path for correction, with some frames left blank to check for bias. Status: open.
+- [ ] **T-58** (P1, M) Retrain the ball detector with the mined data and compare on T-53. Repeat T-56 if it helps. Status: open.
+
 ## P1
 
 - [ ] **T-05** (P1, M) Undoing a corrected Ball Check card must revert its box, and the sidecar needs one locked atomic writer (a session flush can overwrite Ball Check writes). Ref: `labeller/session.py:252-301`, `labeller/web/ball_check.html:351-365`. Status: open.
