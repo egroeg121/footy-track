@@ -73,7 +73,8 @@ python scripts/match_fit.py score --cache <dir> --features <extract_colour.py ou
 
 `match_kits.py`: 30 clips x 4 frames, then 15 `fit_auto` fits on bootstrap samples of those frames that vote
 (referee at half the votes, goalkeeper at 0.6), referee and goalkeeper modes favoured (distance x 0.85 and x 0.75).
-Boxes touching the top or bottom of the frame are not read. Scored by `scripts/match_stable.py`, 20 random samples,
+When a clip is labelled, boxes touching the top or bottom of the frame are not read; the fit reads everybody (see
+below). Scored by `scripts/match_stable.py`, 20 random samples,
 41 held-out odd clips, `results_match_stable.json`.
 
 | held-out, over 20 samples | min | median | target | samples meeting it |
@@ -101,3 +102,47 @@ Limits:
 - The detector-agreement check was not seen to fire here; it is tested on synthetic data only.
 - Cost, one run on a loaded machine (load about 25 on 16 cores): reading 120 frames 77 s, the 15 fits 36 s, a 26 KB
   model file.
+
+## Keeper precision: what the false keepers are, and a fix that did not transfer
+
+**The target (.95 in all 20 samples) is still not met: 14 of 20, as in the table above.**
+
+**The code now matches the table.** The table was measured with a fit sample that read every person. The committed
+code also dropped cut-off boxes from the fit, which had not been measured. On the even clips, with the same
+labelling step for both, dropping them left one fit in 20 with keeper recall .50 (worst .73 when read), and dropping
+boxes on the side edges too left 5 of 20 fits with no keeper at all. `read_people` reads everybody again.
+
+**False keepers on the even clips**, by eye: the referee in black in low sun (by far the most detections), and short
+spells of outfield players. Among predicted keepers with no truth label, 49 of 60 random detections were keepers
+(82%). The other 11 were substitutes in bibs (4), outfield players or blurred fragments at the frame edge (6) and one
+other (a person by the hoardings). There are about 6,000 unlabelled keeper detections per sample against 3,012
+labelled ones, so **precision over everything called keeper is lower than the "known" figure**: with all 137 such
+even tracklets judged by eye (`gk_unlabelled_even.json`), median .91, worst .87, .95 or better in 1 of 20 samples.
+
+**Candidate, chosen on the even clips only:** (1) not a keeper if shorts and socks are nearer a team's mode than
+0.6 times their distance to any keeper mode; (2) keeper distance factor .75 to .70; (3) when labelling, skip boxes
+cut off by the side edges as well as top and bottom.
+
+| 20 samples, min / median (samples meeting) | even, before | even, candidate | held-out, table above | held-out, candidate |
+|---|---|---|---|---|
+| goalkeeper precision (known) | .948 / .981 (18) | .961 / .993 (20) | .869 / .973 (14) | **.819 / .958 (11)** |
+| goalkeeper recall | .749 / .784 (19) | .749 / .800 (19) | .832 / .928 (20) | .829 / .907 (20) |
+| referee precision | .857 / .913 (13) | .864 / .929 (14) | .961 / .964 (20) | .953 / .958 (20) |
+| referee recall | .735 / .770 (20) | .740 / .773 (20) | .711 / .786 (20) | **.684 / .777 (19)** |
+| team right where assigned | | | .988 / .989 (20) | .989 / .989 (20) |
+| keeper precision, unlabelled judged by eye | .871 / .909 (1) | .917 / .957 (12) | | |
+
+It was scored on the held-out clips once, was worse, and was **not shipped**
+(`results_match_stable_keeper_candidate.json`).
+
+**Held-out looks made for this work:** that one scoring run, then crops of the candidate's false keepers (36 random
+detections) and of 60 random predicted keepers with no truth. Nothing was changed because of the crops. Not shipping
+the candidate is a decision made on the held-out score. The false keepers there were all officials: one referee in
+black in low sun (called keeper in all 20 samples, up to 125 detections), other officials and linesmen with yellow
+flags. Of the 60 unlabelled ones, 56 were keepers and 4 officials. These were the candidate's predictions, not the
+shipped model's.
+
+**Why it is hard here.** There are 1,793 labelled keeper detections on the held-out clips, so about 95 false ones fail a
+sample, and one referee tracklet alone can supply more than that. Not tried: rejecting a keeper whose shorts and
+socks look like the referee's (suggested by the even clips as well as the held-out crops, so it could be chosen on
+even; but a third held-out score on this match would not be a clean test, and a second match would).

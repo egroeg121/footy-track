@@ -43,6 +43,16 @@ def test_pick_frames_spreads_over_the_match():
     assert MK.pick_frames({}) == []
 
 
+def test_the_fit_reads_people_cut_off_by_the_frame_edge(tmp_path):
+    """Keepers are few: without those at the edge of the picture some fits found no keeper kit."""
+    video, rows, _ = _scene(tmp_path, n=5)
+    frame = [dict(r) for r in rows if r["frame_index"] == 0]
+    frame[0]["bbox"] = {**frame[0]["bbox"], "y": 0.0}
+    assert K.cut_off(frame[0]["bbox"])
+    feat, offset, det_referee = MK.read_people(video, 0, frame)
+    assert len(feat) == len(offset) == len(det_referee) == len(frame)
+
+
 def test_fit_labels_kits_and_survives_save_and_load(tmp_path):
     model = MK.fit_match_model(_samples(np.random.default_rng(0)), members=7)
     assert model.reliable is True and _roles(model) == ROLES

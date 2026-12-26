@@ -77,8 +77,12 @@ def pick_frames(
 
 
 def read_people(video, frame_index: int, rows: Sequence[dict], cap=None):
-    """``(features, offsets, det_referee)`` of the people (``rows`` of one frame) of one video frame who are wholly
-    in the picture, or ``None`` when there are none or the frame cannot be read. ``rows`` need ``bbox`` (normalised) and ``tags`` (detector class first)."""
+    """``(features, offsets, det_referee)`` of the people (``rows`` of one frame) of one video frame, or ``None``
+    when there are none or the frame cannot be read. ``rows`` need ``bbox`` (normalised) and ``tags`` (detector
+    class first).
+
+    People cut off by the frame edge are read too, unlike when a clip is labelled: keepers are few, and without
+    the ones at the edge some fits find no keeper kit."""
     import cv2  # noqa: PLC0415
 
     own = cap is None
@@ -89,19 +93,18 @@ def read_people(video, frame_index: int, rows: Sequence[dict], cap=None):
     ok, image = cap.read()
     if own:
         cap.release()
-    whole = [i for i, r in enumerate(rows) if not K.cut_off(r["bbox"])]
-    if not ok or not whole:
+    if not ok or not rows:
         return None
     lab = np.asarray(
-        [[K._band_lab(image, rows[i]["bbox"], b) for b in K.BANDS] for i in whole]
+        [[K._band_lab(image, r["bbox"], b) for b in K.BANDS] for r in rows]
     )
-    offsets = K.frame_offsets(  # where the others stand counts, cut off or not
+    offsets = K.frame_offsets(
         [{**r, "frame_index": frame_index, "track_id": i} for i, r in enumerate(rows)]
     )
     return (
         C.kit_features(*lab.transpose(1, 0, 2), parts=3),
-        np.asarray([offsets.get((i, frame_index), 0.5) for i in whole]),
-        np.asarray([rows[i]["tags"][0] == REFEREE_LABEL for i in whole]),
+        np.asarray([offsets.get((i, frame_index), 0.5) for i in range(len(rows))]),
+        np.asarray([r["tags"][0] == REFEREE_LABEL for r in rows]),
     )
 
 
