@@ -3,7 +3,7 @@
 
 import json, re, collections, glob, os
 
-D = "/home/george/footy/footy_data"
+D = os.path.expanduser("~/footy/footy_data")
 R = D + "/detection_dataset/roboflow_dataset_11"
 print(open(R + "/data.yaml").read())
 T = {}

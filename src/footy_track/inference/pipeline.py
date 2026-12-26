@@ -400,6 +400,7 @@ class Detected:
     ball: list[BallPoint]
     detect_seconds: float
     seconds: float  # the whole of detect_video
+    kit_roles: dict | None = None  # set when config.person_only
 
 
 def run_inference(
@@ -553,6 +554,7 @@ def detect_video(
         ball=ball,
         detect_seconds=detect_s,
         seconds=time.time() - t0,
+        kit_roles=kit_roles_block,
     )
 
 
@@ -622,8 +624,8 @@ def finish_video(
         "git_sha": _git_sha(),
         "config": asdict(config),
     }
-    if kit_roles_block is not None:
-        summary["kit_roles"] = kit_roles_block
+    if d.kit_roles is not None:
+        summary["kit_roles"] = d.kit_roles
     if calibrate:
         summary["calibration"] = calibration_block
         summary["pitch"] = pitch_block
@@ -667,4 +669,5 @@ def load_detected(video: Path, out_dir: Path) -> Detected:
         ball=ball,
         detect_seconds=summary["detect_seconds"],
         seconds=summary["total_seconds"],
+        kit_roles=summary.get("kit_roles"),
     )

@@ -20,7 +20,7 @@ W = Path(__file__).parent
 sys.path.insert(0, str(W))
 import roles as R  # noqa: E402  (a copy of src/footy_track/identity/roles.py)
 
-DATA = Path("/home/george/footy/footy_data")
+DATA = (Path.home() / "footy/footy_data")
 QUOTA = {"mixed": 80, "referee": 50, "player": 50, "player_rare": 30}
 SEED, PER_SHEET, CROPS = 20261220, 4, 12
 

@@ -163,7 +163,7 @@ segment role, so most consumers keep working. `detections.jsonl` keeps the model
   already uses for the part after a switch (`identity/jersey.py`, branch `worktree-agent-a49e982847d44d9eb`).
   Cross-clip `person_id` lives in a match-level file, so re-clustering never rewrites clip files.
 - **IDs do not survive a new detector or tracker run.** Human labels point at clip, track id and frame range of a
-  particular tracklet file. Freeze those files (`/mnt/storage/footy_data/tracklets/`); to move labels to a new run,
+  particular tracklet file. Freeze those files (`<data root>/tracklets/`); to move labels to a new run,
   match by frame overlap and box IoU against the frozen file, and drop ambiguous matches instead of guessing.
 - **Box IDs.** `stable_detection_id` hashes the label (`identity/stable_id.py:66`), so never rewrite labels in stored
   ground truth. The importers still use row ordinals (`feature_store/importers.py:228`).
@@ -208,7 +208,7 @@ segmentation, roles or identity.
   which point the player model drops the ball class.
 - A store export also needs the player-only mode that is still a TODO (frames gated on player completeness only).
 
-**Recipe.** Match the production run's `args.yaml` (`/mnt/storage/models/rtdetr_1920_v11/`): `rtdetr-l.pt`, imgsz 1920
+**Recipe.** Match the production run's `args.yaml` (`<models>/rtdetr_1920_v11/`): `rtdetr-l.pt`, imgsz 1920
 rect, 50 epochs, batch 4, `optimizer: auto`, seed 0. The producing command is not in the repo (`docs/todo.md` T-09),
 and `scripts/train_object_detector.py` has no `rect` flag and defaults to freezing 9 layers, so commit a recipe first.
 
@@ -296,7 +296,7 @@ The evaluations are done; gate numbers are proposals.
 
 ## Person-only now, colour roles (decision 2026-12-21, goalkeepers added 2026-12-23)
 
-Decision (George): use the person-only route for now. Team, referee **and goalkeeper** come from kit colour alone;
+Decision: use the person-only route for now. Team, referee **and goalkeeper** come from kit colour alone;
 no retrain, the detector's role classes are not used. Code: `identity/kit_classes.py` (model) and
 `identity/kit_roles.py` (video stage); option `InferenceConfig.person_only` / `run_inference --person-only`
 (default **off**, default behaviour unchanged). Method, numbers, crops: `reports/person_only_roles/README.md`.

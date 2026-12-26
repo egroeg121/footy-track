@@ -1,5 +1,7 @@
 > First attempt (torso median only, ref = outlier). Superseded by [README.md](README.md); kept for its failure crops.
 
+> The crop sheets (`*.png`) are cut from broadcast footage, so they are not committed to this public repository.
+
 # Person-only roles from kit colour
 
 Arsenal v Man City, 162 clips, the 8,973 tracklets with at least 25 detections. The detector's classes are ignored:
@@ -80,8 +82,8 @@ One referee per frame is **not** true of the output: 60% of frames with any `oth
 
 ## Failure cases
 
-Crops: [`missed_officials.png`](missed_officials.png) (true official called player) and
-[`false_officials.png`](false_officials.png) (true player called referee); each tile is labelled
+Crops: `missed_officials.png` (true official called player) and
+`false_officials.png` (true player called referee); each tile is labelled
 truth -> predicted and the segment's median Lab.
 
 - **Black referee kit in sun:** Lab lightness 170-185 (washed out) and the grass leaks into the torso crop, so it sits

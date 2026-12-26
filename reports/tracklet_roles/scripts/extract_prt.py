@@ -27,10 +27,10 @@ import numpy as np  # noqa: E402
 import torch  # noqa: E402
 from yacs.config import CfgNode  # noqa: E402
 
-XCLIP = Path("/home/george/scratch/xclip")
+XCLIP = (Path.home() / "scratch/xclip")
 CKPT = XCLIP / "prtreid_ckpt" / "prtreid-soccernet-baseline.pth.tar"
 REPO = XCLIP / "prt" / "prtreid" / "prtreid"
-DATA = Path("/home/george/footy/footy_data")
+DATA = (Path.home() / "footy/footy_data")
 OUT = Path(__file__).parent / "out"
 STRIDE, MIN_DETS, BATCH = 5, 25, 64
 

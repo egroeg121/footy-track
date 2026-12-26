@@ -1,5 +1,7 @@
 # Person-only roles from kit colour, v2: team, referee and goalkeeper
 
+> The crop sheets (`*.png`) are cut from broadcast footage, so they are not committed to this public repository.
+
 George's decision (2026-12-21, repeated 2026-12-23): the detector's classes are collapsed to `person`, and the
 team, the referee **and the goalkeepers** come from kit colour alone. v1 ([`README_v1_torso_only.md`](README_v1_torso_only.md):
 one torso median, "outlier = referee") reached referee P/R .72/.76 and found no goalkeepers. This version fits
@@ -29,7 +31,7 @@ precision is level with the detector, recall is 30 points lower, almost all of i
 84% of the time. Goalkeepers, which the detector cannot give at all, are found about 80% of the time with
 about 1-in-100 false alarms.
 
-Fresh eyes: [`predicted_ref_gk.png`](predicted_ref_gk.png) (top 5 rows predicted goalkeeper, bottom 5 predicted
+Fresh eyes: `predicted_ref_gk.png` (top 5 rows predicted goalkeeper, bottom 5 predicted
 referee, random held-out tracklets, 40 each; yellow border = no truth label, green = known right). By eye, **38 of 40
 predicted goalkeepers are goalkeepers** (the two errors are one City and one Arsenal outfield player), and about **32
 of 40 predicted referees are officials** (referee or linesman with flag); the other 8 are staff in dark jackets (a
@@ -57,7 +59,7 @@ could click once per match) whose colours give those classes their modes.
 Truth: referee / linesman from the AI-verified roles (208 tracklets, weighted as before); teams from the 148 human
 jersey labels; goalkeepers from the human labels (**only Donnarumma's 7 spans: there are no labelled Arsenal
 keeper spans and the human `goalkeeper` flag is never set**) plus [`gk_truth.json`](gk_truth.json): 52 tracklets I
-read off contact sheets ([`cand_yellow.png`](cand_yellow.png), [`cand_green.png`](cand_green.png)), 34 City keeper
+read off contact sheets (`cand_yellow.png`, `cand_green.png`), 34 City keeper
 (neon yellow) and 18 Arsenal keeper (green). That is AI-verified, not human.
 
 ## Variants (odd clips)

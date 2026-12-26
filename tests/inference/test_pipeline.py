@@ -12,7 +12,10 @@ import pytest
 from footy_track.inference.fake_detector import GAP, STRAY_FRAME, FakeDetector
 from footy_track.inference.pipeline import (
     InferenceConfig,
+    detect_video,
+    finish_video,
     iter_frames,
+    load_detected,
     run_inference,
     select_device,
 )
@@ -189,3 +192,15 @@ def test_real_detector_smoke(video, tmp_path):
     )
     assert exit_code == 0
     assert (tmp_path / "out" / "summary.json").exists()
+
+
+def test_person_only_roles_survive_the_two_stages(video, tmp_path):
+    """The job runner detects, finishes without calibration, then reloads from disk and finishes again."""
+    out = tmp_path / "out"
+    out.mkdir()
+    cfg = InferenceConfig(person_only=True)
+    detected = detect_video(video, out, FakeDetector(), cfg)
+    first = finish_video(detected, calibrate=False)
+    assert first["kit_roles"] is not None
+    again = finish_video(load_detected(video, out), calibrate=False)
+    assert again["kit_roles"] == first["kit_roles"]
