@@ -51,8 +51,8 @@ from fastapi.responses import HTMLResponse, JSONResponse, Response, StreamingRes
 from starlette.background import BackgroundTask
 
 from footy_track import match_video
+from footy_track.inference.run_match import default_upstream
 
-DEFAULT_UPSTREAM = "http://100.74.96.107:8080"
 DEFAULT_FALLBACK = "http://127.0.0.1:8090"
 PRIMARY, FALLBACK = "desktop-gpu", "merlin-cpu"
 OFFLINE_MESSAGE = "Inference box (desktop) is offline"
@@ -67,7 +67,8 @@ _HOP_BY_HOP = {
 }
 _METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"]
 _CONNECT_ERRORS = (httpx.ConnectError, httpx.ConnectTimeout, httpx.NetworkError)
-_NEW_WORK = re.compile(r"^/infer/api/(jobs|demo|heldout/[^/]+|jobs/[^/]+/rerun)$")
+_NEW_WORK = re.compile(r"^/infer/api/(jobs|demo|heldout/[^/]+|matches/[^/]+|jobs/[^/]+/rerun)$")
+_MATCH_RUN = re.compile(r"^/infer/api/matches/[^/]+$")  # whole matches: never on the CPU fallback
 _JOB_PATH = re.compile(r"^/infer/(?:api/)?jobs/([^/]+)")
 
 router = APIRouter()
@@ -78,7 +79,7 @@ _owner: dict[str, str] = {}  # job id -> backend name
 
 def upstreams() -> dict[str, str]:
     """Backend name -> base URL, in preference order (fallback omitted when disabled)."""
-    out = {PRIMARY: (os.environ.get("FOOTY_INFER_UPSTREAM", "").strip() or DEFAULT_UPSTREAM).rstrip("/")}
+    out = {PRIMARY: default_upstream()}
     fb = os.environ.get("FOOTY_INFER_FALLBACK", "").strip() or DEFAULT_FALLBACK
     if fb.lower() not in ("off", "none", "disabled"):
         out[FALLBACK] = fb.rstrip("/")
@@ -336,6 +337,8 @@ async def proxy(request: Request, path: str = "") -> Response:
         order, retry_404 = [_owner[job_id]], False
     else:
         order, retry_404 = await preferred_order(), job_id is not None
+    if _MATCH_RUN.match(p):
+        order = [PRIMARY]
     drop = frozenset({"accept-encoding"}) if is_page else frozenset()
 
     up: httpx.Response | None = None

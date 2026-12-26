@@ -1,8 +1,8 @@
 """Per-match pipeline status for the ``/matches`` dashboard.
 
 One row per match, one cell per stage (download, segments, detection, tracking, calibration,
-projection). Everything is derived from cheap signals - small manifests, directory listings and
-``stat`` calls - and the whole scan is cached for ``CACHE_TTL_S`` seconds. Prefect flow-run links
+projection). Everything is derived from cheap signals - small manifests, directory listings, the
+inference service's job list - and the whole scan is cached for ``CACHE_TTL_S`` seconds. Prefect flow-run links
 are best effort (read-only API, short timeout) and silently omitted when the API is unreachable.
 
 Signals per stage (see ``scan`` below):
@@ -12,11 +12,10 @@ Signals per stage (see ``scan`` below):
               ``links/*.jsonl`` (queued, not started); pre-existing ``<match>/original_video/``.
 * segments    ``clips/<prefix>_*.mp4``, ``<match>/broadcast_segments|split_video_broadcast_frames*/*.mp4``;
               total from ``clips/segments.json`` when present.
-* detection   ``machine_labels*/<prefix>_*.jsonl`` (per-clip detector output) / segment count.
-* tracking    ``tracklets/<prefix>_*.jsonl`` / segment count; plus ``/mnt/storage/footy/runs/*``
-              (footy-infer pipeline store) whose ingest source is the match.
-* calibration ``ball_gt_marks/calibration_proposals/<prefix>_*.json`` (+ ``calibration_gt`` accepted).
-* projection  not implemented.
+* detection, tracking, calibration, projection
+              finished runs: the shared store, ``feature_store/inference/<run>/manifest.json``
+              (``feature_store/inference_store.py``); queued/running: the inference service's jobs.
+              Hand-accepted calibrations (``ball_gt_marks/calibration_gt``) are noted beside them.
 """
 
 from __future__ import annotations
@@ -33,6 +32,9 @@ from datetime import UTC, datetime
 from pathlib import Path
 from statistics import median
 
+from footy_track.inference.heldout import match_source
+from footy_track.labeller import infer_proxy
+
 CACHE_TTL_S = 30
 LOCK_STALE_S = 600  # matches footy_matches.LOCK_STALE_S (holder refreshes every 60 s)
 
@@ -44,6 +46,13 @@ PREFIX_ALIASES: dict[str, list[str]] = {
 }
 
 STAGES = ["download", "segments", "detection", "tracking", "calibration", "projection"]
+#: Pipeline stage -> the store tables that show it was done.
+STORE_STAGES = {
+    "detection": {"detections"},
+    "tracking": {"tracklets"},
+    "calibration": {"calibration_frames", "match_calibration"},
+    "projection": {"pitch_positions"},
+}
 
 
 def _env_path(name: str, default: str) -> Path:
@@ -52,10 +61,6 @@ def _env_path(name: str, default: str) -> Path:
 
 def data_root() -> Path:
     return _env_path("FOOTY_DATA_DIR", "/mnt/storage/footy_data")
-
-
-def runs_root() -> Path:
-    return _env_path("FOOTY_RUNS_DIR", "/mnt/storage/footy/runs")
 
 
 def prefect_api() -> str:
@@ -164,7 +169,7 @@ def _fetch_runs(
 def _flow_runs() -> list[dict]:
     """Recent runs; cached, [] on any failure.
 
-    ``match-download`` / ``footy-infer-pipeline`` runs (started states only) come first, then
+    ``match-download`` runs (started states only) come first, then
     ``match-segment`` runs in every state incl. queued ones (SCHEDULED/PENDING/LATE), newest
     expected-start first, tagged ``flow="match-segment"``. Queued runs have no start time, so
     the segment query sorts by expected start and is separate from the 200-run download query.
@@ -174,7 +179,7 @@ def _flow_runs() -> list[dict]:
     runs: list[dict] = []
     try:
         runs = _fetch_runs(
-            ["match-download", "footy-infer-pipeline"],
+            ["match-download"],
             ["RUNNING", "COMPLETED", "FAILED", "CRASHED", "CANCELLED"],
             "START_TIME_DESC",
             200,
@@ -414,31 +419,6 @@ def _download_rows(root: Path, runs: list[dict]) -> list[dict]:  # noqa: PLR0915
 
 
 # ------------------------------------------------------------------ existing matches + downstream stages
-def _store_runs(runs_dir: Path) -> list[dict]:
-    out = []
-    for n in _names(runs_dir):
-        ing = _read_json(runs_dir / n / "ingest.json")
-        if not isinstance(ing, dict) or not ing.get("source"):
-            continue
-        clips = _read_json(runs_dir / n / "clips.json") or {}
-        n_clips = len(clips.get("clips", []))
-        done = sum(
-            1
-            for c in _names(runs_dir / n / "out")
-            if (runs_dir / n / "out" / c / "DONE.json").exists()
-        )
-        out.append(
-            {
-                "run_id": n,
-                "source": ing["source"],
-                "n_clips": n_clips,
-                "done": done,
-                "finished": (runs_dir / n / "finish.done.json").exists(),
-            }
-        )
-    return out
-
-
 def _existing_rows(root: Path) -> list[dict]:
     rows = []
     for n in sorted(_names(root)):
@@ -485,19 +465,97 @@ def _progress(state_done: int, total: int | None, noun: str) -> dict:
     )
 
 
-def _fill_downstream(  # noqa: PLR0912, PLR0915
-    rows: list[dict], root: Path, store: list[dict], runs: list[dict]
+def _store_runs(root: Path) -> dict[str, list[dict]]:
+    """``{match key: [run manifest]}`` of the shared store."""
+    out: dict[str, list[dict]] = {}
+    store = root / "feature_store" / "inference"
+    for n in _names(store):
+        if n.startswith("."):  # a publish still being copied in
+            continue
+        m = _read_json(store / n / "manifest.json")
+        if isinstance(m, dict) and m.get("match_key") and m.get("tables"):
+            out.setdefault(m["match_key"], []).append(m)
+    return out
+
+
+def _live_jobs() -> tuple[dict[str, dict], bool]:
+    """``({match key: queued/running job}, whether any inference service answered)``."""
+    jobs: dict[str, dict] = {}
+    answered = False
+    token = os.environ.get("FOOTY_INFERENCE_TOKEN", "")
+    headers = {"Authorization": f"Bearer {token}"} if token else {}
+    for base in infer_proxy.upstreams().values():
+        try:
+            req = urllib.request.Request(base + "/infer/api/jobs", headers=headers)
+            with urllib.request.urlopen(req, timeout=2) as r:  # noqa: S310
+                listed = json.load(r)
+        except Exception:  # noqa: BLE001 - the page must work with the GPU box off
+            continue
+        answered = True
+        for j in listed:
+            if j.get("source_kind") in ("heldout", "match") and j.get("status") in (
+                "queued",
+                "running",
+            ):
+                jobs.setdefault(j["name"], j)
+    return jobs, answered
+
+
+def _job_stage(job: dict, stage: str) -> dict | None:
+    """The cell of a queued/running job, or None when the job will not produce this stage."""
+    stages = job.get("stages") or {}
+    part = stages.get("track" if stage in ("detection", "tracking") else "calibrate")
+    if not part:
+        return None
+    href = f"/infer/jobs/{job['id']}"
+    done, total = part.get("clips_done") or 0, part.get("clips_total") or 0
+    if job["status"] == "queued" or not done:
+        return _stage("queued", "queued on the inference service", job=href)
+    return _stage(
+        "running", f"{done}/{total} clips", done / total if total else None, job=href
+    )
+
+
+def _is_sample(run: dict) -> bool:
+    opts = (run.get("config") or {}).get("options") or {}
+    return bool(opts.get("max_frames")) or (opts.get("stride") or 1) > 1
+
+
+def _run_stage(runs: list[dict], tables: set[str], total: int) -> dict:
+    """The cell for the stored run that covers the most clips (newest among equals)."""
+    have = [r for r in runs if tables & set(r["tables"])]
+    if not have:
+        return _stage("none", "")
+    best = max(
+        have,
+        key=lambda r: (
+            not _is_sample(r),
+            len(r.get("clips") or []),
+            r.get("created_at") or "",
+        ),
+    )
+    cell = _progress(len(best.get("clips") or []), total or None, "clips")
+    if _is_sample(best):  # every clip, but not every frame
+        cell.update(state="partial", text=cell["text"] + " (sample of frames)")
+    cell["text"] += f" - {best.get('model_id') or best.get('source')}"
+    if len(have) > 1:
+        cell["text"] += f" ({len(have)} runs)"
+    cell["when"] = best.get("created_at")
+    if best.get("source") == "web_job":
+        cell["job"] = f"/infer/jobs/{best['run_id'].removeprefix('web_')}"
+    return cell
+
+
+def _fill_downstream(  # noqa: PLR0912
+    rows: list[dict],
+    root: Path,
+    store: dict[str, list[dict]],
+    jobs: dict[str, dict],
+    runs: list[dict],
 ) -> None:
     clips = _names(root / "clips")
     seg_json = _read_json(root / "clips" / "segments.json") or {}
     seg_stems = Path(str(seg_json.get("source", ""))).stem
-    ml_dirs = [
-        (d, _names(root / d))
-        for d in sorted(_names(root))
-        if d.startswith("machine_labels")
-    ]
-    tracklets = _names(root / "tracklets")
-    proposals = _names(root / "ball_gt_marks" / "calibration_proposals")
     accepted = _names(root / "ball_gt_marks" / "calibration_gt")
 
     for r in rows:
@@ -522,20 +580,12 @@ def _fill_downstream(  # noqa: PLR0912, PLR0915
             if seg_stems and seg_stems.startswith(r["key"])
             else None
         )
-        mine = [s for s in store if s["source"] == r.get("mp4")]
         # Segments are "done" once their count is stable; we cannot know the true total for
         # most matches, so only mark done with a known total (segments.json) else show the count.
         if n_seg:
             seg = _progress(n_seg, total, "segments")
             if not total:
                 seg = _stage("done", f"{n_seg} segments", 1.0)
-        elif mine and mine[0]["n_clips"]:
-            seg = _stage(
-                "done" if mine[0]["finished"] else "partial",
-                f"{mine[0]['n_clips']} clips (infer run)",
-                None,
-                _find_run(runs, run_id=mine[0]["run_id"]),
-            )
         else:
             seg = _stage("none", "")
         srun = _segment_run(runs, r["key"], bool(n_seg))
@@ -560,57 +610,18 @@ def _fill_downstream(  # noqa: PLR0912, PLR0915
                 else:  # cancelled / completed without output: keep "none" but still link it
                     seg["run_id"] = srun["id"]
         st["segments"] = seg
-        n_total = total or n_seg or None
-        # detection
-        det = _stage("none", "")
-        for d, names in ml_dirs:
-            c = _count(names, pf, ".jsonl")
-            if c:
-                det = _progress(c, n_total, "clips")
-                m = _read_json(root / d / "_manifest.json") or {}
-                if m.get("model_id"):
-                    det["text"] += f" - {m['model_id']}"
-                det["when"] = m.get("finished")
-                break
-        st["detection"] = det
-        # tracking
-        trk = _progress(_count(tracklets, pf, ".jsonl"), n_total, "clips")
-        if mine:
-            m0 = mine[0]
-            if trk["state"] == "none":
-                trk = _stage(
-                    "done" if m0["finished"] else "partial",
-                    f"{m0['done']}/{m0['n_clips']} clips (infer run {m0['run_id']})",
-                    m0["done"] / m0["n_clips"] if m0["n_clips"] else None,
-                    _find_run(runs, run_id=m0["run_id"]),
-                )
-        extra = [
-            s
-            for s in store
-            if s["source"] != r.get("mp4")
-            and Path(s["source"]).name.startswith(tuple(p + "_" for p in pf))
-        ]
-        if extra:
-            trk["text"] = (
-                trk["text"] + "; " if trk["text"] else ""
-            ) + f"{len(extra)} clip infer run(s) in store"
-            if trk["state"] == "none":
-                trk["state"] = "partial"
-            trk["run_id"] = trk["run_id"] or _find_run(runs, run_id=extra[0]["run_id"])
-        st["tracking"] = trk
-        # calibration
-        # no meaningful total (only a sample of clips is ever calibrated): show counts, never "done"
-        n_prop, acc = _count(proposals, pf, ".json"), _count(accepted, pf, ".json")
-        cal = (
-            _stage(
-                "partial",
-                f"{n_prop} clips w/ proposals" + (f", {acc} accepted" if acc else ""),
-            )
-            if (n_prop or acc)
-            else _stage("none", "")
-        )
-        st["calibration"] = cal
-        st["projection"] = _stage("na", "not implemented")
+
+        source = match_source(r["key"], root)  # what a Run would process
+        r["runnable"] = len(source.clips) if source else 0
+        job = jobs.get(r["key"])
+        r["busy"] = bool(job)
+        n_total = r["runnable"] or total or n_seg or 0
+        for stage, tables in STORE_STAGES.items():
+            cell = _job_stage(job, stage) if job and stage != "projection" else None
+            st[stage] = cell or _run_stage(store.get(r["key"], []), tables, n_total)
+        if n_acc := _count(accepted, pf, ".json"):
+            cal = st["calibration"]
+            cal["text"] = "; ".join(x for x in (cal["text"], f"{n_acc} hand-accepted") if x)
 
 
 # ------------------------------------------------------------------ public API
@@ -622,7 +633,24 @@ def scan() -> dict:
     root = data_root()
     runs = _flow_runs()
     rows = _download_rows(root / "full_matches", runs) + _existing_rows(root)
-    _fill_downstream(rows, root, _store_runs(runs_root()), runs)
+    store, (jobs, service_up) = _store_runs(root), _live_jobs()
+    known = {r["key"] for r in rows}
+    # a match with results or a job but no video on this machine still gets its row
+    rows += [
+        {
+            "key": k,
+            "title": k,
+            "source": "",
+            "origin": "existing",
+            "mp4": None,
+            "post_url": None,
+            "stages": {"download": _stage("none", "")},
+            "prefixes": [k] + PREFIX_ALIASES.get(k, []),
+        }
+        for k in sorted((set(store) | set(jobs)) - known)
+        if (root / k).is_dir()
+    ]
+    _fill_downstream(rows, root, store, jobs, runs)
     from footy_track import match_splits
 
     for r in rows:
@@ -653,8 +681,14 @@ def scan() -> dict:
         "generated": datetime.now(UTC).isoformat(timespec="seconds"),
         "stages": STAGES,
         "links_available": bool(runs),
+        "inference_up": service_up,
         "matches": rows,
     }
+
+
+def invalidate() -> None:
+    """Forget the cached scan (a run was just started)."""
+    _cache.update(t=0.0, data=None)
 
 
 def get_status(force: bool = False) -> dict:

@@ -304,13 +304,13 @@ behaviour unchanged). Method, numbers: `reports/person_only_roles/README.md`.
 - **Collapse.** With the option on, the pipeline keeps `person_labels` (player, referee, goalkeeper, linesman;
   coaches and subs stay dropped, as today) as one `person` class and tracks that.
 - **Features.** Median Lab of the non-grass torso, shorts and socks bands, every 5th detection of each gap-free run.
-- **Kits.** Fitted on each clip: two teams by majority; the referee is the big colour mode farthest from both kits;
-  goalkeeper kits are small far-away modes at the edge of play.
+- **Kits.** Fitted once per match (`identity/match_kits.py`): two teams by majority; the referee is the big colour
+  mode farthest from both kits; goalkeeper kits are small far-away modes at the edge of play. The detector's referee
+  class only checks the fit, and stands in when the fit fails ([how it runs](../inference.md)).
 - **Per segment.** Gap and kit-change cuts (`roles.py`); `tags[0]` is rewritten to `player`, `referee` or
   `goalkeeper`; projection treats anything not `referee` as a player, so downstream is unchanged.
 - **Teams.** Only from `inference/teams.py` (calibrated runs or its backfill), which reads `player` rows, so predicted
   referees and goalkeepers get no team and do not shape the two team colours.
-- **Measured (one match, 41 held-out clips): not good enough to use for the referee.** As shipped (fit per clip)
-  referee P/R .31/.29 against the detector's .96/1.00, goalkeeper recall .57, team (`teams.py`) .99. A single fit
-  pooled over 82 clips, which the pipeline cannot do yet, reaches .95/.71 and .80; it also changes sharply with the
-  number of colour modes and is untested on a second match.
+- **Measured (one match, 41 held-out clips).** A fit per clip was not good enough (referee P/R .31/.29). The match
+  model reaches referee .96 to .97 / .71 to .82 and goalkeeper recall .83 to .96 over 20 samples; goalkeeper precision
+  meets .95 in 14 of 20 ([result](../../reports/person_only_roles/MATCH_FIT.md)). Untested on a second match.

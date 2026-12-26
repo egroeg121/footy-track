@@ -7,7 +7,9 @@ time (there is one GPU) through these stages:
    runs ``scripts/split_broadcast_segments.py`` in a subprocess (it is a CLI that
    loads the broadcast classifier), then reads the ``segments.json`` it writes.
 2. **track**: detection and tracking on every clip, with an overlay video of the boxes. A clip is viewable as soon
-   as this is done for it (``clip["status"]``).
+   as this is done for it (``clip["status"]``). With the ``person_only`` option it takes two passes: detect every clip,
+   fit one kit model for the match from all of them (``kit_model.json``, outcome in ``job["kit_model"]``), then give
+   each clip its roles and overlay; no clip is viewable before the fit.
 3. **rig** and **calibrate** (only with the ``calibrate`` option): calibrate the camera of every tracked clip, project
    players, referees and the ball onto the pitch (``inference/calibration.py``), name the teams and redraw the overlay
    with the pitch lines. Progress per clip is ``clip["calibration"]``; a failure there leaves the clip's tracking
@@ -30,6 +32,7 @@ is rewritten atomically, so finished jobs survive a restart::
     <job_id>/input.<ext>       the upload (extension from a fixed allow-list)
     <job_id>/clips/clip.mp4... cut clips, renamed to c000.mp4, c001.mp4, ...
     <job_id>/out/c000/         detections/tracklets/ball_track/summary/overlay
+    <job_id>/kit_model.json    the match's kit model (``person_only``)
     <job_id>/full.mp4          stitched whole video (when the stitch worked)
 
 Ids and file names on disk are generated here; the user's file name is kept only
@@ -57,6 +60,7 @@ from typing import Protocol
 import cv2
 import numpy as np
 
+from footy_track.inference.heldout import ALLOWED_EXTENSIONS
 from footy_track.inference.parallel import (
     DIED,
     Cancelled,
@@ -67,10 +71,13 @@ from footy_track.inference.pipeline import (
     Detected,
     FrameDetector,
     InferenceConfig,
+    apply_kit_roles,
     assign_teams,
     detect_video,
     finish_video,
+    fit_match_kits,
     load_detected,
+    save_detected,
     select_device,
 )
 from footy_track.inference.preview import make_preview
@@ -89,9 +96,10 @@ MIN_CLIPS_FOR_RIG_SEARCH = 4
 #: how often a restart may queue a job again to finish its calibration (a clip that takes the server down must not loop)
 MAX_RESUMES = 3
 
+KIT_MODEL_FILE = "kit_model.json"
+
 JOB_ID_RE = re.compile(r"^[0-9a-f]{12}$")
 CLIP_ID_RE = re.compile(r"^c\d{3,5}$")
-ALLOWED_EXTENSIONS = (".mp4", ".mov", ".mkv", ".ts", ".avi", ".webm", ".m4v")
 # Downloadable per-clip files: URL name -> (folder under the job dir, file name).
 CLIP_FILES = {
     "clip.mp4": ("clips", None),  # file name is the clip id + .mp4
@@ -496,11 +504,17 @@ def _preview(src: Path, dst: Path, what: str, is_cancelled: Callable[[], bool]) 
 
 
 def render_clip(
-    detected: Detected, preview: bool, is_cancelled: Callable[[], bool] = lambda: False
+    detected: Detected,
+    preview: bool,
+    kits: tuple | None = None,
+    is_cancelled: Callable[[], bool] = lambda: False,
 ) -> dict:
-    """First stage of a detected clip: the overlay (boxes only), its small copy and ``summary.json``."""
+    """First stage of a detected clip: the overlay (boxes only), its small copy and ``summary.json``. ``kits``
+    (person-only jobs): ``(match kit model or None, why there is none)``, to give the tracklets their roles first."""
     t0 = time.time()
     out_dir = detected.out_dir
+    if kits is not None:
+        apply_kit_roles(detected, *kits)
     summary = finish_video(detected, calibrate=False)
     overlay, small = _encode(out_dir / "overlay.mp4", preview, is_cancelled)
     summary["video"] = detected.video.name  # do not leak server paths
@@ -884,6 +898,7 @@ class JobRunner:
             (pre / f"p{i:05d}.mp4").symlink_to(src.resolve())
         job["precut"] = {
             "count": len(clips),
+            "names": [c.name for c in clips],  # the segment each clip is
             "times": [list((times or {}).get(c.name) or []) for c in clips],
         }
         job["stages"]["stitch"]["status"] = "skipped"
@@ -982,9 +997,12 @@ class JobRunner:
         ver = self.code_version
         return bool(ver and not ver.endswith("-dirty") and self.weights_id)
 
-    def find_reusable(self, key: str, params: dict) -> dict | None:
+    def find_reusable(
+        self, key: str, params: dict, cut: str | None = None
+    ) -> dict | None:
         """Newest finished (done) job on this instance for held-out ``key`` with equal params,
-        code version and weights id. Never matches when either version is unknown or dirty."""
+        code version and weights id. Never matches when either version is unknown or dirty, or
+        a job that records a different cut of the match than ``cut``."""
         if not self.reuse_enabled():
             return None
         ver, wid = self.code_version, self.weights_id
@@ -995,7 +1013,8 @@ class JobRunner:
                 src = prov.get("source") or {}
                 if (
                     j["status"] == DONE
-                    and src.get("kind") == "heldout"
+                    and src.get("kind") in ("heldout", "match")
+                    and (not cut or src.get("cut") in (None, cut))
                     and src.get("key") == key
                     # records from before a parameter existed ran with its default
                     and {"person_only": False, **(prov.get("params") or {})} == params
@@ -1193,6 +1212,7 @@ class JobRunner:
             clips.append(
                 {
                     "id": cid,
+                    "source_file": cut.get("source_file"),
                     "status": QUEUED,
                     "error": None,
                     "start_s": cut["start_s"],
@@ -1335,9 +1355,11 @@ class JobRunner:
                 (times[0], times[1]) if len(times) == 2 else (offset, offset + dur)
             )
             offset = end
+            names = precut.get("names") or []
             cuts.append(
                 {
                     "file": f,
+                    "source_file": names[i] if i < len(names) else None,
                     "start_s": round(start, 2),
                     "end_s": round(end, 2),
                     "frame_count": info["frames"],
@@ -1501,6 +1523,59 @@ class JobRunner:
             source_tag=handle.source_tag,
         )
 
+    def _detect_for_kits(
+        self, job: dict, clips: list[dict], job_dir: Path, tick: Callable[[], None]
+    ) -> None:
+        """First pass of a person-only job: detect every clip and save it, to be finished once the match's kit model
+        is fitted. Clips detected before a restart are not detected again."""
+        for clip in clips:
+            if clip["status"] != QUEUED or clip.get("detected"):
+                continue
+            t0 = time.time()
+            try:
+                save_detected(self._detect_clip(job, clip, job_dir, tick=tick))
+            except Cancelled:
+                raise
+            except Exception as exc:  # noqa: BLE001 - one bad clip only
+                logger.exception("clip %s failed", clip["id"])
+                message = f"{type(exc).__name__}: {exc}"[:300]
+                self._clip_failed(job, clip, message, time.time() - t0)
+                self._count_clips(job)
+                continue
+            done = {  # queued again, not "tracking": it waits for the other clips
+                "status": QUEUED,
+                "detected": True,
+                "detect_seconds": round(time.time() - t0, 2),
+                "phase": "waiting for kits",
+            }
+            self._update(job, lambda _j, c=clip, d=done: c.update(d))
+
+    def _match_kits(self, job: dict, job_dir: Path) -> tuple:
+        """``(model or None, why there is none)``: the job's one kit model, fitted from all its detected clips the
+        first time and read back after a restart, so that every clip gets the same one."""
+        from footy_track.identity.match_kits import MatchKitModel  # noqa: PLC0415
+
+        path = job_dir / KIT_MODEL_FILE
+        saved = job.get("kit_model")
+        if saved and saved["status"] == "failed":
+            return None, saved["reason"]
+        if saved and path.is_file():
+            return MatchKitModel.load(path), None
+        if self._cancel.is_set():
+            raise Cancelled
+        clips = [
+            (job_dir / "clips" / f"{c['id']}.mp4", job_dir / "out" / c["id"])
+            for c in job["clips"]
+            if c.get("detected") and c["status"] != FAILED
+        ]
+        model, info = fit_match_kits(clips, InferenceConfig(person_only=True))
+        if model is not None:
+            tmp = path.with_suffix(".json.tmp")
+            model.save(tmp)
+            os.replace(tmp, path)
+        self._update(job, lambda j: j.update(kit_model=info))
+        return model, info.get("reason")
+
     def _clip_tracked(self, job: dict, task: _Task, seconds: float) -> None:
         summary, overlay = task.result["summary"], task.result["overlay"]
 
@@ -1566,6 +1641,8 @@ class JobRunner:
         rig_box: dict = {}  # "rig" or "error", once chosen
         rig_thread: threading.Thread | None = None
         detected_all = [trk["status"] == DONE]
+        person_only = bool(job["options"].get("person_only"))
+        kits: tuple | None = None
         started: dict[str, float] = {}
 
         def settled(i: int) -> bool:
@@ -1650,7 +1727,7 @@ class JobRunner:
             video = job_dir / "clips" / f"{t.clip['id']}.mp4"
             out_dir = job_dir / "out" / t.clip["id"]
             if t.render:
-                target, args = render_clip, (t.detected, self.preview)
+                target, args = render_clip, (t.detected, self.preview, kits)
             else:
                 t.reference = job.get("team_reference")
                 started.setdefault("calibrate", time.time())
@@ -1732,14 +1809,28 @@ class JobRunner:
                 if calibrating and parallel:
                     start_rig()
                 self._count_clips(job)
-                for index, clip in enumerate(clips):
-                    if clip["status"] != QUEUED:  # finished before a restart
+                # finished before a restart: not queued
+                todo = [(i, c) for i, c in enumerate(clips) if c["status"] == QUEUED]
+                if person_only and todo:
+                    self._detect_for_kits(job, clips, job_dir, tick=pump)
+                    kits = self._match_kits(job, job_dir)
+                for index, clip in todo:
+                    if clip["status"] == FAILED:  # in the first pass
                         continue
                     while renders:
                         wait()
                     t0 = time.time()
                     try:
-                        detected = self._detect_clip(job, clip, job_dir, tick=pump)
+                        if person_only:
+                            self._update(
+                                job, lambda _j, c=clip: c.update(status=RUNNING)
+                            )
+                            detected = load_detected(
+                                job_dir / "clips" / f"{clip['id']}.mp4",
+                                job_dir / "out" / clip["id"],
+                            )
+                        else:
+                            detected = self._detect_clip(job, clip, job_dir, tick=pump)
                     except Cancelled:
                         raise
                     except Exception as exc:  # noqa: BLE001 - one bad clip only
@@ -1750,7 +1841,7 @@ class JobRunner:
                         continue
                     self._update(job, lambda _j, c=clip: c.update(phase="rendering"))
                     task = _Task(index, clip, render=True, detected=detected)
-                    task.seconds = time.time() - t0
+                    task.seconds = time.time() - t0 + clip.get("detect_seconds", 0)
                     renders.append(task)
                     pump()
                 while renders or any(t.render for t in running):

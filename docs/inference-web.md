@@ -257,6 +257,21 @@ curl -X POST "http://host:8080/infer/api/demo?max_frames=200"
 It needs the same token as the rest of the API, and answers 404 when no demo
 clip is available.
 
+## Running a whole match
+
+A match run is an ordinary inference job, started one of two ways:
+
+- the **Run inference** button on the labeller's `/matches` page;
+- `python -m footy_track.inference.run_match <match key> [--max-clips N] [--no-calibrate] [--fresh]`.
+
+Both work for any match, held-out or not, whose segments are cut (`<match>/split_video_broadcast_frames/`
+with `segments.json`). The GPU machine only holds what it has been given, so the segments and the match
+split register are first copied to it (`rsync` into its `FOOTY_DATA`; settings in `inference/run_match.py`),
+then `POST /infer/api/matches/<key>` starts the job. It shows on the jobs page and is saved to shared
+storage like any job. A match already queued or running is not started twice, and a finished result with the
+same cut, code, weights and options is reused. Whole matches never go to the merlin CPU fallback. A
+run limited to some frames or clips shows as partial on the Matches page.
+
 ## Held-out matches
 
 The upload page also lists the **held-out matches** of the match split register

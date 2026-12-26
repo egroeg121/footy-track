@@ -1,0 +1,159 @@
+diff --git a/src/footy_track/identity/kit_roles.py b/src/footy_track/identity/kit_roles.py
+index 4e4b352..d0e7395 100644
+--- a/src/footy_track/identity/kit_roles.py
++++ b/src/footy_track/identity/kit_roles.py
+@@ -26,12 +26,15 @@ BANDS = (
+ )  # torso, shorts, socks: share of the box height
+ 
+ 
+-EDGE = 0.005  # a box this close to the top or bottom of the frame holds only part of a person
++EDGE = 0.005  # a box this close to an edge of the frame holds only part of a person
+ 
+ 
+ def cut_off(box: dict) -> bool:
+     """The person is partly outside the picture, so :data:`BANDS` would not fall on shirt, shorts and socks."""
+-    return box["y"] <= EDGE or box["y"] + box["h"] >= 1 - EDGE
++    return any(
++        box[at] <= EDGE or box[at] + box[size] >= 1 - EDGE
++        for at, size in (("x", "w"), ("y", "h"))
++    )
+ 
+ 
+ def _band_lab(frame, box: dict, band: tuple[float, float]) -> np.ndarray:
+diff --git a/src/footy_track/identity/match_kits.py b/src/footy_track/identity/match_kits.py
+index 5c365d5..28de59c 100644
+--- a/src/footy_track/identity/match_kits.py
++++ b/src/footy_track/identity/match_kits.py
+@@ -30,7 +30,11 @@ FRAMES_PER_CLIP = 4
+ MEMBERS = 15
+ # a mode's distance multiplier: below 1 favours it over the team modes
+ REF_SCALE = 0.85
+-GK_SCALE = 0.75
++GK_SCALE = 0.7
++# a keeper's shirt is not enough: bibbed substitutes and linesmen's flags match it. Shorts and socks this much
++# nearer a team's than any keeper's (ratio of distances) make the person that team instead
++GK_LOWER = 0.6
++TORSO = 3  # features before this are the torso, the rest shorts and socks
+ REF_VOTES = 0.5  # share of the fits that must say referee
+ GK_VOTES = (
+     0.6  # keeper kits are small: a stray team or staff colour is one in only some fits
+@@ -77,8 +81,12 @@ def pick_frames(
+ 
+ 
+ def read_people(video, frame_index: int, rows: Sequence[dict], cap=None):
+-    """``(features, offsets, det_referee)`` of the people (``rows`` of one frame) of one video frame who are wholly
+-    in the picture, or ``None`` when there are none or the frame cannot be read. ``rows`` need ``bbox`` (normalised) and ``tags`` (detector class first)."""
++    """``(features, offsets, det_referee)`` of the people (``rows`` of one frame) of one video frame, or ``None``
++    when there are none or the frame cannot be read. ``rows`` need ``bbox`` (normalised) and ``tags`` (detector
++    class first).
++
++    People cut off by the frame edge are read too, unlike when a clip is labelled: keepers are few, and without
++    the ones at the edge some fits find no keeper kit."""
+     import cv2  # noqa: PLC0415
+ 
+     own = cap is None
+@@ -89,19 +97,16 @@ def read_people(video, frame_index: int, rows: Sequence[dict], cap=None):
+     ok, image = cap.read()
+     if own:
+         cap.release()
+-    whole = [i for i, r in enumerate(rows) if not K.cut_off(r["bbox"])]
+-    if not ok or not whole:
++    if not ok or not rows:
+         return None
+-    lab = np.asarray(
+-        [[K._band_lab(image, rows[i]["bbox"], b) for b in K.BANDS] for i in whole]
+-    )
+-    offsets = K.frame_offsets(  # where the others stand counts, cut off or not
++    lab = np.asarray([[K._band_lab(image, r["bbox"], b) for b in K.BANDS] for r in rows])
++    offsets = K.frame_offsets(
+         [{**r, "frame_index": frame_index, "track_id": i} for i, r in enumerate(rows)]
+     )
+     return (
+         C.kit_features(*lab.transpose(1, 0, 2), parts=3),
+-        np.asarray([offsets.get((i, frame_index), 0.5) for i in whole]),
+-        np.asarray([rows[i]["tags"][0] == REFEREE_LABEL for i in whole]),
++        np.asarray([offsets.get((i, frame_index), 0.5) for i in range(len(rows))]),
++        np.asarray([r["tags"][0] == REFEREE_LABEL for r in rows]),
+     )
+ 
+ 
+@@ -138,6 +143,23 @@ def sample_match_frames(
+     return stack_samples([read_people(clips[c][0], f, by_clip[c][f]) for c, f in picks])
+ 
+ 
++def _member_labels(model: C.KitModel, feat: np.ndarray) -> np.ndarray:
++    """``model.label``, except that a keeper must not have the shorts and socks of a team (``GK_LOWER``)."""
++    dist = model.distances(feat)
++    labels = model.mode_class[dist.argmin(axis=1)].astype(int)
++    keeper, team = (np.isin(model.mode_class, c) for c in (C.GK, (0, 1)))
++    if not keeper.any() or not team.any():
++        return labels
++    low = np.linalg.norm(
++        np.asarray(feat)[:, None, TORSO:] - model.modes[None, :, TORSO:], axis=2
++    )
++    outfield = np.isin(labels, C.GK) & (
++        low[:, team].min(axis=1) < GK_LOWER * low[:, keeper].min(axis=1)
++    )
++    labels[outfield] = model.mode_class[team][dist[outfield][:, team].argmin(axis=1)]
++    return labels
++
++
+ @dataclass(frozen=True)
+ class MatchKitModel:
+     """Several kit models of one match that vote. ``reliable`` is ``None`` when the fit could not be checked."""
+@@ -150,7 +172,7 @@ class MatchKitModel:
+ 
+     def label(self, feat: np.ndarray) -> np.ndarray:
+         """Kit class per row, as :meth:`KitModel.label`; which team a player is in means nothing."""
+-        labels = np.stack([m.label(feat) for m in self.members])
++        labels = np.stack([_member_labels(m, feat) for m in self.members])
+         ref = (labels == C.REF).mean(axis=0)
+         gk = np.stack([(labels == c).mean(axis=0) for c in C.GK])
+         first = self.members[0].centres
+diff --git a/tests/identity/test_kit_roles_stage.py b/tests/identity/test_kit_roles_stage.py
+index e1f6de0..efe8169 100644
+--- a/tests/identity/test_kit_roles_stage.py
++++ b/tests/identity/test_kit_roles_stage.py
+@@ -134,3 +134,17 @@ def test_a_box_cut_off_by_the_frame_edge_is_not_read(tmp_path):
+             r["bbox"] = {**r["bbox"], "y": 0.0}
+     samples = K.sample_track_features(video, rows)
+     assert samples[0][0].min() >= 10 and 1 not in samples
++
++
++@pytest.mark.parametrize(
++    "box",
++    [
++        {"x": 0.0, "y": 0.4, "w": 0.05, "h": 0.2},
++        {"x": 0.95, "y": 0.4, "w": 0.05, "h": 0.2},
++        {"x": 0.4, "y": 0.0, "w": 0.05, "h": 0.2},
++        {"x": 0.4, "y": 0.8, "w": 0.05, "h": 0.2},
++    ],
++)
++def test_a_box_on_any_frame_edge_is_cut_off(box):
++    assert K.cut_off(box)
++    assert not K.cut_off({"x": 0.4, "y": 0.4, "w": 0.05, "h": 0.2})
+diff --git a/tests/identity/test_match_kits.py b/tests/identity/test_match_kits.py
+index 8dfe046..295f694 100644
+--- a/tests/identity/test_match_kits.py
++++ b/tests/identity/test_match_kits.py
+@@ -65,6 +65,20 @@ def test_one_odd_fit_is_outvoted():
+     assert _roles(replace(model, members=(bad, *model.members[1:]))) == ROLES
+ 
+ 
++def test_a_bib_in_the_keeper_colour_over_team_shorts_is_not_a_keeper():
++    def kit(*parts):
++        return C.kit_features(*(np.array([p], float) for p in parts), parts=3)[0]
++
++    red, blue, keeper = (kit(c, c, c) for c in (RED, BLUE, YELLOW))
++    modes = np.stack([red, blue, keeper])
++    member = C.KitModel(modes, np.array([0, 1, C.GK0]), np.ones(3), modes[:2])
++    bib = kit(YELLOW, RED, RED)
++    # the shirt outweighs the rest, so one fit on its own calls him a keeper
++    assert member.label(bib[None])[0] == C.GK0
++    got = MK.MatchKitModel((member,)).label(np.stack([keeper, bib, red]))
++    assert [C.role_of(int(v)) for v in got] == ["goalkeeper", "player", "player"]
++
++
+ def test_check_marks_a_bad_or_uncheckable_fit():
+     rng = np.random.default_rng(0)
+     # the detector's referees are a colour the kits call a team: the fit missed them

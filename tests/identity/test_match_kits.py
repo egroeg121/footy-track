@@ -115,8 +115,25 @@ def test_match_model_labels_a_clip_too_small_to_learn_its_own(tmp_path):
     assert summary["kits"] == "match" and summary["referee_from"] == "kit"
     assert _right(out, kinds)[-1] and sum(_right(out, kinds)) >= 98
     # the same clip on its own gets it wrong: this is what the match model is for
-    own, summary = K.assign_kit_roles(video, [dict(r) for r in rows])
-    assert summary["kits"] == "clip" and sum(_right(own, kinds)) < 95
+    own = MK.fit_match_model(
+        MK.sample_match_frames({"c0": (video, rows)}, frames_per_clip=12), members=7
+    )
+    alone, _ = K.assign_kit_roles(video, [dict(r) for r in rows], model=own)
+    assert sum(_right(alone, kinds)) < 95
+
+
+def test_without_a_model_the_referee_comes_from_the_detector(tmp_path):
+    video, rows, _ = _scene(tmp_path, kinds=["red", "blue", "black"])
+    det = {(r["track_id"], r["frame_index"]) for r in rows if r["track_id"] == 2}
+    out, summary = K.assign_kit_roles(video, rows, model=None, detector_referees=det)
+    assert summary["status"] == "skipped" and summary["referee_from"] == "detector"
+    assert [r["tags"][0] for r in out[:3]] == ["player", "player", "referee"]
+    assert summary["tracks"] == {
+        "player": 2,
+        "referee": 1,
+        "goalkeeper": 0,
+        "unread": 0,
+    }
 
 
 def test_an_unreliable_model_takes_the_referee_from_the_detector(tmp_path):
