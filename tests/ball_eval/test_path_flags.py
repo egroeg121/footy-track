@@ -1,0 +1,239 @@
+"""Synthetic tracks for the ball path flags: what must be flagged, and what normal play must not be."""
+
+import json
+
+import pytest
+
+from footy_track import splits
+from footy_track.ball_eval import path_flags as pf
+from footy_track.scripts import ball_path_flags as script
+
+#: Player boxes are 40 x 100 px, so one player height is 100 px.
+PW, PH = 40, 100
+STANDING = [
+    (200, 500),
+    (500, 450),
+    (800, 600),
+    (1100, 500),
+    (1400, 650),
+    (1700, 550),
+]  # feet
+
+
+def _player(fx, fy):
+    return (
+        (fx - PW / 2) / pf.FRAME_W,
+        (fy - PH) / pf.FRAME_H,
+        PW / pf.FRAME_W,
+        PH / pf.FRAME_H,
+    )
+
+
+def _ball(frame, px, py, source="detected"):
+    return pf.BallAt(
+        frame,
+        (
+            (px - 6) / pf.FRAME_W,
+            (py - 6) / pf.FRAME_H,
+            12 / pf.FRAME_W,
+            12 / pf.FRAME_H,
+        ),
+        source,
+    )
+
+
+def _players(n, pan=0.0):
+    """``pan``: pixels per frame the whole picture shifts."""
+    return {
+        f: {i: _player(x + pan * f, y) for i, (x, y) in enumerate(STANDING)}
+        for f in range(n)
+    }
+
+
+def _types(flags):
+    return [f.type for f in flags]
+
+
+@pytest.mark.parametrize("fps", [25, 60])
+def test_normal_pass_is_not_flagged(fps):
+    # 20 player heights a second, a hard pass: faster than most play
+    ball = [_ball(f, 300 + 2000 / fps * f, 300) for f in range(int(fps * 0.6))]
+    assert pf.find_flags(ball, _players(60), fps) == []
+
+
+def test_camera_pan_is_not_flagged_but_would_be_without_compensation():
+    pan = 180.0  # px per frame at 25 fps = 45 heights a second
+    ball = [_ball(f, 100 + pan * f, 300) for f in range(12)]
+    assert pf.find_flags(ball, _players(12, pan=pan), 25) == []
+    assert "jump" in _types(pf.find_flags(ball, _players(12), 25))
+
+
+def test_zoom_is_removed():
+    a = {i: _player(x, y) for i, (x, y) in enumerate(STANDING)}
+    b = {}
+    for i, (x, y) in enumerate(STANDING):
+        bx, by, bw, bh = _player(x * 1.1 + 30, y * 1.1)
+        b[i] = (bx - bw * 0.05, by - bh * 0.1, bw * 1.1, bh * 1.1)
+    got = pf.compensate((1000, 300), 0, 1, {0: a, 1: b})
+    assert got == pytest.approx((1130, 330), abs=2)
+
+
+@pytest.mark.parametrize("fps", [25, 50])
+def test_teleport_is_a_jump_and_cards_both_sides(fps):
+    ball = [_ball(f, 300 + 2 * f, 300) for f in range(10)] + [
+        _ball(f, 1300 + 2 * f, 300) for f in range(10, 20)
+    ]
+    (flag,) = pf.find_flags(ball, _players(20), fps)
+    assert (flag.type, flag.frames) == ("jump", (9, 10))
+
+
+def test_jump_after_a_long_gap_is_not_judged():
+    ball = [_ball(0, 300, 300), _ball(100, 1300, 300)]
+    assert pf.find_flags(ball, _players(101), 25) == []
+
+
+def test_interpolated_points_do_not_hide_a_jump():
+    ball = [_ball(0, 300, 300)]
+    ball += [_ball(f, 300 + 100 * f, 300, "interpolated") for f in range(1, 8)]
+    ball += [_ball(8, 1900, 300)]
+    assert _types(pf.find_flags(ball, _players(9), 50)) == ["jump"]
+
+
+def test_out_and_back_is_one_spike_not_two_jumps():
+    ball = [_ball(f, 300, 300) for f in range(20)]
+    ball[10] = _ball(10, 800, 300)
+    ball[11] = _ball(11, 805, 300)
+    (flag,) = pf.find_flags(ball, _players(20), 25)
+    assert flag.type == "spike"
+    assert (flag.start, flag.end) == (9, 12)
+    assert flag.frames[0] == 9 and flag.frames[1] in (10, 11)
+
+
+def test_one_two_pass_is_not_a_spike():
+    out = [_ball(f, 300 + 60 * f, 300) for f in range(12)]
+    back = [_ball(12 + f, 960 - 60 * f, 300) for f in range(12)]
+    assert pf.find_flags(out + back, _players(24), 25) == []
+
+
+def _walking(n, step=4):
+    return {
+        f: {
+            0: _player(400 + step * f, 600),
+            **{i: _player(x, y) for i, (x, y) in enumerate(STANDING, 1)},
+        }
+        for f in range(n)
+    }
+
+
+def test_ball_riding_a_shoe_for_two_seconds_is_flagged():
+    ball = [_ball(f, 412 + 4 * f, 594) for f in range(60)]
+    (flag,) = pf.find_flags(ball, _walking(60), 25)
+    assert (flag.type, flag.start, flag.end) == ("foot", 0, 59)
+    assert flag.score == pytest.approx(2.4)
+
+
+def test_short_touch_is_not_a_foot_flag():
+    ball = [_ball(f, 412 + 4 * f, 594) for f in range(40)]  # 1.6 s
+    assert pf.find_flags(ball, _walking(40), 25) == []
+
+
+def test_dribble_with_the_ball_beside_the_foot_is_not_flagged():
+    # the ball keeps rolling ahead of the player's box and coming back
+    ball = [
+        _ball(f, 400 + 4 * f + (26 if (f // 5) % 2 else 10), 594) for f in range(60)
+    ]
+    assert pf.find_flags(ball, _walking(60), 25) == []
+
+
+def test_load_reads_the_pipeline_files(tmp_path):
+    box = {"x": 0.1, "y": 0.2, "w": 0.01, "h": 0.02}
+    (tmp_path / "ball_track.jsonl").write_text(
+        json.dumps({"frame_index": 0, "source": "none", "bbox": None})
+        + "\n"
+        + json.dumps({"frame_index": 1, "source": "detected", "bbox": box})
+        + "\n"
+    )
+    (tmp_path / "tracklets.jsonl").write_text(
+        json.dumps({"frame_index": 1, "track_id": 7, "bbox": box}) + "\n"
+    )
+    assert [b.frame for b in pf.load_ball(tmp_path / "ball_track.jsonl")] == [1]
+    assert pf.load_players(tmp_path / "tracklets.jsonl") == {
+        1: {7: (0.1, 0.2, 0.01, 0.02)}
+    }
+
+
+def test_cards_cover_every_stratum_keep_pairs_and_hide_why(tmp_path, monkeypatch):
+    monkeypatch.setattr(splits, "split_of_name", lambda _: splits.EVAL_HELDOUT)
+    row = {"source": "detected", "bbox": {"x": 0.1, "y": 0.2, "w": 0.01, "h": 0.02}}
+    (tmp_path / "ball_track.jsonl").write_text(
+        "".join(json.dumps({"frame_index": f, **row}) + "\n" for f in range(1000))
+    )
+    clips = {
+        f"m{m}_seg{s:03d}": {
+            "match": f"m{m}",
+            "dir": str(tmp_path),
+            "fps": 25,
+            "minutes": 1,
+        }
+        for m in range(2)
+        for s in range(40)
+    }
+    flags = []
+    for clip, c in clips.items():
+        flags.append(
+            {
+                "clip": clip,
+                "match": c["match"],
+                "type": "jump",
+                "start": 10,
+                "end": 11,
+                "frames": [10, 11],
+                "score": 30,
+            }
+        )
+    # a rare stratum: it must be used up, not drowned by the common ones
+    flags += [
+        {
+            "clip": f"m0_seg{s:03d}",
+            "match": "m0",
+            "type": "foot",
+            "start": 500,
+            "end": 560,
+            "frames": [530],
+            "score": 2,
+        }
+        for s in range(3)
+    ]
+    items = script.cards({"clips": clips, "flags": flags}, n=60)
+
+    by = lambda t: [i for i in items if i["flag_type"] == t]  # noqa: E731
+    assert 59 <= len(items) <= 61 and len(by("control")) == 9
+    assert len(by("foot")) == 3
+    assert {i["match"] for i in by("jump")} == {"m0", "m1"}
+    pairs = {
+        i["flag_id"]: sorted(
+            j["frame_index"] for j in by("jump") if j["flag_id"] == i["flag_id"]
+        )
+        for i in by("jump")
+    }
+    assert all(v == [10, 11] for v in pairs.values())
+    assert all(
+        not (0 <= i["frame_index"] <= 61 or 450 <= i["frame_index"] <= 610)
+        for i in by("control")
+    )
+    assert len({(i["clip"], i["frame_index"]) for i in items}) == len(items)
+    assert not set(items[0]) & {
+        "label",
+        "note",
+        "provenance",
+        "role",
+        "confidence",
+        "sampling",
+        "sources",
+    }
+
+
+def test_cards_refuse_clips_that_are_not_held_out(monkeypatch):
+    monkeypatch.setattr(splits, "split_of_name", lambda _: splits.TRAIN)
+    with pytest.raises(ValueError, match="held-out"):
+        script.cards({"clips": {"a_seg000": {}}, "flags": []})
