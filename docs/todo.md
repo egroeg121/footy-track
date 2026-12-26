@@ -26,7 +26,7 @@ Done when (agreed with George 2026-12-26; do not weaken without them):
 4. The better tracker or model is running in inference.
 5. George can correct a pre-filled sequence in the labeller.
 
-- [ ] **T-52** (P1, M) Bad-path finder (jumps, out-and-back spikes, ball stuck on a foot) and a first labelling job to measure how often it is right. Status: in progress.
+- [ ] **T-52** (P1, M) Bad-path finder (jumps, out-and-back spikes, ball stuck on a foot) and a first labelling job to measure how often it is right. Status: in progress. Finder is `ball_eval/path_flags.py` (CLI `scripts/ball_path_flags.py`); flags of 2026-12-26 are in `ball_mining_eval/flags_v1.json` under the data root. Job `j-bf43e0c118f9` ("Ball mining 1", 150 blind cards, dataset `ball_mining_eval`, held-out, eval only) waits for George; then score it: a flagged moment is right if any of its cards is not the ball (done check: at least 8 of 10). My own eye on crops before labelling: jumps and spikes nearly all right, foot flags the weakest (about 5 of 8; real dribbles still get through). Flag rates range from 1.2 (Forest) to 25 a minute (Brentford, mostly yellow boots).
 - [ ] **T-53** (P1, M) Path benchmark: short labelled sequences on held-out matches; score position accuracy, coverage and bad events per minute. Reuse existing ball eval marks. Depends on T-52. Status: open.
 - [ ] **T-54** (P1, M) Tracker fix: compare `online` with `viterbi` on saved detections and add a penalty for tracks that stay on a player's foot (see T-34). Depends on T-52. Status: open.
 - [ ] **T-55** (P1, M) Run detection and tracking on about five `train` matches. Status: in progress.
