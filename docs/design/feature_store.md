@@ -646,6 +646,17 @@ What is and is not in the newest copy of the store (2026-08-04, measured 2026-11
 The newest copy is stale and local only. Refreshing it is [T-07](../todo.md).
 
 
+### 7.2 Inference runs (model output, outside `detection`)
+
+Whole-match inference results (the inference web app's jobs and the batch match runs) are kept beside the store, not in `detection`, where they would enter the `canonical` ranking against labels. Code: `feature_store/inference_store.py`.
+
+- One directory per run, `<store dir>/inference/<run_id>/`: zstd Parquet (`detections`, `tracklets`, `ball_track`, `calibration_frames`, `pitch_positions`, `match_calibration`, whichever the run has) and `manifest.json`. A run is copied to `.staging/` and renamed into place. Repeat runs of a match stay separate.
+- `ingest_all` (or `inference_store register`) rebuilds the tables `inference_run` (match, split, source `web_job`/`batch`, model, weights, code version, config, created time) and `inference_clip`, and the views `inference_detection`, `inference_tracklet`, `inference_ball_track`, `inference_calibration_frame`, `inference_pitch_position`, `inference_match_calibration`.
+- `game_id` is the canonical clip id of the match segment and `frame_index` the frame inside it, so the views join `detection` on `(game_id, frame_index)`. A job cut from an uploaded video has `game_id = <job id>_cNNN` and split `unknown`.
+- Every view row has a `split`. **Training queries must filter that per-row `split = 'train'`, not `inference_run.split`**: the run's split is the match's, and a train match still has `eval_in_match` clips. The current web jobs are all held-out matches. Splits are recomputed at each registration.
+- With `FOOTY_INFERENCE_PUBLISH_DEST` set (a local path or `host:path`), the web app publishes every finished job the destination lacks, at service start and after each job. By hand: `python -m footy_track.feature_store.inference_store publish --jobs-dir runs/web --dest DEST`; batch runs use `publish-batch`, whose run id includes a hash of the inputs, so a re-solve or re-track is a new run.
+- `match_calibration.H` follows `calibration/match_calibration.py`; `calibration_frames.H` follows `inference/calibration.py`.
+
 ---
 
 ## 8. Tracking integration (forward-compatible)

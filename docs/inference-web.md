@@ -390,6 +390,7 @@ Environment variables, with command-line flags that win over them.
 | `FOOTY_INFERENCE_KEEP_JOBS` | `--keep-jobs` | unset (off) | Retention: keep only the newest N finished jobs |
 | `FOOTY_INFERENCE_KEEP_DAYS` | `--keep-days` | unset (off) | Retention: delete finished jobs older than N days |
 | `FOOTY_INFERENCE_FAKE` | `--fake` | off | Dev-only fake detector and cutter |
+| `FOOTY_INFERENCE_PUBLISH_DEST` | none | unset (off) | Publish finished jobs (at start and after each job, whatever the destination lacks) to this shared `inference/` directory (local or `host:path`), see [Feature store, 7.2](design/feature_store.md#72-inference-runs-model-output-outside-detection) |
 
 ## What is stored
 
