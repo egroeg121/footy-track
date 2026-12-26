@@ -70,6 +70,7 @@ from footy_track.ball_trackers.factory import make_ball_tracker
 from footy_track.constants import BALL_TAG, IN_PLAY_BALL_TAG
 from footy_track.device import pick_device
 from footy_track.inference.overlay_lines import draw_pitch_lines, load_cameras
+from footy_track.inference.parallel import Cancelled
 from footy_track.schema import FrameDetections
 from footy_track.scripts.track_detections import (
     DEFAULT_LABELS,
@@ -369,11 +370,15 @@ def _person_rows(out_dir: Path, config: InferenceConfig) -> list[dict]:
 
 
 def fit_match_kits(
-    clips: Sequence[tuple[Path, Path]], config: InferenceConfig
+    clips: Sequence[tuple[Path, Path]],
+    config: InferenceConfig,
+    *,
+    tick: Callable[[], None] | None = None,
 ) -> tuple[MatchKitModel | None, dict]:
     """One kit model for a match: ``clips`` are ``(video, out_dir)`` of its detected clips (:func:`detect_video`), in
-    match order. A match of few clips is read more densely. Never raises: ``(None, info)`` when no model can be
-    fitted (too few people), and ``info`` says why."""
+    match order. A match of few clips is read more densely. ``(None, info)`` when no model can be fitted (too few
+    people), and ``info`` says why. ``tick`` is called before every frame read; the only thing raised here is the
+    :class:`~footy_track.inference.parallel.Cancelled` it may raise."""
     from footy_track.identity import match_kits as MK  # noqa: PLC0415
 
     wanted = MK.N_CLIPS * MK.FRAMES_PER_CLIP
@@ -386,8 +391,11 @@ def fit_match_kits(
                 for i, (video, out_dir) in enumerate(clips)
             },
             frames_per_clip=per_clip,
+            tick=tick,
         )
         model = MK.fit_match_model(samples)
+    except Cancelled:
+        raise
     except Exception as exc:  # noqa: BLE001 - the detector's referee class stands in
         logger.warning("no match kit model: %s", exc, exc_info=True)
         return None, {**info, "status": "failed", "reason": str(exc)[:300]}

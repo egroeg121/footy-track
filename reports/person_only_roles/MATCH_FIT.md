@@ -67,7 +67,11 @@ at most (not timed separately). Applying needs the per-clip colour reading the p
 ```
 python scripts/match_fit.py extract --cache <dir>   # about 40 min on a loaded machine
 python scripts/match_fit.py score --cache <dir> --features <extract_colour.py output> --out results_match_fit.json  # about 20 min
+python scripts/match_stable.py --cache <dir> --features <extract_colour.py output> --out results_match_stable.json  # the match model in src/, below
 ```
+
+`extract` skips every cache file that already exists, whatever code wrote it: after a change to how people are read
+(`match_kits.read_people`, `kit_roles.sample_track_features`), use an empty `--cache` folder.
 
 ## The match model in `src/footy_track/identity`
 

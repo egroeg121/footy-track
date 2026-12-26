@@ -7,7 +7,8 @@
 
 Writes detections.jsonl, tracklets.jsonl, ball_track.jsonl and summary.json (plus
 overlay.mp4 with --overlay) to --out. With several --video (the clips of one match, in
-match order) each clip gets its own folder --out/<video name>.
+match order) each clip gets its own folder --out/<video name>; a clip that fails is reported and left out, and the
+exit code is 1.
 
 --person-only learns one kit model per match: from all the --video given, saved as
 --out/kit_model.json. For one more clip of that match, pass it back with --kit-model;
@@ -24,6 +25,9 @@ from __future__ import annotations
 
 import argparse
 import json
+import logging
+import sys
+from collections.abc import Callable
 from pathlib import Path
 
 from footy_track.ball_trackers.factory import TRACKER_KINDS
@@ -34,14 +38,19 @@ from footy_track.detectors.ultralytics import (
 )
 from footy_track.identity.match_kits import MatchKitModel
 from footy_track.inference.pipeline import (
+    Detected,
     InferenceConfig,
     apply_kit_roles,
     detect_video,
     finish_video,
     fit_match_kits,
+    load_detected,
+    save_detected,
     select_device,
 )
 from footy_track.utils import get_project_root
+
+logger = logging.getLogger(__name__)
 
 
 def main(argv: list[str] | None = None) -> int:  # noqa: PLR0915
@@ -177,9 +186,42 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0915
     outs = (
         [args.out] if len(args.video) == 1 else [args.out / v.stem for v in args.video]
     )
-    # detect every clip before finishing any: the match's kit model needs them all
-    clips = [
-        detect_video(
+    failed = _process(args, detector, config, outs, kit_model, device, source_tag)
+    if failed:
+        print(
+            f"failed clips ({len(failed)} of {len(args.video)}): "
+            + ", ".join(str(v) for v in failed),
+            file=sys.stderr,
+        )
+    return 1 if failed else 0
+
+
+def _process(args, detector, config, outs, kit_model, device, source_tag) -> list[Path]:
+    """Run every clip, holding one in memory at a time, and return those that failed. A lone clip's error is raised.
+
+    With ``--person-only`` every clip is detected (and saved) before any is finished: the match's kit model needs
+    them all."""
+    lone = len(args.video) == 1
+    clips = list(zip(args.video, outs, strict=True))
+    failed: list[Path] = []
+    kept: dict[Path, Detected] = {}  # a lone clip is not written and read back
+    team_reference = None
+
+    def attempt(video: Path, step: Callable[[], None]) -> bool:
+        if lone:
+            step()
+            return True
+        try:
+            step()
+        except Exception as exc:  # noqa: BLE001 - the other clips still count
+            logger.exception("clip %s failed", video)
+            print(f"FAILED {video}: {type(exc).__name__}: {exc}", file=sys.stderr)
+            failed.append(video)
+            return False
+        return True
+
+    def detect(video: Path, out: Path) -> Detected:
+        return detect_video(
             video,
             out,
             detector,
@@ -188,26 +230,45 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0915
             device=device,
             source_tag=source_tag,
         )
-        for video, out in zip(args.video, outs, strict=True)
-    ]
-    if args.person_only:
-        failure = None
-        if kit_model is None:
-            kit_model, info = fit_match_kits(
-                list(zip(args.video, outs, strict=True)), config
-            )
-            failure = info.get("reason")
-            if kit_model is not None:
-                kit_model.save(args.out / "kit_model.json")
-            print(json.dumps({"kit_model": info}, indent=2))
-        for detected in clips:
-            apply_kit_roles(detected, kit_model, failure)
-    team_reference = None
-    for detected in clips:
+
+    def finish(detected: Detected) -> None:
+        nonlocal team_reference
         summary = finish_video(detected, team_reference=team_reference)
         team_reference = team_reference or summary.get("teams")
         _report(summary, detected.out_dir)
-    return 0
+
+    if not args.person_only:
+        for video, out in clips:
+            attempt(video, lambda v=video, o=out: finish(detect(v, o)))
+        return failed
+
+    def first_pass(video: Path, out: Path) -> None:
+        if lone:
+            kept[out] = detect(video, out)
+        else:
+            save_detected(detect(video, out))
+
+    detected = [
+        (video, out)
+        for video, out in clips
+        if attempt(video, lambda v=video, o=out: first_pass(v, o))
+    ]
+    failure = None
+    if kit_model is None and detected:
+        kit_model, info = fit_match_kits(detected, config)
+        failure = info.get("reason")
+        if kit_model is not None:
+            kit_model.save(args.out / "kit_model.json")
+        print(json.dumps({"kit_model": info}, indent=2))
+
+    def second_pass(video: Path, out: Path) -> None:
+        clip = kept.pop(out, None) or load_detected(video, out)
+        apply_kit_roles(clip, kit_model, failure)
+        finish(clip)
+
+    for video, out in detected:
+        attempt(video, lambda v=video, o=out: second_pass(v, o))
+    return failed
 
 
 def _report(summary: dict, out: Path) -> None:

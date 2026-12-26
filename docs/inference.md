@@ -56,9 +56,13 @@ player, referee or goalkeeper from kit colour (`identity/kit_roles.py`). The kit
   treated as its own match.
 - Web jobs: every clip is detected first, then the model is fitted (`kit_model.json` in the job folder, outcome in
   `job["kit_model"]`), then each clip gets its roles and overlay. No clip is viewable before the fit.
-- When the fit misses most of the people the detector calls referee, or there are too few people to fit at all,
-  the referee is taken from the detector. `summary.json` `kit_roles` says so (`referee_from`, `reliable`, `reason`).
-  A mildly poor fit can pass this check.
+- The referee is taken from the detector when the fit misses most of at least 3 people the detector calls referee,
+  when it finds no goalkeeper kit (checked only with 10 or more detector referees), or when there are too few people
+  to fit at all. `summary.json` `kit_roles` says so (`referee_from`, `reliable`, `reason`).
+- Unchecked (`reliable: null`, the kits are used as they are): with fewer than 3 detector referees nothing is
+  checked; with 3 to 9 that agree with the kits, a missing goalkeeper kit is not acted on. A mildly poor fit can
+  pass the check at any count.
+- With several `--video`, a clip that fails is reported and left out; the others are finished and the exit code is 1.
 
 ## Calibration and pitch positions
 

@@ -15,6 +15,7 @@ import cv2
 import numpy as np
 import pytest
 
+from footy_track.identity import match_kits as MK
 from footy_track.inference import jobs as jobs_mod
 from footy_track.inference.jobs import DetectorHandle, JobRunner, make_chunk_segmenter
 from footy_track.schema import FrameDetections, ObjectDetection
@@ -286,3 +287,86 @@ def test_cli_builds_a_match_model_and_applies_it_to_one_clip(tmp_path, monkeypat
     cli.main([*base, "--video", str(videos[2]), "--out", str(alone)])
     with pytest.raises(AssertionError):
         _check_roles(alone, CLIPS[2])
+
+
+def test_cli_skips_a_failed_clip_keeps_the_rest_and_exits_non_zero(
+    tmp_path, monkeypatch, capsys
+):
+    monkeypatch.setattr(cli, "UltralyticsObjectDetector", lambda **_kw: BlockDetector())
+    weights = tmp_path / "weights.pt"
+    weights.touch()
+    videos = [_write(tmp_path / f"c{i}.mp4", [k]) for i, k in enumerate(CLIPS)]
+    broken = tmp_path / "broken.mp4"
+    broken.write_text("not a video")
+    base = ["--weights", str(weights), "--device", "cpu"]
+    clips = [str(videos[0]), str(broken), *map(str, videos[1:])]
+    for person_only in (False, True):
+        out = tmp_path / f"out{int(person_only)}"
+        flags = ["--person-only"] if person_only else []
+        code = cli.main([*base, *flags, "--video", *clips, "--out", str(out)])
+        assert code == 1
+        assert f"FAILED {broken}" in capsys.readouterr().err
+        for video, kinds in zip(videos, CLIPS, strict=True):
+            summary = json.loads((out / video.stem / "summary.json").read_text())
+            assert summary["frames_processed"] == FRAMES
+            if person_only:
+                _check_roles(out / video.stem, kinds)
+
+
+def test_cli_keeps_earlier_results_when_a_later_clip_fails_to_finish(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setattr(cli, "UltralyticsObjectDetector", lambda **_kw: BlockDetector())
+    real = cli.finish_video
+
+    def finish(detected, **kw):
+        if detected.video.stem == "c1":
+            raise RuntimeError("disk full")
+        return real(detected, **kw)
+
+    monkeypatch.setattr(cli, "finish_video", finish)
+    weights = tmp_path / "weights.pt"
+    weights.touch()
+    videos = [_write(tmp_path / f"c{i}.mp4", [k]) for i, k in enumerate(CLIPS)]
+    out = tmp_path / "out"
+    args = ["--weights", str(weights), "--device", "cpu", "--person-only"]
+    assert cli.main([*args, "--video", *map(str, videos), "--out", str(out)]) == 1
+    for i in (0, 2):
+        _check_roles(out / f"c{i}", CLIPS[i])
+
+
+@pytest.mark.parametrize("cancel", [False, True])
+def test_job_shows_the_kit_fit_and_cancels_while_it_reads_frames(
+    tmp_path, match, monkeypatch, cancel
+):
+    runner = _runner(tmp_path / "jobs")
+    real = MK.read_people
+    seen: list[dict] = []
+
+    def read_people(*args, **kw):
+        (job_id,) = [j["id"] for j in runner.list()]
+        seen.append(runner.get(job_id))
+        if cancel:
+            runner.cancel(job_id)
+        return real(*args, **kw)
+
+    monkeypatch.setattr(MK, "read_people", read_people)
+    try:
+        job_id, dest = runner.allocate(
+            "match.mp4", ".mp4", {"stride": 1, "person_only": True}
+        )
+        shutil.copy(match, dest)
+        runner.submit(job_id)
+        assert runner.wait_idle(300)
+        job = runner.get(job_id)
+    finally:
+        runner.shutdown()
+    track = seen[0]["stages"]["track"]
+    assert track["phase"] == "fitting kits" and track["clips_detected"] == 3
+    assert [c["phase"] for c in seen[0]["clips"]] == ["waiting for kits"] * 3
+    if cancel:
+        assert job["status"] == "cancelled" and len(seen) == 1
+        assert not (runner.job_dir(job_id) / jobs_mod.KIT_MODEL_FILE).exists()
+    else:
+        assert job["status"] == "done"
+        assert not {"phase", "clips_detected"} & set(job["stages"]["track"])

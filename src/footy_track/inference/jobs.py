@@ -1549,8 +1549,17 @@ class JobRunner:
                 "phase": "waiting for kits",
             }
             self._update(job, lambda _j, c=clip, d=done: c.update(d))
+            self._count_detected(job)
 
-    def _match_kits(self, job: dict, job_dir: Path) -> tuple:
+    def _count_detected(self, job: dict) -> None:
+        """``stages.track.clips_detected``: how far the first pass of a person-only job is (also for the jobs list);
+        gone once the kits are fitted."""
+        n = sum(bool(c.get("detected")) for c in job["clips"])
+        self._update(job, lambda j: j["stages"]["track"].update(clips_detected=n))
+
+    def _match_kits(
+        self, job: dict, job_dir: Path, tick: Callable[[], None] | None = None
+    ) -> tuple:
         """``(model or None, why there is none)``: the job's one kit model, fitted from all its detected clips the
         first time and read back after a restart, so that every clip gets the same one."""
         from footy_track.identity.match_kits import MatchKitModel  # noqa: PLC0415
@@ -1568,12 +1577,23 @@ class JobRunner:
             for c in job["clips"]
             if c.get("detected") and c["status"] != FAILED
         ]
-        model, info = fit_match_kits(clips, InferenceConfig(person_only=True))
+        trk = job["stages"]["track"]
+        self._update(job, lambda _j: trk.update(phase="fitting kits"))
+        model, info = fit_match_kits(
+            clips, InferenceConfig(person_only=True), tick=tick
+        )
         if model is not None:
             tmp = path.with_suffix(".json.tmp")
             model.save(tmp)
             os.replace(tmp, path)
-        self._update(job, lambda j: j.update(kit_model=info))
+        self._update(
+            job,
+            lambda j: (
+                j.update(kit_model=info),
+                trk.pop("phase", None),
+                trk.pop("clips_detected", None),  # the first pass is over
+            ),
+        )
         return model, info.get("reason")
 
     def _clip_tracked(self, job: dict, task: _Task, seconds: float) -> None:
@@ -1813,7 +1833,7 @@ class JobRunner:
                 todo = [(i, c) for i, c in enumerate(clips) if c["status"] == QUEUED]
                 if person_only and todo:
                     self._detect_for_kits(job, clips, job_dir, tick=pump)
-                    kits = self._match_kits(job, job_dir)
+                    kits = self._match_kits(job, job_dir, tick=pump)
                 for index, clip in todo:
                     if clip["status"] == FAILED:  # in the first pass
                         continue

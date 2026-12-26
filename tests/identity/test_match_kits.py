@@ -84,6 +84,25 @@ def test_check_marks_a_bad_or_uncheckable_fit():
     assert unknown.reliable is None and unknown.summary["detector_agreement"] is None
 
 
+@pytest.mark.parametrize(
+    ("referees", "colour", "reliable"),
+    [(9, RED, False), (3, RED, False), (2, RED, None), (9, BLACK, None)],
+)
+def test_few_detector_referees_can_fail_a_fit_but_not_pass_it(
+    referees, colour, reliable
+):
+    """A collapsed fit must not slip through because the detector saw only a handful of referees."""
+    samples = _samples(np.random.default_rng(0), det_colour=None)
+    model = MK.fit_match_model(samples, members=5)
+    det = np.zeros(len(samples.feat), bool)
+    kit = C.kit_features(np.array([colour], float))
+    nearest = np.argsort(np.linalg.norm(samples.feat - kit, axis=1))
+    det[nearest[:referees]] = True
+    checked = MK.check_fit(model, replace(samples, det_referee=det))
+    assert checked.reliable is reliable
+    assert checked.summary["detector_referees"] == referees
+
+
 def test_too_few_people_is_an_error():
     with pytest.raises(ValueError, match="Too few"):
         MK.fit_match_model(MK.stack_samples([]))

@@ -314,3 +314,6 @@ behaviour unchanged). Method, numbers: `reports/person_only_roles/README.md`.
 - **Measured (one match, 41 held-out clips).** A fit per clip was not good enough (referee P/R .31/.29). The match
   model reaches referee .96 to .97 / .71 to .82 and goalkeeper recall .83 to .96 over 20 samples; goalkeeper precision
   meets .95 in 14 of 20 ([result](../../reports/person_only_roles/MATCH_FIT.md)). Untested on a second match.
+  The referee precision relies on a change found on held-out data (boxes cut off by the top or bottom of the frame
+  are not read when a clip is labelled), so it is not a clean held-out figure. A real-detector run on 30 held-out
+  clips, judged by eye, was below target: referee precision .84 to .86, goalkeeper recall .69.

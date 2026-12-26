@@ -10,13 +10,14 @@ whole match:
 
 The detector's referee class, when the rows carry it, is used only to check the fit: a model that misses most of
 the people the detector calls referee is marked unreliable, and ``assign_kit_roles`` then takes the referee from
-the detector. A mildly weak fit passes this check. Measured in ``reports/person_only_roles``.
+the detector. A mildly weak fit passes this check, and with few detector referees it is only partly made
+(:func:`check_fit`). Measured in ``reports/person_only_roles``.
 """
 
 from __future__ import annotations
 
 import json
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
@@ -36,7 +37,8 @@ GK_VOTES = (
     0.6  # keeper kits are small: a stray team or staff colour is one in only some fits
 )
 MIN_PEOPLE = 50
-MIN_DETECTOR_REFEREES = 10  # fewer than this and the fit cannot be checked
+MIN_DETECTOR_REFEREES = 10  # fewer than this and agreement cannot pass a fit
+MIN_REFEREES_TO_FAIL = 3  # but from this many, disagreement fails it
 MIN_AGREEMENT = 0.6  # of the detector's referees, the share the kits also call referee
 REFEREE_LABEL = "referee"
 
@@ -127,8 +129,9 @@ def sample_match_frames(
     n_clips: int = N_CLIPS,
     frames_per_clip: int = FRAMES_PER_CLIP,
     seed: int = 0,
+    tick: Callable[[], None] | None = None,
 ) -> FitSamples:
-    """Read the fit sample of a match. ``clips``: ``name -> (video, rows)``, names sorting in match order and rows
+    """Read the fit sample of a match. ``tick`` is called before every frame read (it may raise to stop). ``clips``: ``name -> (video, rows)``, names sorting in match order and rows
     holding every person detection with its **detector** class (before any collapse to ``person``)."""
     by_clip: dict[str, dict[int, list[dict]]] = {}
     for name, (_video, rows) in clips.items():
@@ -138,7 +141,12 @@ def sample_match_frames(
     picks = pick_frames(
         by_clip, n_clips=n_clips, frames_per_clip=frames_per_clip, seed=seed
     )
-    return stack_samples([read_people(clips[c][0], f, by_clip[c][f]) for c, f in picks])
+    people = []
+    for c, f in picks:
+        if tick:
+            tick()
+        people.append(read_people(clips[c][0], f, by_clip[c][f]))
+    return stack_samples(people)
 
 
 @dataclass(frozen=True)
@@ -199,16 +207,21 @@ class MatchKitModel:
 
 
 def check_fit(model: MatchKitModel, samples: FitSamples) -> MatchKitModel:
-    """Fill ``reliable`` and ``summary`` from the fit sample alone."""
+    """Fill ``reliable`` and ``summary`` from the fit sample alone.
+
+    ``False``: the kits miss most of at least :data:`MIN_REFEREES_TO_FAIL` detector referees, or (with at least
+    :data:`MIN_DETECTOR_REFEREES`) there is no goalkeeper kit. ``None`` (unchecked, the kits are used): fewer than
+    :data:`MIN_REFEREES_TO_FAIL` detector referees, so nothing is checked, or fewer than
+    :data:`MIN_DETECTOR_REFEREES` that do agree, so a missing goalkeeper kit is not acted on."""
     labels = model.label(samples.feat)
     det = samples.det_referee
     agreement = float((labels[det] == C.REF).mean()) if det.any() else None
     keepers = int(np.isin(labels, C.GK).sum())
     reliable, reason = True, "ok"
-    if det.sum() < MIN_DETECTOR_REFEREES:
-        reliable, reason = None, "too few detector referees to check the fit"
-    elif agreement < MIN_AGREEMENT:
+    if det.sum() >= MIN_REFEREES_TO_FAIL and agreement < MIN_AGREEMENT:
         reliable, reason = False, "the kits miss most of the detector's referees"
+    elif det.sum() < MIN_DETECTOR_REFEREES:
+        reliable, reason = None, "too few detector referees to check the fit"
     elif not keepers:
         reliable, reason = False, "no goalkeeper kit found"
     summary = {

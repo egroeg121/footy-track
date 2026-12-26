@@ -10,6 +10,7 @@ const CLIP_STATES = {
   tracked: "tracked",
   calfail: "calibration failed",
   tracking: "tracking",
+  detected: "detected, roles to come",
   waiting: "waiting",
   failed: "tracking failed",
 };
@@ -17,7 +18,7 @@ const CAL_BAD = ["failed", "not_calibrated"];
 
 function clipState(c) {
   if (c.status === "failed") return "failed";
-  if (c.status === "queued") return "waiting";
+  if (c.status === "queued") return c.detected ? "detected" : "waiting";
   if (c.status === "running") return !c.calibration && c.phase === "calibrating" ? "calibrating" : "tracking";
   if (c.calibration) {  // separate calibration stage
     if (c.calibration.status === "running") return "calibrating";
@@ -53,12 +54,15 @@ function workStages(job) {
     state: total && done >= total ? (failed >= total ? "failed" : "done")
       : running ? "active" : over && total ? "failed" : "",
   });
+  // person-only: every clip is detected before any is tracked to the end, so show that pass while it lasts
+  const detection = trk.status === "running" && trk.clips_detected != null
+    ? [stage("Detection", trk.clips_detected, trk.clips_total, 0, true)] : [];
   if (cal) {
-    const out = [stage("Tracking", trk.clips_done, trk.clips_total, n.failed, trk.status === "running")];
+    const out = [...detection, stage("Tracking", trk.clips_done, trk.clips_total, n.failed, trk.status === "running")];
     out.push(stage("Calibration", cal.clips_done, cal.clips_total || trk.clips_total, n.calfail, cal.status === "running" || !!n.calibrating));
     return out;
   }
-  if (!wantsCalibration(job)) return [stage("Tracking", trk.clips_done, trk.clips_total, n.failed, trk.status === "running")];
+  if (!wantsCalibration(job)) return [...detection, stage("Tracking", trk.clips_done, trk.clips_total, n.failed, trk.status === "running")];
   // old job.json: a clip counts in clips_done only once tracking AND calibration are over
   if (!clips) return [stage("Tracked + calibrated", trk.clips_done, trk.clips_total, 0, trk.status === "running")];
   const tracked = (n.tracked || 0) + (n.calibrated || 0) + (n.calfail || 0) + (n.calibrating || 0);
@@ -107,6 +111,9 @@ function stageLine(job) {
   const ids = (state) => clips.filter((c) => clipState(c) === state).map((c) => c.id);
   const tracking = ids("tracking"), calibrating = ids("calibrating");
   if (tracking.length) bits.push("Tracking clip " + tracking[0]);
+  if (trk.phase === "fitting kits") bits.push("Learning the match's kit colours from all the clips");
+  const detected = ids("detected").length;
+  if (detected && !job.kit_model) bits.push(detected + " of " + trk.clips_total + " clips detected, waiting for the match's kits");
   if (calibrating.length === 1) bits.push("Calibrating the camera for clip " + calibrating[0]);
   if (calibrating.length > 1) bits.push("Calibrating " + calibrating.length + " clips at once");
   if (job.stages.rig && job.stages.rig.status === "running") bits.push("Estimating the camera rig for this ground");

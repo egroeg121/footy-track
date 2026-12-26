@@ -55,3 +55,7 @@ labeller_*.png
 # Gas Town (added by gt)
 .opencode/
 GEMINI.md
+
+# Broadcast crops and unshipped patches from reports: the repository is public
+reports/person_only_roles/real_run/
+reports/person_only_roles/unshipped/
