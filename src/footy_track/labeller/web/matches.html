@@ -35,6 +35,7 @@
   label { font-size:12px; color:var(--muted); }
   button.go { margin-top:6px; background:none; border:1px solid var(--accent); color:var(--accent); border-radius:6px; padding:3px 9px; font:inherit; font-size:12px; cursor:pointer; }
   button.go:disabled { opacity:.5; cursor:default; }
+  .err { color:var(--red); font-size:11px; margin-top:3px; max-width:240px; }
 </style>
 </head>
 <body>
@@ -75,12 +76,12 @@ function cell(c) {
   return `<td class="cell ${esc(c.state)}"><span class="g">${GLYPH[c.state] || "—"}</span> ${esc(label)}${when}` +
          `<div class="txt">${esc(c.text)}${job}${link}</div>${pct}</td>`;
 }
-const starting = new Set();  // survives the 30 s re-render while a match is being copied
 function runButton(m) {
   if (!m.runnable || m.busy) return "";
-  const wait = starting.has(m.key);
+  const wait = m.start && m.start.state === "starting";
+  const failed = m.start && m.start.state === "failed" ? `<div class="err">${esc(m.start.error)}</div>` : "";
   return `<button class="go" data-key="${esc(m.key)}" data-clips="${m.runnable}"${wait ? " disabled" : ""}>` +
-         (wait ? "Starting..." : "Run inference") + "</button>";
+         (wait ? "Copying to GPU box..." : "Run inference") + "</button>" + failed;
 }
 document.getElementById("rows").addEventListener("click", async (e) => {
   const b = e.target.closest("button.go");
@@ -88,16 +89,13 @@ document.getElementById("rows").addEventListener("click", async (e) => {
   const key = b.dataset.key;
   if (!confirm(`Run detection, tracking and calibration over ${b.dataset.clips} clips of ${key} on the desktop GPU? ` +
                "A full match takes several hours.")) return;
-  starting.add(key); b.disabled = true; b.textContent = "Starting...";
+  b.disabled = true;
   try {
     const r = await fetch(`/api/matches/${encodeURIComponent(key)}/run`, {method: "POST"});
-    const d = await r.json().catch(() => ({}));
-    if (!r.ok) alert(d.detail || `Could not start (${r.status})`);
-    else if (d.reused) alert("This match already has a result with the same code and settings.");
+    if (!r.ok) alert((await r.json().catch(() => ({}))).detail || `Could not start (${r.status})`);
   } catch (err) {
     alert("Could not start: " + err);
   }
-  starting.delete(key);
   load();
 });
 async function load() {

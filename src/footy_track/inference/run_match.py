@@ -19,6 +19,7 @@ import argparse
 import os
 import shlex
 import subprocess
+import time
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -31,6 +32,8 @@ from footy_track.splits import data_root
 DEFAULT_UPSTREAM = "http://100.74.96.107:8080"
 DEFAULT_BOX_DATA = "heldout_data"
 _LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
+_SSH = "ssh -o BatchMode=yes -o ConnectTimeout=10"
+_ATTEMPTS, _RETRY_S = 5, 20  # the desktop Wi-Fi drops; rsync resumes where it stopped
 
 
 class RunError(RuntimeError):
@@ -42,9 +45,14 @@ def default_upstream() -> str:
 
 
 def _rsync(args: list[str]) -> None:
-    done = subprocess.run(["rsync", *args], capture_output=True, text=True, check=False)
-    if done.returncode:
-        raise RunError(f"copying to the inference box failed: {done.stderr.strip()[-500:]}")
+    cmd = ["rsync", "--timeout=60", "-e", _SSH, *args]
+    for attempt in range(1, _ATTEMPTS + 1):
+        done = subprocess.run(cmd, capture_output=True, text=True, check=False)
+        if not done.returncode:
+            return
+        if attempt < _ATTEMPTS:
+            time.sleep(_RETRY_S)
+    raise RunError(f"copying to the inference box failed: {done.stderr.strip()[-500:]}")
 
 
 def copy_to_box(key: str, root: Path, upstream: str) -> None:
@@ -56,7 +64,8 @@ def copy_to_box(key: str, root: Path, upstream: str) -> None:
     data = os.environ.get("FOOTY_INFER_BOX_DATA", "").strip() or DEFAULT_BOX_DATA
     dest = f"{data.rstrip('/')}/{key}/{CLIPS_DIR}"
     # -L: follow symlinked segments; --rsync-path creates the folder in the same connection
-    _rsync(["-aL", "--partial", f"--rsync-path=mkdir -p {shlex.quote(dest)} && rsync",
+    # --delete: a re-cut must not leave old segments on the box
+    _rsync(["-aL", "--partial", "--delete", f"--rsync-path=mkdir -p {shlex.quote(dest)} && rsync",
             f"{root / key / CLIPS_DIR}/", f"{box}:{dest}/"])
     register = match_splits.register_path()
     _rsync(["-a", str(register), f"{box}:{data.rstrip('/')}/{register.name}"])
@@ -85,7 +94,11 @@ def run_match(
         params["max_clips"] = max_clips
     try:
         with httpx.Client(base_url=upstream, headers=headers, timeout=60) as client:
-            client.get("/infer/api/config").raise_for_status()  # up, before copying gigabytes
+            listed = client.get("/infer/api/jobs")  # up and idle for this match, before copying
+            listed.raise_for_status()
+            for j in listed.json():
+                if j.get("name") == key and j.get("status") in ("queued", "running"):
+                    raise RunError(f"job {j['id']} is already running this match")
             copy_to_box(key, root, upstream)
             done = client.post(f"/infer/api/matches/{key}", params=params)
     except httpx.HTTPError as exc:

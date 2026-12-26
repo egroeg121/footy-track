@@ -269,7 +269,8 @@ with `segments.json`). The GPU machine only holds what it has been given, so the
 split register are first copied to it (`rsync` into its `FOOTY_DATA`; settings in `inference/run_match.py`),
 then `POST /infer/api/matches/<key>` starts the job. It shows on the jobs page and is saved to shared
 storage like any job. A match already queued or running is not started twice, and a finished result with the
-same code, weights and options is reused. The merlin CPU fallback is never used for this.
+same cut, code, weights and options is reused. Whole matches never go to the merlin CPU fallback. A
+run limited to some frames or clips shows as partial on the Matches page.
 
 ## Held-out matches
 

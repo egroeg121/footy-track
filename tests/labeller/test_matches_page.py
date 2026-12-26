@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import threading
+import time
 
 from footy_track.inference.run_match import RunError
 from footy_track.labeller import matches_routes, matches_status
@@ -262,17 +264,50 @@ def test_stages_come_from_the_store_and_live_jobs(tmp_path, monkeypatch):
     assert m["stages"]["calibration"]["state"] == "queued"
 
 
-def test_run_button_endpoint(client, monkeypatch):
-    asked = []
-    monkeypatch.setattr(
-        matches_routes, "run_match", lambda key, **kw: asked.append(key) or {"id": "j9"}
-    )
-    r = client.post("/api/matches/some-match/run")
-    assert r.json() == {"job_id": "j9", "reused": False} and asked == ["some-match"]
+def _wait(client, key, state):
+    for _ in range(200):
+        row = next(
+            m for m in client.get("/api/matches").json()["matches"] if m["key"] == key
+        )
+        if (row["start"] or {}).get("state") == state:
+            return row
+        time.sleep(0.02)
+    raise AssertionError(f"{key} never {state}: {row['start']}")
 
-    def refuse(key, **kw):
-        raise RunError("no cut segments")
 
-    monkeypatch.setattr(matches_routes, "run_match", refuse)
-    r = client.post("/api/matches/some-match/run")
-    assert r.status_code == 409 and r.json()["detail"] == "no cut segments"
+def test_run_button_starts_in_the_background_and_shows_failures(
+    client, tmp_path, monkeypatch
+):
+    (tmp_path / "m1").mkdir()
+    _store_run(tmp_path, "batch_a", "m1", ["detections"], 1)
+    monkeypatch.setattr(matches_routes, "match_source", lambda key, root: object())
+    monkeypatch.setattr(matches_status, "_live_jobs", lambda: ({}, True))
+    monkeypatch.setattr(matches_status, "_api_cache", {"t": 9e12, "runs": []})
+    monkeypatch.setattr(matches_status, "_cache", {"t": 0.0, "data": None})
+    monkeypatch.setattr(matches_routes, "_starting", {})
+    monkeypatch.setenv("FOOTY_DATA_DIR", str(tmp_path))
+    release = threading.Event()
+
+    def slow_refusal(key, **kw):
+        release.wait(5)
+        raise RunError("the desktop is off")
+
+    monkeypatch.setattr(matches_routes, "run_match", slow_refusal)
+    assert client.post("/api/matches/m1/run").status_code == 202
+    _wait(client, "m1", "starting")
+    assert client.post("/api/matches/m1/run").status_code == 409  # not twice
+    release.set()
+    assert _wait(client, "m1", "failed")["start"]["error"] == "the desktop is off"
+
+
+def test_run_refuses_a_match_without_segments(client, tmp_path, monkeypatch):
+    monkeypatch.setenv("FOOTY_DATA_DIR", str(tmp_path))
+    assert client.post("/api/matches/nothing/run").status_code == 409
+
+
+def test_a_frame_limited_run_is_not_done(tmp_path, monkeypatch):
+    _build(tmp_path)
+    _store_run(tmp_path, "web_s", "arsenal_x", ["detections"], 3,
+               config={"options": {"max_frames": 100}})
+    cell = _cells(tmp_path, monkeypatch)["arsenal_x"]["stages"]["detection"]
+    assert cell["state"] == "partial" and "sample" in cell["text"]

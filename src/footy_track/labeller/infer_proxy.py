@@ -68,6 +68,7 @@ _HOP_BY_HOP = {
 _METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"]
 _CONNECT_ERRORS = (httpx.ConnectError, httpx.ConnectTimeout, httpx.NetworkError)
 _NEW_WORK = re.compile(r"^/infer/api/(jobs|demo|heldout/[^/]+|matches/[^/]+|jobs/[^/]+/rerun)$")
+_MATCH_RUN = re.compile(r"^/infer/api/matches/[^/]+$")  # whole matches: never on the CPU fallback
 _JOB_PATH = re.compile(r"^/infer/(?:api/)?jobs/([^/]+)")
 
 router = APIRouter()
@@ -336,6 +337,8 @@ async def proxy(request: Request, path: str = "") -> Response:
         order, retry_404 = [_owner[job_id]], False
     else:
         order, retry_404 = await preferred_order(), job_id is not None
+    if _MATCH_RUN.match(p):
+        order = [PRIMARY]
     drop = frozenset({"accept-encoding"}) if is_page else frozenset()
 
     up: httpx.Response | None = None

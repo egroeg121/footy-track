@@ -33,7 +33,7 @@ from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Resp
 from fastapi.staticfiles import StaticFiles
 
 from footy_track.inference.calibration import known_grounds
-from footy_track.inference.heldout import clip_times, list_heldout, match_source
+from footy_track.inference.heldout import clip_times, cut_id, list_heldout, match_source
 from footy_track.inference.jobs import (
     ALLOWED_EXTENSIONS,
     BadVideo,
@@ -351,6 +351,8 @@ def create_router(  # noqa: PLR0915 - one flat list of routes
     ) -> dict:
         src = {"kind": kind, "key": source.key, "input_kind": source.kind}
         if source.kind == "clips":
+            src["cut"] = cut_id(source)
+        if source.kind == "clips":
             job_id = runner.allocate_clips(
                 _clean_name(source.key),
                 options,
@@ -415,7 +417,7 @@ def create_router(  # noqa: PLR0915 - one flat list of routes
             },
         )
         if not fresh:
-            hit = runner.find_reusable(key, normalize_params(options))
+            hit = runner.find_reusable(key, normalize_params(options), cut_id(source))
             if hit is not None:
                 response.status_code = 200
                 return {**hit, "reused": True}
@@ -445,7 +447,7 @@ def create_router(  # noqa: PLR0915 - one flat list of routes
                 "estimate_rig": estimate_rig,
             },
         )
-        hit = runner.find_reusable(key, normalize_params(options))
+        hit = runner.find_reusable(key, normalize_params(options), cut_id(source))
         job = None
         if hit is not None:
             job = {
@@ -497,7 +499,7 @@ def create_router(  # noqa: PLR0915 - one flat list of routes
             },
         )
         if not fresh:
-            hit = runner.find_reusable(key, normalize_params(options))
+            hit = runner.find_reusable(key, normalize_params(options), cut_id(source))
             if hit is not None:
                 return {**hit, "reused": True}
         response.status_code = 201

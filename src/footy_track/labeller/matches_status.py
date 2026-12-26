@@ -516,13 +516,27 @@ def _job_stage(job: dict, stage: str) -> dict | None:
     )
 
 
+def _is_sample(run: dict) -> bool:
+    opts = (run.get("config") or {}).get("options") or {}
+    return bool(opts.get("max_frames")) or (opts.get("stride") or 1) > 1
+
+
 def _run_stage(runs: list[dict], tables: set[str], total: int) -> dict:
     """The cell for the stored run that covers the most clips (newest among equals)."""
     have = [r for r in runs if tables & set(r["tables"])]
     if not have:
         return _stage("none", "")
-    best = max(have, key=lambda r: (len(r.get("clips") or []), r.get("created_at") or ""))
+    best = max(
+        have,
+        key=lambda r: (
+            not _is_sample(r),
+            len(r.get("clips") or []),
+            r.get("created_at") or "",
+        ),
+    )
     cell = _progress(len(best.get("clips") or []), total or None, "clips")
+    if _is_sample(best):  # every clip, but not every frame
+        cell.update(state="partial", text=cell["text"] + " (sample of frames)")
     cell["text"] += f" - {best.get('model_id') or best.get('source')}"
     if len(have) > 1:
         cell["text"] += f" ({len(have)} runs)"

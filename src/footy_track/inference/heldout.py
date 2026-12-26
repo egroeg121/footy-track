@@ -15,6 +15,7 @@ Nothing here returns server paths to the browser: the API only sees match keys a
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 from dataclasses import dataclass
@@ -99,6 +100,19 @@ def match_source(key: str, root: Path | None = None) -> HeldoutSource | None:
         return None
     times = clip_times(source)
     return source if all(c.name in times for c in source.clips) else None
+
+
+def cut_id(source: HeldoutSource) -> str | None:
+    """Fingerprint of a match's cut (``segments.json`` and segment sizes): a re-cut changes it."""
+    if not source.clips:
+        return None
+    h = hashlib.sha256()
+    listing = source.clips[0].parent / "segments.json"
+    if listing.is_file():
+        h.update(listing.read_bytes())
+    for clip in source.clips:
+        h.update(f"{clip.name}:{clip.stat().st_size};".encode())
+    return h.hexdigest()[:16]
 
 
 def list_heldout(root: Path | None = None) -> list[HeldoutSource]:

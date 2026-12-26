@@ -884,6 +884,7 @@ class JobRunner:
             (pre / f"p{i:05d}.mp4").symlink_to(src.resolve())
         job["precut"] = {
             "count": len(clips),
+            "names": [c.name for c in clips],  # the segment each clip is
             "times": [list((times or {}).get(c.name) or []) for c in clips],
         }
         job["stages"]["stitch"]["status"] = "skipped"
@@ -982,9 +983,12 @@ class JobRunner:
         ver = self.code_version
         return bool(ver and not ver.endswith("-dirty") and self.weights_id)
 
-    def find_reusable(self, key: str, params: dict) -> dict | None:
+    def find_reusable(
+        self, key: str, params: dict, cut: str | None = None
+    ) -> dict | None:
         """Newest finished (done) job on this instance for held-out ``key`` with equal params,
-        code version and weights id. Never matches when either version is unknown or dirty."""
+        code version and weights id. Never matches when either version is unknown or dirty, or
+        a job that records a different cut of the match than ``cut``."""
         if not self.reuse_enabled():
             return None
         ver, wid = self.code_version, self.weights_id
@@ -996,6 +1000,7 @@ class JobRunner:
                 if (
                     j["status"] == DONE
                     and src.get("kind") in ("heldout", "match")
+                    and (not cut or src.get("cut") in (None, cut))
                     and src.get("key") == key
                     # records from before a parameter existed ran with its default
                     and {"person_only": False, **(prov.get("params") or {})} == params
@@ -1193,6 +1198,7 @@ class JobRunner:
             clips.append(
                 {
                     "id": cid,
+                    "source_file": cut.get("source_file"),
                     "status": QUEUED,
                     "error": None,
                     "start_s": cut["start_s"],
@@ -1335,9 +1341,11 @@ class JobRunner:
                 (times[0], times[1]) if len(times) == 2 else (offset, offset + dur)
             )
             offset = end
+            names = precut.get("names") or []
             cuts.append(
                 {
                     "file": f,
+                    "source_file": names[i] if i < len(names) else None,
                     "start_s": round(start, 2),
                     "end_s": round(end, 2),
                     "frame_count": info["frames"],
