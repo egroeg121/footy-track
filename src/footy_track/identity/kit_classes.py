@@ -1,4 +1,7 @@
-"""Kit classes of one match from colour: team 0, team 1, referee, goalkeeper kit 0 / 1.
+"""Kit classes from colour: team 0, team 1, referee, goalkeeper kit 0 / 1.
+
+Only the role is used downstream (:func:`role_of`); the two team classes are there so that officials can be told
+from players, and team *names* come from ``inference/teams.py``.
 
 A kit seen in sun, shade and floodlight is several colour *modes*, so a class is a set of modes. A
 colour is labelled by its nearest mode. Two ways to build the modes:
@@ -36,7 +39,11 @@ def kit_features(
     if any(a is None for a in arrs):
         raise ValueError("shorts / socks colours are needed for parts > 1")
     return np.concatenate(
-        [np.asarray(a, float) * LAB_WEIGHT * w for a, w in zip(arrs, PART_WEIGHT, strict=False)], axis=1
+        [
+            np.asarray(a, float) * LAB_WEIGHT * w
+            for a, w in zip(arrs, PART_WEIGHT, strict=False)
+        ],
+        axis=1,
     )
 
 
@@ -50,22 +57,20 @@ class KitModel:
     mode_class: np.ndarray  # [M] 0, 1, REF, GK0, GK1
     scale: np.ndarray  # [M] distance multiplier: below 1 favours the mode
     centres: np.ndarray  # [2, D] the two majority kits
-    outlier_radius: float = 1e9  # farther than this from every mode: ``REF`` (the last person)
 
     def distances(self, feat: np.ndarray) -> np.ndarray:
-        return np.linalg.norm(np.asarray(feat, float)[:, None] - self.modes[None], axis=2) * self.scale
+        return (
+            np.linalg.norm(np.asarray(feat, float)[:, None] - self.modes[None], axis=2)
+            * self.scale
+        )
 
     def label(self, feat: np.ndarray) -> np.ndarray:
-        d = self.distances(feat)
-        out = self.mode_class[d.argmin(axis=1)].astype(int)
-        out[d.min(axis=1) > self.outlier_radius] = REF
-        return out
-
-    def with_outlier_radius(self, r: float) -> KitModel:
-        return KitModel(self.modes, self.mode_class, self.scale, self.centres, r)
+        return self.mode_class[self.distances(feat).argmin(axis=1)].astype(int)
 
 
-def kmeans(x: np.ndarray, k: int, rng, iterations: int = 40) -> tuple[np.ndarray, np.ndarray]:
+def kmeans(
+    x: np.ndarray, k: int, rng, iterations: int = 40
+) -> tuple[np.ndarray, np.ndarray]:
     """k-means with k-means++ seeding, best of 4 restarts: ``(centres, counts)``."""
     k = min(k, len(x))
     best = (np.inf, None, None)
@@ -78,7 +83,12 @@ def kmeans(x: np.ndarray, k: int, rng, iterations: int = 40) -> tuple[np.ndarray
             c = np.vstack([c, x[rng.choice(len(x), p=d2 / d2.sum())]])
         for _ in range(iterations):
             near = np.linalg.norm(x[:, None] - c[None], axis=2).argmin(1)
-            c = np.stack([x[near == j].mean(0) if (near == j).any() else c[j] for j in range(len(c))])
+            c = np.stack(
+                [
+                    x[near == j].mean(0) if (near == j).any() else c[j]
+                    for j in range(len(c))
+                ]
+            )
         near = np.linalg.norm(x[:, None] - c[None], axis=2).argmin(1)
         inertia = float(((x - c[near]) ** 2).sum())
         if inertia < best[0]:
@@ -86,13 +96,24 @@ def kmeans(x: np.ndarray, k: int, rng, iterations: int = 40) -> tuple[np.ndarray
     return best[1], best[2]
 
 
-def two_kits(x: np.ndarray, *, separation: float = 8.0, neighbourhood: float = 12.0, trim: float = 0.8, iterations: int = 20) -> np.ndarray:
+def two_kits(
+    x: np.ndarray,
+    *,
+    separation: float = 8.0,
+    neighbourhood: float = 12.0,
+    trim: float = 0.8,
+    iterations: int = 20,
+) -> np.ndarray:
     """The two majority kits: densest colour, densest colour far from it, then trimmed 2-means."""
     d = np.linalg.norm(x[:, None] - x[None], axis=2)
     density = (d < neighbourhood).sum(axis=1)
     first = int(density.argmax())
     far = d[first] >= separation
-    second = int(np.where(far, density, -1).argmax()) if far.any() else int(d[first].argmax())
+    second = (
+        int(np.where(far, density, -1).argmax())
+        if far.any()
+        else int(d[first].argmax())
+    )
     centres = x[[first, second]].copy()
     for _ in range(iterations):
         dist = np.linalg.norm(x[:, None] - centres[None], axis=2)
@@ -100,7 +121,9 @@ def two_kits(x: np.ndarray, *, separation: float = 8.0, neighbourhood: float = 1
         for k in (0, 1):
             own = dist[near == k, k]
             if len(own) >= 3:
-                centres[k] = np.median(x[near == k][own <= np.quantile(own, trim)], axis=0)
+                centres[k] = np.median(
+                    x[near == k][own <= np.quantile(own, trim)], axis=0
+                )
     return centres[np.argsort(centres[:, 0])[::-1]]
 
 
@@ -108,11 +131,11 @@ def _subsample(x, rng, n):
     return x[rng.choice(len(x), n, replace=False)] if len(x) > n else x
 
 
-def fit_auto(
+def fit_auto(  # noqa: PLR0912
     feat: np.ndarray,
     offset: np.ndarray | None = None,
     *,
-    n_modes: int = 12,
+    n_modes: int = 8,
     min_share: float = 0.04,
     gk_max_share: float = 0.04,
     gk_min_share: float = 0.002,
@@ -138,7 +161,11 @@ def fit_auto(
       (default: ``link_fraction`` of the distance from the referee mode to the nearer kit); teams grow freely.
     """
     rng = np.random.default_rng(seed)
-    idx = rng.choice(len(feat), max_samples, replace=False) if len(feat) > max_samples else np.arange(len(feat))
+    idx = (
+        rng.choice(len(feat), max_samples, replace=False)
+        if len(feat) > max_samples
+        else np.arange(len(feat))
+    )
     x = feat[idx]
     off = None if offset is None else np.asarray(offset)[idx]
     centres = two_kits(x)
@@ -160,14 +187,18 @@ def fit_auto(
     ]
     anchors: list[np.ndarray] = []
     for j in cands:
-        near = [i for i, a in enumerate(anchors) if np.linalg.norm(modes[j] - a) < gk_merge]
+        near = [
+            i for i, a in enumerate(anchors) if np.linalg.norm(modes[j] - a) < gk_merge
+        ]
         if near:
             special[int(j)] = GK[near[0]]
         elif len(anchors) < 2:
             anchors.append(modes[j])
             special[int(j)] = GK[len(anchors) - 1]
         else:
-            special[int(j)] = GK[int(np.argmin([np.linalg.norm(modes[j] - a) for a in anchors]))]
+            special[int(j)] = GK[
+                int(np.argmin([np.linalg.norm(modes[j] - a) for a in anchors]))
+            ]
     cls = np.full(len(modes), -99)
     for k in (0, 1):
         j = int(to_kit[:, k].argmin())
@@ -199,7 +230,7 @@ def fit_seeded(
     seeds: Mapping[int, Sequence[np.ndarray]],
     *,
     n_modes: int = 12,
-    modes_per_seed_class: int = 3,
+    modes_per_seed_class: int = 6,
     bias: float = 1.0,
     drop_explained: bool = True,
     max_samples: int = 4000,
@@ -216,7 +247,11 @@ def fit_seeded(
     x = _subsample(feat, rng, max_samples)
     centres = two_kits(x)
     modes, _ = kmeans(x, n_modes, rng)
-    cls = np.linalg.norm(modes[:, None] - centres[None], axis=2).argmin(axis=1).astype(int)
+    cls = (
+        np.linalg.norm(modes[:, None] - centres[None], axis=2)
+        .argmin(axis=1)
+        .astype(int)
+    )
     seeded, seeded_cls = [], []
     for c, arrays in seeds.items():
         if not len(arrays):
@@ -236,7 +271,9 @@ def fit_seeded(
         all_modes.append(m)
         all_cls.append(c)
         scale.append(np.full(len(m), 1.0 / bias))
-    return KitModel(np.vstack(all_modes), np.concatenate(all_cls), np.concatenate(scale), centres)
+    return KitModel(
+        np.vstack(all_modes), np.concatenate(all_cls), np.concatenate(scale), centres
+    )
 
 
 def segment_labels(
@@ -247,12 +284,15 @@ def segment_labels(
     *,
     min_gap: int = 12,
     min_run: int = 3,
+    min_detections: int = 5,
 ) -> tuple[np.ndarray, list[int]]:
     """Kit class of every detection of one tracklet, decided once per segment.
 
     Segments are cut at detection gaps (``min_gap`` frames) and where the per-sample class changes
     and stays changed (``min_run`` samples, shorter runs are flicker); a segment takes the class of
-    its median feature. Returns ``(class per detection, cuts)``.
+    its median feature. A segment with no sample or fewer than ``min_detections`` detections takes the class of
+    the nearest (in time) segment that has both, else the class of the whole tracklet's median: never a default.
+    Returns ``(class per detection, cuts)``.
     """
     from footy_track.identity import roles as R  # noqa: PLC0415
 
@@ -264,9 +304,26 @@ def segment_labels(
     )
     seg_s = R.segment_ids(sample_frames, cuts)
     seg_d = R.segment_ids(det_frames, cuts)
-    out = np.full(len(det_frames), REF)
+    det_frames = np.asarray(det_frames)
+    own: dict[int, int] = {}
     for s in np.unique(seg_d):
         m = seg_s == s
-        if m.any():
-            out[seg_d == s] = model.label(np.median(feat[m], axis=0)[None])[0]
+        if m.any() and (seg_d == s).sum() >= min_detections:
+            own[int(s)] = int(model.label(np.median(feat[m], axis=0)[None])[0])
+    if not own:
+        return np.full(
+            len(det_frames), model.label(np.median(feat, axis=0)[None])[0]
+        ), cuts
+    spans = {
+        s: (det_frames[seg_d == s].min(), det_frames[seg_d == s].max())
+        for s in map(int, np.unique(seg_d))
+    }
+    out = np.empty(len(det_frames), int)
+    for s, (a, b) in spans.items():
+        near = (
+            s
+            if s in own
+            else min(own, key=lambda t: max(spans[t][0] - b, a - spans[t][1]))
+        )
+        out[seg_d == s] = own[near]
     return out, cuts

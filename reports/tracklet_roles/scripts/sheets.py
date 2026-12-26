@@ -18,7 +18,7 @@ import numpy as np
 
 W = Path(__file__).parent
 sys.path.insert(0, str(W))
-import roles as R  # noqa: E402  (a copy of src/footy_track/identity/roles.py)
+import role_rules as R  # noqa: E402  (needs footy_track importable)
 
 DATA = (Path.home() / "footy/footy_data")
 QUOTA = {"mixed": 80, "referee": 50, "player": 50, "player_rare": 30}

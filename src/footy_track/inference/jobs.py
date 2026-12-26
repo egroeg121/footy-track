@@ -312,6 +312,7 @@ PARAM_KEYS = (
     "calibrate",
     "ground",
     "estimate_rig",
+    "person_only",
 )
 
 
@@ -329,6 +330,7 @@ def normalize_params(options: dict) -> dict:
         "calibrate": calibrate,
         "ground": options.get("ground") if calibrate else None,
         "estimate_rig": bool(options.get("estimate_rig", True)) if calibrate else True,
+        "person_only": bool(options.get("person_only")),
     }
 
 
@@ -994,7 +996,8 @@ class JobRunner:
                     j["status"] == DONE
                     and src.get("kind") == "heldout"
                     and src.get("key") == key
-                    and prov.get("params") == params
+                    # records from before a parameter existed ran with its default
+                    and {"person_only": False, **(prov.get("params") or {})} == params
                     and prov.get("code_version") == ver
                     and prov.get("weights_id") == wid
                     and (best is None or (j["finished"] or 0) > (best["finished"] or 0))
@@ -1472,6 +1475,7 @@ class JobRunner:
             overlay=True,
             calibrate=bool(opts.get("calibrate")),
             ground=opts.get("ground"),
+            person_only=bool(opts.get("person_only")),
         )
         return detect_video(
             job_dir / "clips" / f"{cid}.mp4",

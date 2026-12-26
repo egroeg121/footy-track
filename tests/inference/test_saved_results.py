@@ -77,6 +77,7 @@ def test_provenance_is_persisted_and_reloaded_after_restart(run, video_path, tmp
         "calibrate": True,
         "ground": "auto",
         "estimate_rig": True,
+        "person_only": False,
     }
     assert prov["code_version"] == SHA and prov["weights_id"] == "w1:1:1"
     assert prov["rerun_of"] is None
@@ -381,3 +382,17 @@ def test_pruning_and_deleting_leave_the_sources_intact(run, data, tmp_path):
     assert {j["id"] for j in r.list()} == {j3, j4}
     assert client.delete(f"/infer/api/jobs/{j4}").status_code == 204
     assert {p: p.stat().st_size for p in before} == before
+
+
+def test_person_only_is_a_run_parameter(run, video_path):
+    r = run()
+    client = TestClient(create_app(r))
+    old = upload(client, video_path, max_frames=5)
+    wait_done(client, old["id"])
+    new = client.post(f"/infer/api/jobs/{old['id']}/rerun?person_only=true").json()
+    assert new["options"]["person_only"] is True and new["provenance"]["params"]["person_only"] is True
+    assert normalize_params(new["options"]) != normalize_params(old["options"])
+    wait_done(client, new["id"])
+    again = client.post(f"/infer/api/jobs/{new['id']}/rerun").json()
+    assert again["options"]["person_only"] is True
+    assert client.post(f"/infer/api/jobs/{old['id']}/rerun?person_only=maybe").status_code == 422

@@ -1,14 +1,16 @@
-> First attempt (torso median only, ref = outlier). Superseded by [README.md](README.md); kept for its failure crops.
+> First attempt (torso median only, ref = outlier). Superseded by [README.md](README.md); kept as history. Its code
+> (the v1 half of `kit_roles.py`, `score.py`, `error_sheet.py`, `results.json`) has since been removed: see commit
+> `00fe48e` to run it. The file names below refer to that commit.
 
 > The crop sheets (`*.png`) are cut from broadcast footage, so they are not committed to this public repository.
 
 # Person-only roles from kit colour
 
 Arsenal v Man City, 162 clips, the 8,973 tracklets with at least 25 detections. The detector's classes are ignored:
-every tracklet is a `person`, and the role comes only from kit colour (George, 2026-12-21: "we know the colours of
-the two teams by majority, so the last player is the ref"). No model was trained, no tracklet or label file was
-changed. Numbers: [`results.json`](results.json). Code: `src/footy_track/identity/kit_roles.py`; scripts in
-[`scripts/`](scripts). The ground truth is the same **AI-verified** 208 tracklets as
+every tracklet is a `person`, and the role comes only from kit colour (the two teams are the majority colours; who is
+left is the referee). No model was trained, no tracklet or label file was
+changed. Numbers: `results.json` (removed). Code: `src/footy_track/identity/kit_roles.py`; scripts in
+`scripts/`. The ground truth is the same **AI-verified** 208 tracklets as
 [`../tracklet_roles/`](../tracklet_roles/README.md) (not human), weighted back to the population.
 
 ## Answer

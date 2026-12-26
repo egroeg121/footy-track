@@ -298,3 +298,19 @@ def test_real_weights_smoke(tmp_path, video_path):  # pragma: no cover
         assert r.get(job_id)["status"] == "done"
     finally:
         r.shutdown()
+
+
+@pytest.mark.parametrize("person_only", [False, True])
+def test_person_only_reaches_the_pipeline_through_both_stages(
+    runner, video_path, person_only
+):
+    job_id = submit(runner, video_path, person_only=person_only, calibrate=True)
+    assert runner.wait_idle(120)
+    job = runner.get(job_id)
+    assert job["status"] == "done", job["error"]
+    for clip in job["clips"]:
+        summary = json.loads(
+            runner.clip_file(job_id, clip["id"], "summary.json").read_text()
+        )
+        assert summary["config"]["person_only"] is person_only
+        assert ("kit_roles" in summary) is person_only

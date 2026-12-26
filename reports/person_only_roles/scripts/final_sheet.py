@@ -37,12 +37,14 @@ def main():
     labels = S.predict(tracks, model, 3)
     rng = np.random.default_rng(7)
     halves = []
-    for want, name in ((C.GK0, "goalkeeper"), (C.REF, "referee")):
+    for _want, name in ((C.GK0, "goalkeeper"), (C.REF, "referee")):
         keys = [
             k for k, v in labels.items()
             if len(v) >= 40 and not S.is_even(k[0]) and C.role_of(int(np.median(v))) == name
         ]  # fmt: skip
-        pick = [keys[i] for i in rng.choice(len(keys), min(a.n, len(keys)), replace=False)]
+        pick = [
+            keys[i] for i in rng.choice(len(keys), min(a.n, len(keys)), replace=False)
+        ]
         tiles, bad = [], 0
         for j, k in enumerate(pick):
             lab = labels[k]
@@ -51,11 +53,20 @@ def main():
                 right, wrong = gk[k].mean() > 0.5, nongk[k].mean() > 0.5
             else:
                 truth = np.array(ai[k][0]) if k in ai else None
-                right = truth is not None and np.isin(truth, ["referee", "linesman"]).mean() > 0.5
+                right = (
+                    truth is not None
+                    and np.isin(truth, ["referee", "linesman"]).mean() > 0.5
+                )
                 wrong = truth is not None and not right
             colour = (0, 200, 0) if right else (0, 0, 255) if wrong else (0, 220, 220)
             bad += bool(wrong)
-            t = SL.tile(*k, 0.5, f"{name[:3]} {j} {k[0][-3:]}/{k[1]}", f"{int(100 * frac)}% n{len(lab)}", colour=colour)
+            t = SL.tile(
+                *k,
+                0.5,
+                f"{name[:3]} {j} {k[0][-3:]}/{k[1]}",
+                f"{int(100 * frac)}% n{len(lab)}",
+                colour=colour,
+            )
             cv2.rectangle(t, (0, 0), (t.shape[1] - 1, t.shape[0] - 1), colour, 3)
             tiles.append(t)
         print(name, "tiles", len(tiles), "known wrong", bad)

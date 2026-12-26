@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import collections
+import csv
 import json
 import sys
 from pathlib import Path
@@ -45,7 +46,9 @@ class T:
         self.grass = z["grass"][m][o, 0]
         self.cx = z["cxy"][m][o, 0]
         mu_sd = [crowd[clip].get(int(f), (0.5, 0.3)) for f in self.sf]
-        self.offset = np.abs(self.cx - np.array([a for a, _ in mu_sd])) / np.array([b for _, b in mu_sd])
+        self.offset = np.abs(self.cx - np.array([a for a, _ in mu_sd])) / np.array(
+            [b for _, b in mu_sd]
+        )
 
     def feat(self, parts):
         return C.kit_features(self.torso, self.shorts, self.socks, parts)
@@ -63,7 +66,13 @@ def load(features: Path, raw=False, clips=None):
             r = json.loads(line)
             g[r["track_id"]].append(r)
             d[r["frame_index"]].append(r["bbox"]["x"] + r["bbox"]["w"] / 2)
-        crowd = {path.stem: {f: (float(np.median(v)), float(np.std(v)) + 0.05) for f, v in d.items() if len(v) >= 5}}
+        crowd = {
+            path.stem: {
+                f: (float(np.median(v)), float(np.std(v)) + 0.05)
+                for f, v in d.items()
+                if len(v) >= 5
+            }
+        }
         for tid, rows in g.items():
             if len(rows) >= 25:
                 out[(path.stem, tid)] = T(path.stem, tid, rows, z, crowd, raw)
@@ -86,10 +95,8 @@ def predict(tracks, model, parts, **kw):
 # ---------------------------------------------------------------------------
 
 
-def load_truth(tracks):
+def load_truth(tracks):  # noqa: PLR0912
     """-> ai (E.load_ai restricted to loaded tracklets), gk (key -> bool array), team (key -> (name, mask)[])."""
-    import csv
-
     ai_all = {}
     with (REPO / "reports/tracklet_roles/ai_labels.csv").open() as fh:
         rows = list(csv.DictReader(fh))
@@ -98,11 +105,23 @@ def load_truth(tracks):
         key = (r["clip"], int(r["track_id"]))
         if key not in tracks:
             continue
-        spans = [(int(a), b) for a, b in (x.split(":") for x in r["segments"].split("|"))]
-        idx = np.searchsorted([a for a, _ in spans], tracks[key].frames, side="right") - 1
-        ai_all[key] = ([spans[max(i, 0)][1] for i in idx], int(r["stratum_size"]) / n[r["stratum"]], r["stratum"])
+        spans = [
+            (int(a), b) for a, b in (x.split(":") for x in r["segments"].split("|"))
+        ]
+        idx = (
+            np.searchsorted([a for a, _ in spans], tracks[key].frames, side="right") - 1
+        )
+        ai_all[key] = (
+            [spans[max(i, 0)][1] for i in idx],
+            int(r["stratum_size"]) / n[r["stratum"]],
+            r["stratum"],
+        )
     latest = {}
-    for line in (DATA / "identity_labels" / "jersey_numbers_human.jsonl").read_text().splitlines():
+    for line in (
+        (DATA / "identity_labels" / "jersey_numbers_human.jsonl")
+        .read_text()
+        .splitlines()
+    ):
         r = json.loads(line)
         k = (r["clip"], r["track_id"], r.get("segment_start"))
         if r["kind"] == "undo":
@@ -142,7 +161,12 @@ def load_truth(tracks):
 
 
 def kit_of(extra):
-    return {(c, t): kit for kit, lst in extra.items() if not kit.startswith("_") for c, t in lst}
+    return {
+        (c, t): kit
+        for kit, lst in extra.items()
+        if not kit.startswith("_")
+        for c, t in lst
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -162,23 +186,44 @@ def metrics(tracks, labels, ai, gk, nongk, team, keep=lambda clip: True):
         ok = np.isin(t, ["player", "goalkeeper", "referee", "linesman", "coach"])
         if not ok.any():
             continue
-        tt = np.where(np.isin(t[ok], ["referee", "linesman"]), "referee", np.where(t[ok] == "coach", "coach", "player"))
+        tt = np.where(
+            np.isin(t[ok], ["referee", "linesman"]),
+            "referee",
+            np.where(t[ok] == "coach", "coach", "player"),
+        )
         pp = np.where(role[k][ok] == "referee", "referee", "player")
         items.append((list(tt), list(pp), w, stratum))
     pr = E.precision_recall(items, ("player", "referee"))
-    out["referee"] = {x: pr["referee"][x] for x in ("precision", "recall", "precision_ci", "recall_ci")}
+    out["referee"] = {
+        x: pr["referee"][x]
+        for x in ("precision", "recall", "precision_ci", "recall_ci")
+    }
     land = collections.defaultdict(collections.Counter)
     for k, (truth, _w, _s) in ai.items():
         if keep(k[0]):
             for t, r in zip(truth, role[k], strict=True):
                 land[t][r] += 1
-    out["landing_by_ai_role"] = {t: {r: n for r, n in c.items()} for t, c in land.items() if t in ("player", "referee", "linesman", "coach", "goalkeeper")}
+    out["landing_by_ai_role"] = {
+        t: dict(c)
+        for t, c in land.items()
+        if t in ("player", "referee", "linesman", "coach", "goalkeeper")
+    }
     # goalkeeper: recall on known keeper detections, false rate on known non-keeper detections
-    tp = sum(int(((role[k] == "goalkeeper") & gk[k]).sum()) for k in tracks if keep(k[0]))
-    fn = sum(int(((role[k] != "goalkeeper") & gk[k]).sum()) for k in tracks if keep(k[0]))
-    fp = sum(int(((role[k] == "goalkeeper") & nongk[k]).sum()) for k in tracks if keep(k[0]))
+    tp = sum(
+        int(((role[k] == "goalkeeper") & gk[k]).sum()) for k in tracks if keep(k[0])
+    )
+    fn = sum(
+        int(((role[k] != "goalkeeper") & gk[k]).sum()) for k in tracks if keep(k[0])
+    )
+    fp = sum(
+        int(((role[k] == "goalkeeper") & nongk[k]).sum()) for k in tracks if keep(k[0])
+    )
     n_non = sum(int(nongk[k].sum()) for k in tracks if keep(k[0]))
-    unk = sum(int(((role[k] == "goalkeeper") & ~nongk[k] & ~gk[k]).sum()) for k in tracks if keep(k[0]))
+    unk = sum(
+        int(((role[k] == "goalkeeper") & ~nongk[k] & ~gk[k]).sum())
+        for k in tracks
+        if keep(k[0])
+    )
     out["goalkeeper"] = {
         "known_keeper_detections": tp + fn,
         "recall": round(tp / max(tp + fn, 1), 3),
@@ -197,11 +242,18 @@ def metrics(tracks, labels, ai, gk, nongk, team, keep=lambda clip: True):
     teams = sorted({n for n, _ in conf})
     tm = {(n, v): c for (n, v), c in conf.items() if v in (0, 1)}
     if len(teams) == 2 and tm:
-        right = max(sum(tm.get((teams[i], i), 0) for i in (0, 1)), sum(tm.get((teams[i], 1 - i), 0) for i in (0, 1)))
+        right = max(
+            sum(tm.get((teams[i], i), 0) for i in (0, 1)),
+            sum(tm.get((teams[i], 1 - i), 0) for i in (0, 1)),
+        )
         out["team_accuracy_where_team_assigned"] = round(right / sum(tm.values()), 4)
         tot = sum(conf.values())
-        out["outfield_called_referee"] = round(sum(c for (n, v), c in conf.items() if v == C.REF) / tot, 4)
-        out["outfield_called_keeper"] = round(sum(c for (n, v), c in conf.items() if v in C.GK) / tot, 4)
+        out["outfield_called_referee"] = round(
+            sum(c for (n, v), c in conf.items() if v == C.REF) / tot, 4
+        )
+        out["outfield_called_keeper"] = round(
+            sum(c for (n, v), c in conf.items() if v in C.GK) / tot, 4
+        )
     return out
 
 
@@ -211,7 +263,9 @@ def metrics(tracks, labels, ai, gk, nongk, team, keep=lambda clip: True):
 
 
 def all_feat(tracks, parts):
-    return np.concatenate([t.feat(parts) for t in tracks.values()]), np.concatenate([t.offset for t in tracks.values()])
+    return np.concatenate([t.feat(parts) for t in tracks.values()]), np.concatenate(
+        [t.offset for t in tracks.values()]
+    )
 
 
 def pick_seeds(tracks, ai, kit, k, rng, parts, min_dets=60):
@@ -219,7 +273,11 @@ def pick_seeds(tracks, ai, kit, k, rng, parts, min_dets=60):
     goalkeeper kit 0 / 1 (the two kits checked by eye in ``gk_truth.json``)."""
     pools = {C.REF: [], C.GK0: [], C.GK1: []}
     for key, (truth, _w, _s) in ai.items():
-        if is_even(key[0]) and set(truth) == {"referee"} and len(tracks[key].frames) >= min_dets:
+        if (
+            is_even(key[0])
+            and set(truth) == {"referee"}
+            and len(tracks[key].frames) >= min_dets
+        ):
             pools[C.REF].append(key)
     for key, name in kit.items():
         if key in tracks and is_even(key[0]) and len(tracks[key].frames) >= min_dets:
@@ -247,16 +305,22 @@ def main() -> None:
     ap.add_argument("--features", type=Path, required=True)
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--draws", type=int, default=6)
-    ap.add_argument("--modes", type=int, default=8, help="colour modes of the default model")
+    ap.add_argument(
+        "--modes", type=int, default=8, help="colour modes of the default model"
+    )
     a = ap.parse_args()
-    tracks = load(a.features)  # grass-masked medians: the raw ones were worse (first_sweep.log)
+    tracks = load(
+        a.features
+    )  # grass-masked medians: the raw ones were worse (first_sweep.log)
     ai, gk, nongk, team, extra = load_truth(tracks)
     kit = kit_of(extra)
     odd = lambda c: not is_even(c)  # noqa: E731
     res: dict = {"n_tracklets": len(tracks), "n_clips": len({k[0] for k in tracks})}
 
     def run(tag, model, parts, keep=odd, **kw):
-        m = metrics(tracks, predict(tracks, model, parts, **kw), ai, gk, nongk, team, keep)
+        m = metrics(
+            tracks, predict(tracks, model, parts, **kw), ai, gk, nongk, team, keep
+        )
         res[tag] = m
         print(tag, json.dumps(brief(m)), flush=True)
         return m
@@ -265,7 +329,13 @@ def main() -> None:
     f3, o3 = all_feat(tracks, 3)
     run("auto, torso only", C.fit_auto(f1, o1, n_modes=a.modes), 1)
     run("auto, torso+shorts+socks (default)", C.fit_auto(f3, o3, n_modes=a.modes), 3)
-    run("auto, whole tracklet (no segments)", C.fit_auto(f3, o3, n_modes=a.modes), 3, min_gap=10**9, min_run=10**9)
+    run(
+        "auto, whole tracklet (no segments)",
+        C.fit_auto(f3, o3, n_modes=a.modes),
+        3,
+        min_gap=10**9,
+        min_run=10**9,
+    )
     run("auto, no position cue for keepers", C.fit_auto(f3, None, n_modes=a.modes), 3)
     for n in (6, 8, 10, 12, 16, 20):
         run(f"auto, modes={n}", C.fit_auto(f3, o3, n_modes=n), 3)
@@ -273,18 +343,39 @@ def main() -> None:
         for k in (1, 3, 5):
             runs = []
             for d in range(a.draws):
-                seeds = pick_seeds(tracks, ai, kit, k, np.random.default_rng(100 + d), parts)
+                seeds = pick_seeds(
+                    tracks, ai, kit, k, np.random.default_rng(100 + d), parts
+                )
                 model = C.fit_seeded(f, seeds, modes_per_seed_class=6)
-                runs.append(metrics(tracks, predict(tracks, model, parts), ai, gk, nongk, team, odd))
+                runs.append(
+                    metrics(
+                        tracks, predict(tracks, model, parts), ai, gk, nongk, team, odd
+                    )
+                )
             bs = [brief(r) for r in runs]
             res[f"seeded k={k}, {tag}"] = {
-                "mean": {x: round(float(np.nanmean([b[x] for b in bs])), 3) for x in bs[0]},
-                "min": {x: round(float(np.nanmin([b[x] for b in bs])), 3) for x in bs[0]},
-                "max": {x: round(float(np.nanmax([b[x] for b in bs])), 3) for x in bs[0]},
+                "mean": {
+                    x: round(float(np.nanmean([b[x] for b in bs])), 3) for x in bs[0]
+                },
+                "min": {
+                    x: round(float(np.nanmin([b[x] for b in bs])), 3) for x in bs[0]
+                },
+                "max": {
+                    x: round(float(np.nanmax([b[x] for b in bs])), 3) for x in bs[0]
+                },
                 "draws": runs,
             }
-            print(f"seeded k={k} {tag}", res[f"seeded k={k}, {tag}"]["mean"], flush=True)
-    res["all_clips_default"] = metrics(tracks, predict(tracks, C.fit_auto(f3, o3, n_modes=a.modes), 3), ai, gk, nongk, team)
+            print(
+                f"seeded k={k} {tag}", res[f"seeded k={k}, {tag}"]["mean"], flush=True
+            )
+    res["all_clips_default"] = metrics(
+        tracks,
+        predict(tracks, C.fit_auto(f3, o3, n_modes=a.modes), 3),
+        ai,
+        gk,
+        nongk,
+        team,
+    )
     a.out.write_text(json.dumps(res, indent=1, default=float))
 
 

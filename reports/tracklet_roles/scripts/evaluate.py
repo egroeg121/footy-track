@@ -22,8 +22,7 @@ import json
 from pathlib import Path
 
 import numpy as np
-
-from footy_track.identity import roles as R
+import role_rules as R
 
 HERE = Path(__file__).resolve().parent.parent
 DATA = Path("/mnt/storage/footy_data")

@@ -80,7 +80,9 @@ def test_writes_expected_files_and_formats(video, tmp_path):
 
 
 def test_person_only_is_off_by_default_and_roles_come_from_colour(video, tmp_path):
-    default = run_inference(video, tmp_path / "a", FakeDetector(), InferenceConfig(batch_size=4))
+    default = run_inference(
+        video, tmp_path / "a", FakeDetector(), InferenceConfig(batch_size=4)
+    )
     assert "kit_roles" not in default
     out = tmp_path / "b"
     summary = run_inference(

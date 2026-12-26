@@ -35,7 +35,9 @@ def torso_lab(frame, x0, y0, x1, y1, band=(0.18, 0.48), mask_grass=True):
         x0 + int(0.25 * w) : x0 + max(int(0.75 * w), int(0.25 * w) + 1),
     ]
     lab = cv2.cvtColor(torso, cv2.COLOR_BGR2LAB).reshape(-1, 3)
-    if not mask_grass:  # a green kit has the hue of grass: the plain median of the band is safer
+    if (
+        not mask_grass
+    ):  # a green kit has the hue of grass: the plain median of the band is safer
         return np.median(lab, axis=0)
     keep = ~is_grass(cv2.cvtColor(torso, cv2.COLOR_BGR2HSV)).reshape(-1)
     return np.median(lab[keep] if keep.sum() >= 5 else lab, axis=0)
@@ -47,9 +49,15 @@ def grass_share(frame, x0, y0, x1, y1):
 
     def g(a, b, c, d):
         reg = frame[max(b, 0) : min(d, H), max(a, 0) : min(c, W)]
-        return float(is_grass(cv2.cvtColor(reg, cv2.COLOR_BGR2HSV)).mean()) if reg.size else -1.0
+        return (
+            float(is_grass(cv2.cvtColor(reg, cv2.COLOR_BGR2HSV)).mean())
+            if reg.size
+            else -1.0
+        )
 
-    return g(x0 - w, y0 - h // 2, x1 + w, y0), g(x0 - 2 * w, y1 - h // 4, x1 + 2 * w, y1 + h // 4)
+    return g(x0 - w, y0 - h // 2, x1 + w, y0), g(
+        x0 - 2 * w, y1 - h // 4, x1 + 2 * w, y1 + h // 4
+    )
 
 
 def clip_job(path: Path, out_dir: Path) -> None:
@@ -99,7 +107,9 @@ def clip_job(path: Path, out_dir: Path) -> None:
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", type=Path, required=True)
-    ap.add_argument("--shard", default="0/1", help="i/n: this worker takes every n-th clip")
+    ap.add_argument(
+        "--shard", default="0/1", help="i/n: this worker takes every n-th clip"
+    )
     a = ap.parse_args()
     shard, n_shards = map(int, a.shard.split("/"))
     cv2.setNumThreads(2)

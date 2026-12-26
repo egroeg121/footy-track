@@ -3,7 +3,8 @@
 Arsenal v Man City, 162 clips, the 8,973 tracklets with at least 25 detections (1,530,130
 detections). 778 of them mix `player` and `referee`. No detector was trained and no tracklet file
 was changed. Full numbers: [`results.json`](results.json). Code:
-`src/footy_track/identity/roles.py`.
+the segment cuts in
+`src/footy_track/identity/roles.py`, the other rules in [`scripts/role_rules.py`](scripts/role_rules.py).
 
 **The ground truth is AI-verified, not human.** I labelled 210 sampled tracklets from crops and
 whole-frame views ([`ai_labels.csv`](ai_labels.csv)).

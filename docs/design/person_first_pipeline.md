@@ -103,7 +103,7 @@ here is not the same measure as the 9 of 21 above.) With all three signals there
 
 **Role.** Vote the detector's class within each segment. That alone "costs nothing against the raw detector and removes
 its flicker". Then the linesman rule: an official with no grass above the head is on the far touchline (grass share
-below 0.05; the default in `identity/roles.py` on that branch is 0.35, so pass the tuned value). Caveats: the rule was
+below 0.05; the default of `is_linesman` in `reports/tracklet_roles/scripts/role_rules.py` is 0.35, so pass the tuned value). Caveats: the rule was
 added **after** seeing the first results, is **camera and stadium specific**, and was tuned on even clips of the same
 match. A pitch-calibration position would be the sounder rule; it is untested, and calibration is a separate later job
 stage, so a calibrated rule would have to re-run roles and redraw the overlay.
@@ -296,20 +296,21 @@ The evaluations are done; gate numbers are proposals.
 
 ## Person-only now, colour roles (decision 2026-12-21, goalkeepers added 2026-12-23)
 
-Decision: use the person-only route for now. Team, referee **and goalkeeper** come from kit colour alone;
-no retrain, the detector's role classes are not used. Code: `identity/kit_classes.py` (model) and
-`identity/kit_roles.py` (video stage); option `InferenceConfig.person_only` / `run_inference --person-only`
-(default **off**, default behaviour unchanged). Method, numbers, crops: `reports/person_only_roles/README.md`.
+Decision: try the person-only route. Referee **and goalkeeper** come from kit colour alone; no retrain, the detector's
+role classes are not used. Code: `identity/kit_classes.py` (model) and `identity/kit_roles.py` (video stage); option
+`InferenceConfig.person_only` / `run_inference --person-only` / job option `person_only` (default **off**, default
+behaviour unchanged). Method, numbers: `reports/person_only_roles/README.md`.
 
 - **Collapse.** With the option on, the pipeline keeps `person_labels` (player, referee, goalkeeper, linesman;
   coaches and subs stay dropped, as today) as one `person` class and tracks that.
-- **Features.** Median Lab of the non-grass torso, shorts and socks bands, every 5th detection.
-- **Kits.** Two teams by majority; the referee is the big colour mode farthest from both kits; goalkeeper kits
-  are small far-away modes at the edge of play. Optional seeds (a few example tracklets per kit, one click each)
-  add recall and cost precision. A match-wide fit is better than a per-clip fit; the stage accepts a `KitModel`.
-- **Per segment.** Gap and kit-change cuts (`roles.py`); rows are rewritten to `player` (+ `kit_team` 0/1),
-  `referee` or `goalkeeper`; projection treats anything not `referee` as a player, so downstream is unchanged.
-- **Measured (82 of 162 clips, one match, held-out odd clips):** referee P/R .95/.71 (detector .96/.995; the referee
-  proper is found 84%, linesmen 51%, coaches are called referee), goalkeeper recall .80 at about 1% false alarms
-  (the detector has no goalkeeper class), team accuracy .995. Fragile in the number of colour modes (referee
-  recall .27 to .80 over 6 to 20 modes); the referee rule is untested on a second match.
+- **Features.** Median Lab of the non-grass torso, shorts and socks bands, every 5th detection of each gap-free run.
+- **Kits.** Fitted on each clip: two teams by majority; the referee is the big colour mode farthest from both kits;
+  goalkeeper kits are small far-away modes at the edge of play.
+- **Per segment.** Gap and kit-change cuts (`roles.py`); `tags[0]` is rewritten to `player`, `referee` or
+  `goalkeeper`; projection treats anything not `referee` as a player, so downstream is unchanged.
+- **Teams.** Only from `inference/teams.py` (calibrated runs or its backfill), which reads `player` rows, so predicted
+  referees and goalkeepers get no team and do not shape the two team colours.
+- **Measured (one match, 41 held-out clips): not good enough to use for the referee.** As shipped (fit per clip)
+  referee P/R .31/.29 against the detector's .96/1.00, goalkeeper recall .57, team (`teams.py`) .99. A single fit
+  pooled over 82 clips, which the pipeline cannot do yet, reaches .95/.71 and .80; it also changes sharply with the
+  number of colour modes and is untested on a second match.

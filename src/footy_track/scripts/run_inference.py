@@ -56,7 +56,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument(
         "--person-only",
         action="store_true",
-        help="track one 'person' class, then decide player/referee from kit colour (identity/kit_roles.py)",
+        help="track one 'person' class, then decide player/referee/goalkeeper from kit colour (identity/kit_roles.py)",
     )
     ap.add_argument("--track-iou", type=float, default=d.track_iou)
     ap.add_argument("--track-max-age", type=int, default=d.track_max_age)
