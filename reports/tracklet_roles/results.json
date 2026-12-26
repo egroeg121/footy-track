@@ -1,0 +1,6513 @@
+{
+ "params": {
+  "gk_dist": 40.0,
+  "grass": 0.05,
+  "min_run": 15,
+  "window": 10,
+  "threshold": 0.3,
+  "grass_line": 0.05,
+  "grass_kit": 0.05
+ },
+ "n_tracklets": 8973,
+ "n_mixed": 778,
+ "kits_lab_weighted": {
+  "teams": [
+   [
+    88.5,
+    123.0,
+    108.5
+   ],
+   [
+    66.2,
+    150.0,
+    137.0
+   ]
+  ],
+  "referee": [
+   42.0,
+   131.0,
+   129.0
+  ]
+ },
+ "ai_mixed": {
+  "sampled": 80,
+  "with_id_switch": 52,
+  "with_role_change": 46
+ },
+ "ai_switch_by_stratum": {
+  "mixed": [
+   52,
+   80
+  ],
+  "player": [
+   15,
+   50
+  ],
+  "player_rare": [
+   4,
+   30
+  ],
+  "referee": [
+   0,
+   50
+  ]
+ },
+ "switches": {
+  "gap": {
+   "tune": {
+    "hit": 39,
+    "switches": 72,
+    "false_cuts": 82,
+    "clean": 124,
+    "false_on_clean": 52
+   },
+   "report": {
+    "hit": 34,
+    "switches": 54,
+    "false_cuts": 66,
+    "clean": 133,
+    "false_on_clean": 45
+   },
+   "report_human_only": {
+    "hit": 1,
+    "switches": 7,
+    "false_cuts": 32,
+    "clean": 53,
+    "false_on_clean": 23
+   },
+   "report_ai_only": {
+    "hit": 33,
+    "switches": 47,
+    "false_cuts": 34,
+    "clean": 80,
+    "false_on_clean": 22
+   }
+  },
+  "gap+class": {
+   "tune": {
+    "hit": 43,
+    "switches": 72,
+    "false_cuts": 82,
+    "clean": 124,
+    "false_on_clean": 52
+   },
+   "report": {
+    "hit": 36,
+    "switches": 54,
+    "false_cuts": 70,
+    "clean": 133,
+    "false_on_clean": 47
+   },
+   "report_human_only": {
+    "hit": 1,
+    "switches": 7,
+    "false_cuts": 33,
+    "clean": 53,
+    "false_on_clean": 23
+   },
+   "report_ai_only": {
+    "hit": 35,
+    "switches": 47,
+    "false_cuts": 37,
+    "clean": 80,
+    "false_on_clean": 24
+   }
+  },
+  "gap+class+emb": {
+   "tune": {
+    "hit": 52,
+    "switches": 72,
+    "false_cuts": 84,
+    "clean": 124,
+    "false_on_clean": 53
+   },
+   "report": {
+    "hit": 41,
+    "switches": 54,
+    "false_cuts": 71,
+    "clean": 133,
+    "false_on_clean": 48
+   },
+   "report_human_only": {
+    "hit": 4,
+    "switches": 7,
+    "false_cuts": 34,
+    "clean": 53,
+    "false_on_clean": 24
+   },
+   "report_ai_only": {
+    "hit": 37,
+    "switches": 47,
+    "false_cuts": 37,
+    "clean": 80,
+    "false_on_clean": 24
+   }
+  }
+ },
+ "embedding_curve": [
+  {
+   "min_run": 15,
+   "window": 6,
+   "threshold": 0.1,
+   "tune": {
+    "hit": 60,
+    "switches": 72,
+    "false_cuts": 172,
+    "clean": 124,
+    "false_on_clean": 112
+   },
+   "report": {
+    "hit": 46,
+    "switches": 54,
+    "false_cuts": 155,
+    "clean": 133,
+    "false_on_clean": 113
+   }
+  },
+  {
+   "min_run": 15,
+   "window": 6,
+   "threshold": 0.15,
+   "tune": {
+    "hit": 57,
+    "switches": 72,
+    "false_cuts": 102,
+    "clean": 124,
+    "false_on_clean": 60
+   },
+   "report": {
+    "hit": 46,
+    "switches": 54,
+    "false_cuts": 103,
+    "clean": 133,
+    "false_on_clean": 70
+   }
+  },
+  {
+   "min_run": 15,
+   "window": 6,
+   "threshold": 0.2,
+   "tune": {
+    "hit": 54,
+    "switches": 72,
+    "false_cuts": 99,
+    "clean": 124,
+    "false_on_clean": 59
+   },
+   "report": {
+    "hit": 45,
+    "switches": 54,
+    "false_cuts": 90,
+    "clean": 133,
+    "false_on_clean": 61
+   }
+  },
+  {
+   "min_run": 15,
+   "window": 6,
+   "threshold": 0.3,
+   "tune": {
+    "hit": 51,
+    "switches": 72,
+    "false_cuts": 88,
+    "clean": 124,
+    "false_on_clean": 55
+   },
+   "report": {
+    "hit": 41,
+    "switches": 54,
+    "false_cuts": 76,
+    "clean": 133,
+    "false_on_clean": 50
+   }
+  },
+  {
+   "min_run": 15,
+   "window": 6,
+   "threshold": 0.4,
+   "tune": {
+    "hit": 47,
+    "switches": 72,
+    "false_cuts": 85,
+    "clean": 124,
+    "false_on_clean": 52
+   },
+   "report": {
+    "hit": 39,
+    "switches": 54,
+    "false_cuts": 71,
+    "clean": 133,
+    "false_on_clean": 48
+   }
+  },
+  {
+   "min_run": 15,
+   "window": 6,
+   "threshold": 0.5,
+   "tune": {
+    "hit": 43,
+    "switches": 72,
+    "false_cuts": 82,
+    "clean": 124,
+    "false_on_clean": 52
+   },
+   "report": {
+    "hit": 37,
+    "switches": 54,
+    "false_cuts": 70,
+    "clean": 133,
+    "false_on_clean": 47
+   }
+  },
+  {
+   "min_run": 15,
+   "window": 10,
+   "threshold": 0.1,
+   "tune": {
+    "hit": 54,
+    "switches": 72,
+    "false_cuts": 136,
+    "clean": 124,
+    "false_on_clean": 87
+   },
+   "report": {
+    "hit": 42,
+    "switches": 54,
+    "false_cuts": 116,
+    "clean": 133,
+    "false_on_clean": 78
+   }
+  },
+  {
+   "min_run": 15,
+   "window": 10,
+   "threshold": 0.15,
+   "tune": {
+    "hit": 54,
+    "switches": 72,
+    "false_cuts": 100,
+    "clean": 124,
+    "false_on_clean": 61
+   },
+   "report": {
+    "hit": 42,
+    "switches": 54,
+    "false_cuts": 81,
+    "clean": 133,
+    "false_on_clean": 57
+   }
+  },
+  {
+   "min_run": 15,
+   "window": 10,
+   "threshold": 0.2,
+   "tune": {
+    "hit": 53,
+    "switches": 72,
+    "false_cuts": 89,
+    "clean": 124,
+    "false_on_clean": 56
+   },
+   "report": {
+    "hit": 42,
+    "switches": 54,
+    "false_cuts": 75,
+    "clean": 133,
+    "false_on_clean": 51
+   }
+  },
+  {
+   "min_run": 15,
+   "window": 10,
+   "threshold": 0.3,
+   "tune": {
+    "hit": 52,
+    "switches": 72,
+    "false_cuts": 84,
+    "clean": 124,
+    "false_on_clean": 53
+   },
+   "report": {
+    "hit": 41,
+    "switches": 54,
+    "false_cuts": 71,
+    "clean": 133,
+    "false_on_clean": 48
+   }
+  },
+  {
+   "min_run": 15,
+   "window": 10,
+   "threshold": 0.4,
+   "tune": {
+    "hit": 47,
+    "switches": 72,
+    "false_cuts": 82,
+    "clean": 124,
+    "false_on_clean": 52
+   },
+   "report": {
+    "hit": 39,
+    "switches": 54,
+    "false_cuts": 70,
+    "clean": 133,
+    "false_on_clean": 47
+   }
+  },
+  {
+   "min_run": 15,
+   "window": 10,
+   "threshold": 0.5,
+   "tune": {
+    "hit": 44,
+    "switches": 72,
+    "false_cuts": 82,
+    "clean": 124,
+    "false_on_clean": 52
+   },
+   "report": {
+    "hit": 37,
+    "switches": 54,
+    "false_cuts": 70,
+    "clean": 133,
+    "false_on_clean": 47
+   }
+  },
+  {
+   "min_run": 15,
+   "window": 16,
+   "threshold": 0.1,
+   "tune": {
+    "hit": 50,
+    "switches": 72,
+    "false_cuts": 118,
+    "clean": 124,
+    "false_on_clean": 71
+   },
+   "report": {
+    "hit": 41,
+    "switches": 54,
+    "false_cuts": 96,
+    "clean": 133,
+    "false_on_clean": 65
+   }
+  },
+  {
+   "min_run": 15,
+   "window": 16,
+   "threshold": 0.15,
+   "tune": {
+    "hit": 50,
+    "switches": 72,
+    "false_cuts": 100,
+    "clean": 124,
+    "false_on_clean": 61
+   },
+   "report": {
+    "hit": 41,
+    "switches": 54,
+    "false_cuts": 81,
+    "clean": 133,
+    "false_on_clean": 55
+   }
+  },
+  {
+   "min_run": 15,
+   "window": 16,
+   "threshold": 0.2,
+   "tune": {
+    "hit": 50,
+    "switches": 72,
+    "false_cuts": 90,
+    "clean": 124,
+    "false_on_clean": 56
+   },
+   "report": {
+    "hit": 41,
+    "switches": 54,
+    "false_cuts": 75,
+    "clean": 133,
+    "false_on_clean": 51
+   }
+  },
+  {
+   "min_run": 15,
+   "window": 16,
+   "threshold": 0.3,
+   "tune": {
+    "hit": 46,
+    "switches": 72,
+    "false_cuts": 84,
+    "clean": 124,
+    "false_on_clean": 53
+   },
+   "report": {
+    "hit": 40,
+    "switches": 54,
+    "false_cuts": 70,
+    "clean": 133,
+    "false_on_clean": 47
+   }
+  },
+  {
+   "min_run": 15,
+   "window": 16,
+   "threshold": 0.4,
+   "tune": {
+    "hit": 44,
+    "switches": 72,
+    "false_cuts": 82,
+    "clean": 124,
+    "false_on_clean": 52
+   },
+   "report": {
+    "hit": 39,
+    "switches": 54,
+    "false_cuts": 70,
+    "clean": 133,
+    "false_on_clean": 47
+   }
+  },
+  {
+   "min_run": 15,
+   "window": 16,
+   "threshold": 0.5,
+   "tune": {
+    "hit": 43,
+    "switches": 72,
+    "false_cuts": 82,
+    "clean": 124,
+    "false_on_clean": 52
+   },
+   "report": {
+    "hit": 37,
+    "switches": 54,
+    "false_cuts": 70,
+    "clean": 133,
+    "false_on_clean": 47
+   }
+  }
+ ],
+ "ai_report_half": {
+  "frame/whole": {
+   "n_tracklets": 112,
+   "tracklets_right_unweighted": 83,
+   "detection_accuracy_weighted": 0.9551,
+   "fine": {
+    "player": {
+     "truth_tracklets": 76,
+     "predicted_tracklets": 82,
+     "precision": 0.986,
+     "precision_ci": [
+      0.951,
+      1.0
+     ],
+     "recall": 0.999,
+     "recall_ci": [
+      0.998,
+      1.0
+     ]
+    },
+    "goalkeeper": {
+     "truth_tracklets": 1,
+     "predicted_tracklets": 0,
+     "precision": null,
+     "precision_ci": null,
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    },
+    "referee": {
+     "truth_tracklets": 30,
+     "predicted_tracklets": 66,
+     "precision": 0.5,
+     "precision_ci": [
+      0.323,
+      0.683
+     ],
+     "recall": 0.992,
+     "recall_ci": [
+      0.976,
+      1.0
+     ]
+    },
+    "linesman": {
+     "truth_tracklets": 25,
+     "predicted_tracklets": 0,
+     "precision": null,
+     "precision_ci": null,
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    },
+    "coach": {
+     "truth_tracklets": 4,
+     "predicted_tracklets": 0,
+     "precision": null,
+     "precision_ci": null,
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    }
+   },
+   "coarse": {
+    "player": {
+     "truth_tracklets": 76,
+     "predicted_tracklets": 82,
+     "precision": 0.999,
+     "precision_ci": [
+      0.997,
+      1.0
+     ],
+     "recall": 0.999,
+     "recall_ci": [
+      0.998,
+      1.0
+     ]
+    },
+    "referee": {
+     "truth_tracklets": 55,
+     "predicted_tracklets": 66,
+     "precision": 0.973,
+     "precision_ci": [
+      0.937,
+      0.995
+     ],
+     "recall": 0.995,
+     "recall_ci": [
+      0.986,
+      0.999
+     ]
+    },
+    "coach": {
+     "truth_tracklets": 4,
+     "predicted_tracklets": 0,
+     "precision": null,
+     "precision_ci": null,
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    }
+   }
+  },
+  "vote/whole": {
+   "n_tracklets": 112,
+   "tracklets_right_unweighted": 83,
+   "detection_accuracy_weighted": 0.9482,
+   "fine": {
+    "player": {
+     "truth_tracklets": 76,
+     "predicted_tracklets": 66,
+     "precision": 0.985,
+     "precision_ci": [
+      0.949,
+      0.999
+     ],
+     "recall": 0.992,
+     "recall_ci": [
+      0.984,
+      0.997
+     ]
+    },
+    "goalkeeper": {
+     "truth_tracklets": 1,
+     "predicted_tracklets": 0,
+     "precision": null,
+     "precision_ci": null,
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    },
+    "referee": {
+     "truth_tracklets": 30,
+     "predicted_tracklets": 46,
+     "precision": 0.453,
+     "precision_ci": [
+      0.289,
+      0.619
+     ],
+     "recall": 0.981,
+     "recall_ci": [
+      0.952,
+      0.996
+     ]
+    },
+    "linesman": {
+     "truth_tracklets": 25,
+     "predicted_tracklets": 0,
+     "precision": null,
+     "precision_ci": null,
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    },
+    "coach": {
+     "truth_tracklets": 4,
+     "predicted_tracklets": 0,
+     "precision": null,
+     "precision_ci": null,
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    }
+   },
+   "coarse": {
+    "player": {
+     "truth_tracklets": 76,
+     "predicted_tracklets": 66,
+     "precision": 0.998,
+     "precision_ci": [
+      0.996,
+      0.999
+     ],
+     "recall": 0.992,
+     "recall_ci": [
+      0.985,
+      0.997
+     ]
+    },
+    "referee": {
+     "truth_tracklets": 55,
+     "predicted_tracklets": 46,
+     "precision": 0.881,
+     "precision_ci": [
+      0.812,
+      0.947
+     ],
+     "recall": 0.985,
+     "recall_ci": [
+      0.967,
+      0.996
+     ]
+    },
+    "coach": {
+     "truth_tracklets": 4,
+     "predicted_tracklets": 0,
+     "precision": null,
+     "precision_ci": null,
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    }
+   }
+  },
+  "vote/gap": {
+   "n_tracklets": 112,
+   "tracklets_right_unweighted": 83,
+   "detection_accuracy_weighted": 0.9531,
+   "fine": {
+    "player": {
+     "truth_tracklets": 76,
+     "predicted_tracklets": 75,
+     "precision": 0.986,
+     "precision_ci": [
+      0.951,
+      1.0
+     ],
+     "recall": 0.997,
+     "recall_ci": [
+      0.992,
+      1.0
+     ]
+    },
+    "goalkeeper": {
+     "truth_tracklets": 1,
+     "predicted_tracklets": 0,
+     "precision": null,
+     "precision_ci": null,
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    },
+    "referee": {
+     "truth_tracklets": 30,
+     "predicted_tracklets": 58,
+     "precision": 0.485,
+     "precision_ci": [
+      0.316,
+      0.656
+     ],
+     "recall": 0.999,
+     "recall_ci": [
+      0.997,
+      1.0
+     ]
+    },
+    "linesman": {
+     "truth_tracklets": 25,
+     "predicted_tracklets": 0,
+     "precision": null,
+     "precision_ci": null,
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    },
+    "coach": {
+     "truth_tracklets": 4,
+     "predicted_tracklets": 0,
+     "precision": null,
+     "precision_ci": null,
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    }
+   },
+   "coarse": {
+    "player": {
+     "truth_tracklets": 76,
+     "predicted_tracklets": 75,
+     "precision": 0.999,
+     "precision_ci": [
+      0.997,
+      1.0
+     ],
+     "recall": 0.997,
+     "recall_ci": [
+      0.992,
+      1.0
+     ]
+    },
+    "referee": {
+     "truth_tracklets": 55,
+     "predicted_tracklets": 58,
+     "precision": 0.941,
+     "precision_ci": [
+      0.883,
+      0.987
+     ],
+     "recall": 1.0,
+     "recall_ci": [
+      0.998,
+      1.0
+     ]
+    },
+    "coach": {
+     "truth_tracklets": 4,
+     "predicted_tracklets": 0,
+     "precision": null,
+     "precision_ci": null,
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    }
+   }
+  },
+  "vote/gap+class": {
+   "n_tracklets": 112,
+   "tracklets_right_unweighted": 83,
+   "detection_accuracy_weighted": 0.9554,
+   "fine": {
+    "player": {
+     "truth_tracklets": 76,
+     "predicted_tracklets": 79,
+     "precision": 0.986,
+     "precision_ci": [
+      0.951,
+      1.0
+     ],
+     "recall": 0.999,
+     "recall_ci": [
+      0.998,
+      1.0
+     ]
+    },
+    "goalkeeper": {
+     "truth_tracklets": 1,
+     "predicted_tracklets": 0,
+     "precision": null,
+     "precision_ci": null,
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    },
+    "referee": {
+     "truth_tracklets": 30,
+     "predicted_tracklets": 58,
+     "precision": 0.502,
+     "precision_ci": [
+      0.324,
+      0.689
+     ],
+     "recall": 0.995,
+     "recall_ci": [
+      0.985,
+      1.0
+     ]
+    },
+    "linesman": {
+     "truth_tracklets": 25,
+     "predicted_tracklets": 0,
+     "precision": null,
+     "precision_ci": null,
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    },
+    "coach": {
+     "truth_tracklets": 4,
+     "predicted_tracklets": 0,
+     "precision": null,
+     "precision_ci": null,
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    }
+   },
+   "coarse": {
+    "player": {
+     "truth_tracklets": 76,
+     "predicted_tracklets": 79,
+     "precision": 0.999,
+     "precision_ci": [
+      0.997,
+      1.0
+     ],
+     "recall": 0.999,
+     "recall_ci": [
+      0.998,
+      1.0
+     ]
+    },
+    "referee": {
+     "truth_tracklets": 55,
+     "predicted_tracklets": 58,
+     "precision": 0.976,
+     "precision_ci": [
+      0.939,
+      1.0
+     ],
+     "recall": 0.997,
+     "recall_ci": [
+      0.992,
+      1.0
+     ]
+    },
+    "coach": {
+     "truth_tracklets": 4,
+     "predicted_tracklets": 0,
+     "precision": null,
+     "precision_ci": null,
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    }
+   }
+  },
+  "vote/gap+class+emb": {
+   "n_tracklets": 112,
+   "tracklets_right_unweighted": 83,
+   "detection_accuracy_weighted": 0.9554,
+   "fine": {
+    "player": {
+     "truth_tracklets": 76,
+     "predicted_tracklets": 79,
+     "precision": 0.986,
+     "precision_ci": [
+      0.951,
+      1.0
+     ],
+     "recall": 0.999,
+     "recall_ci": [
+      0.998,
+      1.0
+     ]
+    },
+    "goalkeeper": {
+     "truth_tracklets": 1,
+     "predicted_tracklets": 0,
+     "precision": null,
+     "precision_ci": null,
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    },
+    "referee": {
+     "truth_tracklets": 30,
+     "predicted_tracklets": 58,
+     "precision": 0.502,
+     "precision_ci": [
+      0.324,
+      0.689
+     ],
+     "recall": 0.995,
+     "recall_ci": [
+      0.985,
+      1.0
+     ]
+    },
+    "linesman": {
+     "truth_tracklets": 25,
+     "predicted_tracklets": 0,
+     "precision": null,
+     "precision_ci": null,
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    },
+    "coach": {
+     "truth_tracklets": 4,
+     "predicted_tracklets": 0,
+     "precision": null,
+     "precision_ci": null,
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    }
+   },
+   "coarse": {
+    "player": {
+     "truth_tracklets": 76,
+     "predicted_tracklets": 79,
+     "precision": 0.999,
+     "precision_ci": [
+      0.997,
+      1.0
+     ],
+     "recall": 0.999,
+     "recall_ci": [
+      0.998,
+      1.0
+     ]
+    },
+    "referee": {
+     "truth_tracklets": 55,
+     "predicted_tracklets": 58,
+     "precision": 0.976,
+     "precision_ci": [
+      0.939,
+      1.0
+     ],
+     "recall": 0.997,
+     "recall_ci": [
+      0.992,
+      1.0
+     ]
+    },
+    "coach": {
+     "truth_tracklets": 4,
+     "predicted_tracklets": 0,
+     "precision": null,
+     "precision_ci": null,
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    }
+   }
+  },
+  "prt/whole": {
+   "n_tracklets": 112,
+   "tracklets_right_unweighted": 54,
+   "detection_accuracy_weighted": 0.916,
+   "fine": {
+    "player": {
+     "truth_tracklets": 76,
+     "predicted_tracklets": 86,
+     "precision": 0.951,
+     "precision_ci": [
+      0.922,
+      0.972
+     ],
+     "recall": 0.991,
+     "recall_ci": [
+      0.984,
+      0.995
+     ]
+    },
+    "goalkeeper": {
+     "truth_tracklets": 1,
+     "predicted_tracklets": 16,
+     "precision": 0.0,
+     "precision_ci": [
+      0.0,
+      0.0
+     ],
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    },
+    "referee": {
+     "truth_tracklets": 30,
+     "predicted_tracklets": 8,
+     "precision": 0.0,
+     "precision_ci": [
+      0.0,
+      0.0
+     ],
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    },
+    "linesman": {
+     "truth_tracklets": 25,
+     "predicted_tracklets": 0,
+     "precision": null,
+     "precision_ci": null,
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    },
+    "coach": {
+     "truth_tracklets": 4,
+     "predicted_tracklets": 2,
+     "precision": 0.182,
+     "precision_ci": [
+      0.0,
+      1.0
+     ],
+     "recall": 0.191,
+     "recall_ci": [
+      0.0,
+      1.0
+     ]
+    }
+   },
+   "coarse": {
+    "player": {
+     "truth_tracklets": 76,
+     "predicted_tracklets": 102,
+     "precision": 0.942,
+     "precision_ci": [
+      0.909,
+      0.966
+     ],
+     "recall": 0.987,
+     "recall_ci": [
+      0.951,
+      1.0
+     ]
+    },
+    "referee": {
+     "truth_tracklets": 55,
+     "predicted_tracklets": 8,
+     "precision": 0.287,
+     "precision_ci": [
+      0.08,
+      1.0
+     ],
+     "recall": 0.081,
+     "recall_ci": [
+      0.027,
+      0.16
+     ]
+    },
+    "coach": {
+     "truth_tracklets": 4,
+     "predicted_tracklets": 2,
+     "precision": 0.182,
+     "precision_ci": [
+      0.0,
+      1.0
+     ],
+     "recall": 0.191,
+     "recall_ci": [
+      0.0,
+      1.0
+     ]
+    }
+   }
+  },
+  "prt/gap": {
+   "n_tracklets": 112,
+   "tracklets_right_unweighted": 54,
+   "detection_accuracy_weighted": 0.9163,
+   "fine": {
+    "player": {
+     "truth_tracklets": 76,
+     "predicted_tracklets": 88,
+     "precision": 0.952,
+     "precision_ci": [
+      0.923,
+      0.972
+     ],
+     "recall": 0.991,
+     "recall_ci": [
+      0.984,
+      0.995
+     ]
+    },
+    "goalkeeper": {
+     "truth_tracklets": 1,
+     "predicted_tracklets": 19,
+     "precision": 0.0,
+     "precision_ci": [
+      0.0,
+      0.0
+     ],
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    },
+    "referee": {
+     "truth_tracklets": 30,
+     "predicted_tracklets": 11,
+     "precision": 0.015,
+     "precision_ci": [
+      0.0,
+      0.148
+     ],
+     "recall": 0.008,
+     "recall_ci": [
+      0.0,
+      0.032
+     ]
+    },
+    "linesman": {
+     "truth_tracklets": 25,
+     "predicted_tracklets": 0,
+     "precision": null,
+     "precision_ci": null,
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    },
+    "coach": {
+     "truth_tracklets": 4,
+     "predicted_tracklets": 3,
+     "precision": 0.181,
+     "precision_ci": [
+      0.0,
+      1.0
+     ],
+     "recall": 0.191,
+     "recall_ci": [
+      0.0,
+      1.0
+     ]
+    }
+   },
+   "coarse": {
+    "player": {
+     "truth_tracklets": 76,
+     "predicted_tracklets": 103,
+     "precision": 0.943,
+     "precision_ci": [
+      0.91,
+      0.967
+     ],
+     "recall": 0.987,
+     "recall_ci": [
+      0.952,
+      1.0
+     ]
+    },
+    "referee": {
+     "truth_tracklets": 55,
+     "predicted_tracklets": 11,
+     "precision": 0.3,
+     "precision_ci": [
+      0.086,
+      1.0
+     ],
+     "recall": 0.086,
+     "recall_ci": [
+      0.032,
+      0.168
+     ]
+    },
+    "coach": {
+     "truth_tracklets": 4,
+     "predicted_tracklets": 3,
+     "precision": 0.181,
+     "precision_ci": [
+      0.0,
+      1.0
+     ],
+     "recall": 0.191,
+     "recall_ci": [
+      0.0,
+      1.0
+     ]
+    }
+   }
+  },
+  "prt/gap+class": {
+   "n_tracklets": 112,
+   "tracklets_right_unweighted": 54,
+   "detection_accuracy_weighted": 0.9156,
+   "fine": {
+    "player": {
+     "truth_tracklets": 76,
+     "predicted_tracklets": 88,
+     "precision": 0.952,
+     "precision_ci": [
+      0.923,
+      0.972
+     ],
+     "recall": 0.99,
+     "recall_ci": [
+      0.983,
+      0.994
+     ]
+    },
+    "goalkeeper": {
+     "truth_tracklets": 1,
+     "predicted_tracklets": 20,
+     "precision": 0.0,
+     "precision_ci": [
+      0.0,
+      0.0
+     ],
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    },
+    "referee": {
+     "truth_tracklets": 30,
+     "predicted_tracklets": 11,
+     "precision": 0.015,
+     "precision_ci": [
+      0.0,
+      0.148
+     ],
+     "recall": 0.008,
+     "recall_ci": [
+      0.0,
+      0.032
+     ]
+    },
+    "linesman": {
+     "truth_tracklets": 25,
+     "predicted_tracklets": 0,
+     "precision": null,
+     "precision_ci": null,
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    },
+    "coach": {
+     "truth_tracklets": 4,
+     "predicted_tracklets": 3,
+     "precision": 0.181,
+     "precision_ci": [
+      0.0,
+      1.0
+     ],
+     "recall": 0.191,
+     "recall_ci": [
+      0.0,
+      1.0
+     ]
+    }
+   },
+   "coarse": {
+    "player": {
+     "truth_tracklets": 76,
+     "predicted_tracklets": 103,
+     "precision": 0.943,
+     "precision_ci": [
+      0.91,
+      0.967
+     ],
+     "recall": 0.987,
+     "recall_ci": [
+      0.952,
+      1.0
+     ]
+    },
+    "referee": {
+     "truth_tracklets": 55,
+     "predicted_tracklets": 11,
+     "precision": 0.3,
+     "precision_ci": [
+      0.086,
+      1.0
+     ],
+     "recall": 0.086,
+     "recall_ci": [
+      0.032,
+      0.168
+     ]
+    },
+    "coach": {
+     "truth_tracklets": 4,
+     "predicted_tracklets": 3,
+     "precision": 0.181,
+     "precision_ci": [
+      0.0,
+      1.0
+     ],
+     "recall": 0.191,
+     "recall_ci": [
+      0.0,
+      1.0
+     ]
+    }
+   }
+  },
+  "prt/gap+class+emb": {
+   "n_tracklets": 112,
+   "tracklets_right_unweighted": 54,
+   "detection_accuracy_weighted": 0.9156,
+   "fine": {
+    "player": {
+     "truth_tracklets": 76,
+     "predicted_tracklets": 88,
+     "precision": 0.952,
+     "precision_ci": [
+      0.923,
+      0.972
+     ],
+     "recall": 0.99,
+     "recall_ci": [
+      0.983,
+      0.994
+     ]
+    },
+    "goalkeeper": {
+     "truth_tracklets": 1,
+     "predicted_tracklets": 20,
+     "precision": 0.0,
+     "precision_ci": [
+      0.0,
+      0.0
+     ],
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    },
+    "referee": {
+     "truth_tracklets": 30,
+     "predicted_tracklets": 11,
+     "precision": 0.015,
+     "precision_ci": [
+      0.0,
+      0.148
+     ],
+     "recall": 0.008,
+     "recall_ci": [
+      0.0,
+      0.032
+     ]
+    },
+    "linesman": {
+     "truth_tracklets": 25,
+     "predicted_tracklets": 0,
+     "precision": null,
+     "precision_ci": null,
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    },
+    "coach": {
+     "truth_tracklets": 4,
+     "predicted_tracklets": 3,
+     "precision": 0.181,
+     "precision_ci": [
+      0.0,
+      1.0
+     ],
+     "recall": 0.191,
+     "recall_ci": [
+      0.0,
+      1.0
+     ]
+    }
+   },
+   "coarse": {
+    "player": {
+     "truth_tracklets": 76,
+     "predicted_tracklets": 103,
+     "precision": 0.943,
+     "precision_ci": [
+      0.91,
+      0.967
+     ],
+     "recall": 0.987,
+     "recall_ci": [
+      0.952,
+      1.0
+     ]
+    },
+    "referee": {
+     "truth_tracklets": 55,
+     "predicted_tracklets": 11,
+     "precision": 0.3,
+     "precision_ci": [
+      0.086,
+      1.0
+     ],
+     "recall": 0.086,
+     "recall_ci": [
+      0.032,
+      0.168
+     ]
+    },
+    "coach": {
+     "truth_tracklets": 4,
+     "predicted_tracklets": 3,
+     "precision": 0.181,
+     "precision_ci": [
+      0.0,
+      1.0
+     ],
+     "recall": 0.191,
+     "recall_ci": [
+      0.0,
+      1.0
+     ]
+    }
+   }
+  },
+  "combo/whole": {
+   "n_tracklets": 112,
+   "tracklets_right_unweighted": 95,
+   "detection_accuracy_weighted": 0.9604,
+   "fine": {
+    "player": {
+     "truth_tracklets": 76,
+     "predicted_tracklets": 77,
+     "precision": 0.965,
+     "precision_ci": [
+      0.923,
+      0.99
+     ],
+     "recall": 0.996,
+     "recall_ci": [
+      0.989,
+      1.0
+     ]
+    },
+    "goalkeeper": {
+     "truth_tracklets": 1,
+     "predicted_tracklets": 1,
+     "precision": 0.0,
+     "precision_ci": [
+      0.0,
+      0.0
+     ],
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    },
+    "referee": {
+     "truth_tracklets": 30,
+     "predicted_tracklets": 18,
+     "precision": 0.805,
+     "precision_ci": [
+      0.684,
+      0.928
+     ],
+     "recall": 0.733,
+     "recall_ci": [
+      0.492,
+      0.937
+     ]
+    },
+    "linesman": {
+     "truth_tracklets": 25,
+     "predicted_tracklets": 16,
+     "precision": 1.0,
+     "precision_ci": [
+      1.0,
+      1.0
+     ],
+     "recall": 0.562,
+     "recall_ci": [
+      0.275,
+      0.889
+     ]
+    },
+    "coach": {
+     "truth_tracklets": 4,
+     "predicted_tracklets": 0,
+     "precision": null,
+     "precision_ci": null,
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    }
+   },
+   "coarse": {
+    "player": {
+     "truth_tracklets": 76,
+     "predicted_tracklets": 78,
+     "precision": 0.977,
+     "precision_ci": [
+      0.957,
+      0.991
+     ],
+     "recall": 0.996,
+     "recall_ci": [
+      0.99,
+      1.0
+     ]
+    },
+    "referee": {
+     "truth_tracklets": 55,
+     "predicted_tracklets": 34,
+     "precision": 0.904,
+     "precision_ci": [
+      0.819,
+      0.981
+     ],
+     "recall": 0.671,
+     "recall_ci": [
+      0.478,
+      0.86
+     ]
+    },
+    "coach": {
+     "truth_tracklets": 4,
+     "predicted_tracklets": 0,
+     "precision": null,
+     "precision_ci": null,
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    }
+   }
+  },
+  "combo/gap": {
+   "n_tracklets": 112,
+   "tracklets_right_unweighted": 99,
+   "detection_accuracy_weighted": 0.9681,
+   "fine": {
+    "player": {
+     "truth_tracklets": 76,
+     "predicted_tracklets": 82,
+     "precision": 0.971,
+     "precision_ci": [
+      0.93,
+      0.994
+     ],
+     "recall": 0.998,
+     "recall_ci": [
+      0.994,
+      1.0
+     ]
+    },
+    "goalkeeper": {
+     "truth_tracklets": 1,
+     "predicted_tracklets": 2,
+     "precision": 0.0,
+     "precision_ci": [
+      0.0,
+      0.0
+     ],
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    },
+    "referee": {
+     "truth_tracklets": 30,
+     "predicted_tracklets": 30,
+     "precision": 0.889,
+     "precision_ci": [
+      0.774,
+      0.981
+     ],
+     "recall": 0.848,
+     "recall_ci": [
+      0.629,
+      0.998
+     ]
+    },
+    "linesman": {
+     "truth_tracklets": 25,
+     "predicted_tracklets": 18,
+     "precision": 1.0,
+     "precision_ci": [
+      1.0,
+      1.0
+     ],
+     "recall": 0.617,
+     "recall_ci": [
+      0.319,
+      0.942
+     ]
+    },
+    "coach": {
+     "truth_tracklets": 4,
+     "predicted_tracklets": 0,
+     "precision": null,
+     "precision_ci": null,
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    }
+   },
+   "coarse": {
+    "player": {
+     "truth_tracklets": 76,
+     "predicted_tracklets": 83,
+     "precision": 0.983,
+     "precision_ci": [
+      0.965,
+      0.995
+     ],
+     "recall": 0.998,
+     "recall_ci": [
+      0.994,
+      1.0
+     ]
+    },
+    "referee": {
+     "truth_tracklets": 55,
+     "predicted_tracklets": 48,
+     "precision": 0.957,
+     "precision_ci": [
+      0.893,
+      1.0
+     ],
+     "recall": 0.757,
+     "recall_ci": [
+      0.568,
+      0.937
+     ]
+    },
+    "coach": {
+     "truth_tracklets": 4,
+     "predicted_tracklets": 0,
+     "precision": null,
+     "precision_ci": null,
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    }
+   }
+  },
+  "combo/gap+class": {
+   "n_tracklets": 112,
+   "tracklets_right_unweighted": 100,
+   "detection_accuracy_weighted": 0.9727,
+   "fine": {
+    "player": {
+     "truth_tracklets": 76,
+     "predicted_tracklets": 84,
+     "precision": 0.974,
+     "precision_ci": [
+      0.933,
+      0.995
+     ],
+     "recall": 1.0,
+     "recall_ci": [
+      0.999,
+      1.0
+     ]
+    },
+    "goalkeeper": {
+     "truth_tracklets": 1,
+     "predicted_tracklets": 2,
+     "precision": 0.0,
+     "precision_ci": [
+      0.0,
+      0.0
+     ],
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    },
+    "referee": {
+     "truth_tracklets": 30,
+     "predicted_tracklets": 31,
+     "precision": 0.942,
+     "precision_ci": [
+      0.847,
+      0.991
+     ],
+     "recall": 0.943,
+     "recall_ci": [
+      0.849,
+      0.998
+     ]
+    },
+    "linesman": {
+     "truth_tracklets": 25,
+     "predicted_tracklets": 18,
+     "precision": 1.0,
+     "precision_ci": [
+      1.0,
+      1.0
+     ],
+     "recall": 0.617,
+     "recall_ci": [
+      0.319,
+      0.942
+     ]
+    },
+    "coach": {
+     "truth_tracklets": 4,
+     "predicted_tracklets": 0,
+     "precision": null,
+     "precision_ci": null,
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    }
+   },
+   "coarse": {
+    "player": {
+     "truth_tracklets": 76,
+     "predicted_tracklets": 85,
+     "precision": 0.986,
+     "precision_ci": [
+      0.969,
+      0.997
+     ],
+     "recall": 1.0,
+     "recall_ci": [
+      1.0,
+      1.0
+     ]
+    },
+    "referee": {
+     "truth_tracklets": 55,
+     "predicted_tracklets": 49,
+     "precision": 0.988,
+     "precision_ci": [
+      0.967,
+      1.0
+     ],
+     "recall": 0.806,
+     "recall_ci": [
+      0.616,
+      0.967
+     ]
+    },
+    "coach": {
+     "truth_tracklets": 4,
+     "predicted_tracklets": 0,
+     "precision": null,
+     "precision_ci": null,
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    }
+   }
+  },
+  "combo/gap+class+emb": {
+   "n_tracklets": 112,
+   "tracklets_right_unweighted": 100,
+   "detection_accuracy_weighted": 0.9727,
+   "fine": {
+    "player": {
+     "truth_tracklets": 76,
+     "predicted_tracklets": 84,
+     "precision": 0.974,
+     "precision_ci": [
+      0.933,
+      0.995
+     ],
+     "recall": 1.0,
+     "recall_ci": [
+      0.999,
+      1.0
+     ]
+    },
+    "goalkeeper": {
+     "truth_tracklets": 1,
+     "predicted_tracklets": 2,
+     "precision": 0.0,
+     "precision_ci": [
+      0.0,
+      0.0
+     ],
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    },
+    "referee": {
+     "truth_tracklets": 30,
+     "predicted_tracklets": 31,
+     "precision": 0.942,
+     "precision_ci": [
+      0.847,
+      0.991
+     ],
+     "recall": 0.943,
+     "recall_ci": [
+      0.849,
+      0.998
+     ]
+    },
+    "linesman": {
+     "truth_tracklets": 25,
+     "predicted_tracklets": 18,
+     "precision": 1.0,
+     "precision_ci": [
+      1.0,
+      1.0
+     ],
+     "recall": 0.617,
+     "recall_ci": [
+      0.319,
+      0.942
+     ]
+    },
+    "coach": {
+     "truth_tracklets": 4,
+     "predicted_tracklets": 0,
+     "precision": null,
+     "precision_ci": null,
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    }
+   },
+   "coarse": {
+    "player": {
+     "truth_tracklets": 76,
+     "predicted_tracklets": 85,
+     "precision": 0.986,
+     "precision_ci": [
+      0.969,
+      0.997
+     ],
+     "recall": 1.0,
+     "recall_ci": [
+      1.0,
+      1.0
+     ]
+    },
+    "referee": {
+     "truth_tracklets": 55,
+     "predicted_tracklets": 49,
+     "precision": 0.988,
+     "precision_ci": [
+      0.967,
+      1.0
+     ],
+     "recall": 0.806,
+     "recall_ci": [
+      0.616,
+      0.967
+     ]
+    },
+    "coach": {
+     "truth_tracklets": 4,
+     "predicted_tracklets": 0,
+     "precision": null,
+     "precision_ci": null,
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    }
+   }
+  },
+  "line/whole": {
+   "n_tracklets": 112,
+   "tracklets_right_unweighted": 104,
+   "detection_accuracy_weighted": 0.9766,
+   "fine": {
+    "player": {
+     "truth_tracklets": 76,
+     "predicted_tracklets": 66,
+     "precision": 0.985,
+     "precision_ci": [
+      0.949,
+      0.999
+     ],
+     "recall": 0.992,
+     "recall_ci": [
+      0.984,
+      0.997
+     ]
+    },
+    "goalkeeper": {
+     "truth_tracklets": 1,
+     "predicted_tracklets": 0,
+     "precision": null,
+     "precision_ci": null,
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    },
+    "referee": {
+     "truth_tracklets": 30,
+     "predicted_tracklets": 25,
+     "precision": 0.795,
+     "precision_ci": [
+      0.685,
+      0.896
+     ],
+     "recall": 0.981,
+     "recall_ci": [
+      0.952,
+      0.996
+     ]
+    },
+    "linesman": {
+     "truth_tracklets": 25,
+     "predicted_tracklets": 21,
+     "precision": 0.952,
+     "precision_ci": [
+      0.854,
+      1.0
+     ],
+     "recall": 0.947,
+     "recall_ci": [
+      0.848,
+      0.999
+     ]
+    },
+    "coach": {
+     "truth_tracklets": 4,
+     "predicted_tracklets": 0,
+     "precision": null,
+     "precision_ci": null,
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    }
+   },
+   "coarse": {
+    "player": {
+     "truth_tracklets": 76,
+     "predicted_tracklets": 66,
+     "precision": 0.998,
+     "precision_ci": [
+      0.996,
+      0.999
+     ],
+     "recall": 0.992,
+     "recall_ci": [
+      0.985,
+      0.997
+     ]
+    },
+    "referee": {
+     "truth_tracklets": 55,
+     "predicted_tracklets": 46,
+     "precision": 0.881,
+     "precision_ci": [
+      0.812,
+      0.947
+     ],
+     "recall": 0.985,
+     "recall_ci": [
+      0.967,
+      0.996
+     ]
+    },
+    "coach": {
+     "truth_tracklets": 4,
+     "predicted_tracklets": 0,
+     "precision": null,
+     "precision_ci": null,
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    }
+   }
+  },
+  "line/gap": {
+   "n_tracklets": 112,
+   "tracklets_right_unweighted": 104,
+   "detection_accuracy_weighted": 0.9818,
+   "fine": {
+    "player": {
+     "truth_tracklets": 76,
+     "predicted_tracklets": 75,
+     "precision": 0.986,
+     "precision_ci": [
+      0.951,
+      1.0
+     ],
+     "recall": 0.997,
+     "recall_ci": [
+      0.992,
+      1.0
+     ]
+    },
+    "goalkeeper": {
+     "truth_tracklets": 1,
+     "predicted_tracklets": 0,
+     "precision": null,
+     "precision_ci": null,
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    },
+    "referee": {
+     "truth_tracklets": 30,
+     "predicted_tracklets": 34,
+     "precision": 0.861,
+     "precision_ci": [
+      0.749,
+      0.954
+     ],
+     "recall": 0.999,
+     "recall_ci": [
+      0.997,
+      1.0
+     ]
+    },
+    "linesman": {
+     "truth_tracklets": 25,
+     "predicted_tracklets": 24,
+     "precision": 0.999,
+     "precision_ci": [
+      0.997,
+      1.0
+     ],
+     "recall": 0.958,
+     "recall_ci": [
+      0.865,
+      1.0
+     ]
+    },
+    "coach": {
+     "truth_tracklets": 4,
+     "predicted_tracklets": 0,
+     "precision": null,
+     "precision_ci": null,
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    }
+   },
+   "coarse": {
+    "player": {
+     "truth_tracklets": 76,
+     "predicted_tracklets": 75,
+     "precision": 0.999,
+     "precision_ci": [
+      0.997,
+      1.0
+     ],
+     "recall": 0.997,
+     "recall_ci": [
+      0.992,
+      1.0
+     ]
+    },
+    "referee": {
+     "truth_tracklets": 55,
+     "predicted_tracklets": 58,
+     "precision": 0.941,
+     "precision_ci": [
+      0.883,
+      0.987
+     ],
+     "recall": 1.0,
+     "recall_ci": [
+      0.998,
+      1.0
+     ]
+    },
+    "coach": {
+     "truth_tracklets": 4,
+     "predicted_tracklets": 0,
+     "precision": null,
+     "precision_ci": null,
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    }
+   }
+  },
+  "line/gap+class": {
+   "n_tracklets": 112,
+   "tracklets_right_unweighted": 104,
+   "detection_accuracy_weighted": 0.9841,
+   "fine": {
+    "player": {
+     "truth_tracklets": 76,
+     "predicted_tracklets": 79,
+     "precision": 0.986,
+     "precision_ci": [
+      0.951,
+      1.0
+     ],
+     "recall": 0.999,
+     "recall_ci": [
+      0.998,
+      1.0
+     ]
+    },
+    "goalkeeper": {
+     "truth_tracklets": 1,
+     "predicted_tracklets": 0,
+     "precision": null,
+     "precision_ci": null,
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    },
+    "referee": {
+     "truth_tracklets": 30,
+     "predicted_tracklets": 34,
+     "precision": 0.92,
+     "precision_ci": [
+      0.814,
+      0.981
+     ],
+     "recall": 0.995,
+     "recall_ci": [
+      0.985,
+      1.0
+     ]
+    },
+    "linesman": {
+     "truth_tracklets": 25,
+     "predicted_tracklets": 24,
+     "precision": 0.999,
+     "precision_ci": [
+      0.997,
+      1.0
+     ],
+     "recall": 0.957,
+     "recall_ci": [
+      0.862,
+      1.0
+     ]
+    },
+    "coach": {
+     "truth_tracklets": 4,
+     "predicted_tracklets": 0,
+     "precision": null,
+     "precision_ci": null,
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    }
+   },
+   "coarse": {
+    "player": {
+     "truth_tracklets": 76,
+     "predicted_tracklets": 79,
+     "precision": 0.999,
+     "precision_ci": [
+      0.997,
+      1.0
+     ],
+     "recall": 0.999,
+     "recall_ci": [
+      0.998,
+      1.0
+     ]
+    },
+    "referee": {
+     "truth_tracklets": 55,
+     "predicted_tracklets": 58,
+     "precision": 0.976,
+     "precision_ci": [
+      0.939,
+      1.0
+     ],
+     "recall": 0.997,
+     "recall_ci": [
+      0.992,
+      1.0
+     ]
+    },
+    "coach": {
+     "truth_tracklets": 4,
+     "predicted_tracklets": 0,
+     "precision": null,
+     "precision_ci": null,
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    }
+   }
+  },
+  "line/gap+class+emb": {
+   "n_tracklets": 112,
+   "tracklets_right_unweighted": 104,
+   "detection_accuracy_weighted": 0.9841,
+   "fine": {
+    "player": {
+     "truth_tracklets": 76,
+     "predicted_tracklets": 79,
+     "precision": 0.986,
+     "precision_ci": [
+      0.951,
+      1.0
+     ],
+     "recall": 0.999,
+     "recall_ci": [
+      0.998,
+      1.0
+     ]
+    },
+    "goalkeeper": {
+     "truth_tracklets": 1,
+     "predicted_tracklets": 0,
+     "precision": null,
+     "precision_ci": null,
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    },
+    "referee": {
+     "truth_tracklets": 30,
+     "predicted_tracklets": 34,
+     "precision": 0.92,
+     "precision_ci": [
+      0.814,
+      0.981
+     ],
+     "recall": 0.995,
+     "recall_ci": [
+      0.985,
+      1.0
+     ]
+    },
+    "linesman": {
+     "truth_tracklets": 25,
+     "predicted_tracklets": 24,
+     "precision": 0.999,
+     "precision_ci": [
+      0.997,
+      1.0
+     ],
+     "recall": 0.957,
+     "recall_ci": [
+      0.862,
+      1.0
+     ]
+    },
+    "coach": {
+     "truth_tracklets": 4,
+     "predicted_tracklets": 0,
+     "precision": null,
+     "precision_ci": null,
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    }
+   },
+   "coarse": {
+    "player": {
+     "truth_tracklets": 76,
+     "predicted_tracklets": 79,
+     "precision": 0.999,
+     "precision_ci": [
+      0.997,
+      1.0
+     ],
+     "recall": 0.999,
+     "recall_ci": [
+      0.998,
+      1.0
+     ]
+    },
+    "referee": {
+     "truth_tracklets": 55,
+     "predicted_tracklets": 58,
+     "precision": 0.976,
+     "precision_ci": [
+      0.939,
+      1.0
+     ],
+     "recall": 0.997,
+     "recall_ci": [
+      0.992,
+      1.0
+     ]
+    },
+    "coach": {
+     "truth_tracklets": 4,
+     "predicted_tracklets": 0,
+     "precision": null,
+     "precision_ci": null,
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    }
+   }
+  },
+  "kit/whole": {
+   "n_tracklets": 112,
+   "tracklets_right_unweighted": 93,
+   "detection_accuracy_weighted": 0.9367,
+   "fine": {
+    "player": {
+     "truth_tracklets": 76,
+     "predicted_tracklets": 76,
+     "precision": 0.963,
+     "precision_ci": [
+      0.918,
+      0.989
+     ],
+     "recall": 0.971,
+     "recall_ci": [
+      0.901,
+      0.999
+     ]
+    },
+    "goalkeeper": {
+     "truth_tracklets": 1,
+     "predicted_tracklets": 0,
+     "precision": null,
+     "precision_ci": null,
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    },
+    "referee": {
+     "truth_tracklets": 30,
+     "predicted_tracklets": 21,
+     "precision": 0.446,
+     "precision_ci": [
+      0.186,
+      0.873
+     ],
+     "recall": 0.733,
+     "recall_ci": [
+      0.492,
+      0.937
+     ]
+    },
+    "linesman": {
+     "truth_tracklets": 25,
+     "predicted_tracklets": 15,
+     "precision": 1.0,
+     "precision_ci": [
+      1.0,
+      1.0
+     ],
+     "recall": 0.526,
+     "recall_ci": [
+      0.249,
+      0.853
+     ]
+    },
+    "coach": {
+     "truth_tracklets": 4,
+     "predicted_tracklets": 0,
+     "precision": null,
+     "precision_ci": null,
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    }
+   },
+   "coarse": {
+    "player": {
+     "truth_tracklets": 76,
+     "predicted_tracklets": 76,
+     "precision": 0.976,
+     "precision_ci": [
+      0.955,
+      0.99
+     ],
+     "recall": 0.971,
+     "recall_ci": [
+      0.903,
+      0.999
+     ]
+    },
+    "referee": {
+     "truth_tracklets": 55,
+     "predicted_tracklets": 36,
+     "precision": 0.593,
+     "precision_ci": [
+      0.311,
+      0.942
+     ],
+     "recall": 0.653,
+     "recall_ci": [
+      0.464,
+      0.84
+     ]
+    },
+    "coach": {
+     "truth_tracklets": 4,
+     "predicted_tracklets": 0,
+     "precision": null,
+     "precision_ci": null,
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    }
+   }
+  },
+  "kit/gap": {
+   "n_tracklets": 112,
+   "tracklets_right_unweighted": 97,
+   "detection_accuracy_weighted": 0.944,
+   "fine": {
+    "player": {
+     "truth_tracklets": 76,
+     "predicted_tracklets": 81,
+     "precision": 0.969,
+     "precision_ci": [
+      0.924,
+      0.992
+     ],
+     "recall": 0.973,
+     "recall_ci": [
+      0.905,
+      1.0
+     ]
+    },
+    "goalkeeper": {
+     "truth_tracklets": 1,
+     "predicted_tracklets": 0,
+     "precision": null,
+     "precision_ci": null,
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    },
+    "referee": {
+     "truth_tracklets": 30,
+     "predicted_tracklets": 32,
+     "precision": 0.5,
+     "precision_ci": [
+      0.208,
+      0.943
+     ],
+     "recall": 0.848,
+     "recall_ci": [
+      0.629,
+      0.998
+     ]
+    },
+    "linesman": {
+     "truth_tracklets": 25,
+     "predicted_tracklets": 16,
+     "precision": 1.0,
+     "precision_ci": [
+      1.0,
+      1.0
+     ],
+     "recall": 0.579,
+     "recall_ci": [
+      0.296,
+      0.899
+     ]
+    },
+    "coach": {
+     "truth_tracklets": 4,
+     "predicted_tracklets": 0,
+     "precision": null,
+     "precision_ci": null,
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    }
+   },
+   "coarse": {
+    "player": {
+     "truth_tracklets": 76,
+     "predicted_tracklets": 81,
+     "precision": 0.982,
+     "precision_ci": [
+      0.963,
+      0.995
+     ],
+     "recall": 0.974,
+     "recall_ci": [
+      0.906,
+      1.0
+     ]
+    },
+    "referee": {
+     "truth_tracklets": 55,
+     "predicted_tracklets": 48,
+     "precision": 0.639,
+     "precision_ci": [
+      0.348,
+      0.98
+     ],
+     "recall": 0.738,
+     "recall_ci": [
+      0.552,
+      0.917
+     ]
+    },
+    "coach": {
+     "truth_tracklets": 4,
+     "predicted_tracklets": 0,
+     "precision": null,
+     "precision_ci": null,
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    }
+   }
+  },
+  "kit/gap+class": {
+   "n_tracklets": 112,
+   "tracklets_right_unweighted": 98,
+   "detection_accuracy_weighted": 0.9487,
+   "fine": {
+    "player": {
+     "truth_tracklets": 76,
+     "predicted_tracklets": 82,
+     "precision": 0.972,
+     "precision_ci": [
+      0.929,
+      0.994
+     ],
+     "recall": 0.975,
+     "recall_ci": [
+      0.907,
+      1.0
+     ]
+    },
+    "goalkeeper": {
+     "truth_tracklets": 1,
+     "predicted_tracklets": 0,
+     "precision": null,
+     "precision_ci": null,
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    },
+    "referee": {
+     "truth_tracklets": 30,
+     "predicted_tracklets": 33,
+     "precision": 0.543,
+     "precision_ci": [
+      0.23,
+      0.965
+     ],
+     "recall": 0.947,
+     "recall_ci": [
+      0.853,
+      0.999
+     ]
+    },
+    "linesman": {
+     "truth_tracklets": 25,
+     "predicted_tracklets": 16,
+     "precision": 1.0,
+     "precision_ci": [
+      1.0,
+      1.0
+     ],
+     "recall": 0.579,
+     "recall_ci": [
+      0.296,
+      0.899
+     ]
+    },
+    "coach": {
+     "truth_tracklets": 4,
+     "predicted_tracklets": 0,
+     "precision": null,
+     "precision_ci": null,
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    }
+   },
+   "coarse": {
+    "player": {
+     "truth_tracklets": 76,
+     "predicted_tracklets": 82,
+     "precision": 0.985,
+     "precision_ci": [
+      0.967,
+      0.996
+     ],
+     "recall": 0.975,
+     "recall_ci": [
+      0.907,
+      1.0
+     ]
+    },
+    "referee": {
+     "truth_tracklets": 55,
+     "predicted_tracklets": 49,
+     "precision": 0.668,
+     "precision_ci": [
+      0.366,
+      0.991
+     ],
+     "recall": 0.789,
+     "recall_ci": [
+      0.604,
+      0.957
+     ]
+    },
+    "coach": {
+     "truth_tracklets": 4,
+     "predicted_tracklets": 0,
+     "precision": null,
+     "precision_ci": null,
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    }
+   }
+  },
+  "kit/gap+class+emb": {
+   "n_tracklets": 112,
+   "tracklets_right_unweighted": 98,
+   "detection_accuracy_weighted": 0.9487,
+   "fine": {
+    "player": {
+     "truth_tracklets": 76,
+     "predicted_tracklets": 82,
+     "precision": 0.972,
+     "precision_ci": [
+      0.929,
+      0.994
+     ],
+     "recall": 0.975,
+     "recall_ci": [
+      0.907,
+      1.0
+     ]
+    },
+    "goalkeeper": {
+     "truth_tracklets": 1,
+     "predicted_tracklets": 0,
+     "precision": null,
+     "precision_ci": null,
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    },
+    "referee": {
+     "truth_tracklets": 30,
+     "predicted_tracklets": 33,
+     "precision": 0.543,
+     "precision_ci": [
+      0.23,
+      0.965
+     ],
+     "recall": 0.947,
+     "recall_ci": [
+      0.853,
+      0.999
+     ]
+    },
+    "linesman": {
+     "truth_tracklets": 25,
+     "predicted_tracklets": 16,
+     "precision": 1.0,
+     "precision_ci": [
+      1.0,
+      1.0
+     ],
+     "recall": 0.579,
+     "recall_ci": [
+      0.296,
+      0.899
+     ]
+    },
+    "coach": {
+     "truth_tracklets": 4,
+     "predicted_tracklets": 0,
+     "precision": null,
+     "precision_ci": null,
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    }
+   },
+   "coarse": {
+    "player": {
+     "truth_tracklets": 76,
+     "predicted_tracklets": 82,
+     "precision": 0.985,
+     "precision_ci": [
+      0.967,
+      0.996
+     ],
+     "recall": 0.975,
+     "recall_ci": [
+      0.907,
+      1.0
+     ]
+    },
+    "referee": {
+     "truth_tracklets": 55,
+     "predicted_tracklets": 49,
+     "precision": 0.668,
+     "precision_ci": [
+      0.366,
+      0.991
+     ],
+     "recall": 0.789,
+     "recall_ci": [
+      0.604,
+      0.957
+     ]
+    },
+    "coach": {
+     "truth_tracklets": 4,
+     "predicted_tracklets": 0,
+     "precision": null,
+     "precision_ci": null,
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    }
+   }
+  }
+ },
+ "ai_all": {
+  "frame/whole": {
+   "n_tracklets": 208,
+   "tracklets_right_unweighted": 159,
+   "detection_accuracy_weighted": 0.952,
+   "fine": {
+    "player": {
+     "truth_tracklets": 144,
+     "predicted_tracklets": 159,
+     "precision": 0.98,
+     "precision_ci": [
+      0.948,
+      0.999
+     ],
+     "recall": 0.999,
+     "recall_ci": [
+      0.998,
+      1.0
+     ]
+    },
+    "goalkeeper": {
+     "truth_tracklets": 2,
+     "predicted_tracklets": 0,
+     "precision": null,
+     "precision_ci": null,
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    },
+    "referee": {
+     "truth_tracklets": 56,
+     "predicted_tracklets": 128,
+     "precision": 0.606,
+     "precision_ci": [
+      0.46,
+      0.747
+     ],
+     "recall": 0.993,
+     "recall_ci": [
+      0.983,
+      0.999
+     ]
+    },
+    "linesman": {
+     "truth_tracklets": 40,
+     "predicted_tracklets": 0,
+     "precision": null,
+     "precision_ci": null,
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    },
+    "coach": {
+     "truth_tracklets": 13,
+     "predicted_tracklets": 0,
+     "precision": null,
+     "precision_ci": null,
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    }
+   },
+   "coarse": {
+    "player": {
+     "truth_tracklets": 145,
+     "predicted_tracklets": 159,
+     "precision": 0.994,
+     "precision_ci": [
+      0.983,
+      0.999
+     ],
+     "recall": 0.999,
+     "recall_ci": [
+      0.998,
+      1.0
+     ]
+    },
+    "referee": {
+     "truth_tracklets": 96,
+     "predicted_tracklets": 128,
+     "precision": 0.961,
+     "precision_ci": [
+      0.932,
+      0.981
+     ],
+     "recall": 0.995,
+     "recall_ci": [
+      0.988,
+      0.999
+     ]
+    },
+    "coach": {
+     "truth_tracklets": 13,
+     "predicted_tracklets": 0,
+     "precision": null,
+     "precision_ci": null,
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    }
+   }
+  },
+  "vote/whole": {
+   "n_tracklets": 208,
+   "tracklets_right_unweighted": 159,
+   "detection_accuracy_weighted": 0.9435,
+   "fine": {
+    "player": {
+     "truth_tracklets": 144,
+     "predicted_tracklets": 128,
+     "precision": 0.976,
+     "precision_ci": [
+      0.944,
+      0.996
+     ],
+     "recall": 0.993,
+     "recall_ci": [
+      0.987,
+      0.997
+     ]
+    },
+    "goalkeeper": {
+     "truth_tracklets": 2,
+     "predicted_tracklets": 0,
+     "precision": null,
+     "precision_ci": null,
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    },
+    "referee": {
+     "truth_tracklets": 56,
+     "predicted_tracklets": 80,
+     "precision": 0.548,
+     "precision_ci": [
+      0.419,
+      0.68
+     ],
+     "recall": 0.924,
+     "recall_ci": [
+      0.824,
+      0.989
+     ]
+    },
+    "linesman": {
+     "truth_tracklets": 40,
+     "predicted_tracklets": 0,
+     "precision": null,
+     "precision_ci": null,
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    },
+    "coach": {
+     "truth_tracklets": 13,
+     "predicted_tracklets": 0,
+     "precision": null,
+     "precision_ci": null,
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    }
+   },
+   "coarse": {
+    "player": {
+     "truth_tracklets": 145,
+     "predicted_tracklets": 128,
+     "precision": 0.991,
+     "precision_ci": [
+      0.978,
+      0.998
+     ],
+     "recall": 0.993,
+     "recall_ci": [
+      0.987,
+      0.997
+     ]
+    },
+    "referee": {
+     "truth_tracklets": 96,
+     "predicted_tracklets": 80,
+     "precision": 0.891,
+     "precision_ci": [
+      0.84,
+      0.942
+     ],
+     "recall": 0.947,
+     "recall_ci": [
+      0.885,
+      0.989
+     ]
+    },
+    "coach": {
+     "truth_tracklets": 13,
+     "predicted_tracklets": 0,
+     "precision": null,
+     "precision_ci": null,
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    }
+   }
+  },
+  "vote/gap": {
+   "n_tracklets": 208,
+   "tracklets_right_unweighted": 159,
+   "detection_accuracy_weighted": 0.9476,
+   "fine": {
+    "player": {
+     "truth_tracklets": 144,
+     "predicted_tracklets": 146,
+     "precision": 0.977,
+     "precision_ci": [
+      0.946,
+      0.997
+     ],
+     "recall": 0.997,
+     "recall_ci": [
+      0.993,
+      0.999
+     ]
+    },
+    "goalkeeper": {
+     "truth_tracklets": 2,
+     "predicted_tracklets": 0,
+     "precision": null,
+     "precision_ci": null,
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    },
+    "referee": {
+     "truth_tracklets": 56,
+     "predicted_tracklets": 106,
+     "precision": 0.576,
+     "precision_ci": [
+      0.438,
+      0.709
+     ],
+     "recall": 0.938,
+     "recall_ci": [
+      0.841,
+      0.999
+     ]
+    },
+    "linesman": {
+     "truth_tracklets": 40,
+     "predicted_tracklets": 0,
+     "precision": null,
+     "precision_ci": null,
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    },
+    "coach": {
+     "truth_tracklets": 13,
+     "predicted_tracklets": 0,
+     "precision": null,
+     "precision_ci": null,
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    }
+   },
+   "coarse": {
+    "player": {
+     "truth_tracklets": 145,
+     "predicted_tracklets": 146,
+     "precision": 0.992,
+     "precision_ci": [
+      0.98,
+      0.999
+     ],
+     "recall": 0.997,
+     "recall_ci": [
+      0.993,
+      0.999
+     ]
+    },
+    "referee": {
+     "truth_tracklets": 96,
+     "predicted_tracklets": 106,
+     "precision": 0.934,
+     "precision_ci": [
+      0.891,
+      0.97
+     ],
+     "recall": 0.961,
+     "recall_ci": [
+      0.9,
+      1.0
+     ]
+    },
+    "coach": {
+     "truth_tracklets": 13,
+     "predicted_tracklets": 0,
+     "precision": null,
+     "precision_ci": null,
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    }
+   }
+  },
+  "vote/gap+class": {
+   "n_tracklets": 208,
+   "tracklets_right_unweighted": 159,
+   "detection_accuracy_weighted": 0.9524,
+   "fine": {
+    "player": {
+     "truth_tracklets": 144,
+     "predicted_tracklets": 151,
+     "precision": 0.98,
+     "precision_ci": [
+      0.949,
+      0.999
+     ],
+     "recall": 0.999,
+     "recall_ci": [
+      0.998,
+      1.0
+     ]
+    },
+    "goalkeeper": {
+     "truth_tracklets": 2,
+     "predicted_tracklets": 0,
+     "precision": null,
+     "precision_ci": null,
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    },
+    "referee": {
+     "truth_tracklets": 56,
+     "predicted_tracklets": 108,
+     "precision": 0.608,
+     "precision_ci": [
+      0.464,
+      0.751
+     ],
+     "recall": 0.997,
+     "recall_ci": [
+      0.991,
+      1.0
+     ]
+    },
+    "linesman": {
+     "truth_tracklets": 40,
+     "predicted_tracklets": 0,
+     "precision": null,
+     "precision_ci": null,
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    },
+    "coach": {
+     "truth_tracklets": 13,
+     "predicted_tracklets": 0,
+     "precision": null,
+     "precision_ci": null,
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    }
+   },
+   "coarse": {
+    "player": {
+     "truth_tracklets": 145,
+     "predicted_tracklets": 151,
+     "precision": 0.995,
+     "precision_ci": [
+      0.983,
+      1.0
+     ],
+     "recall": 0.999,
+     "recall_ci": [
+      0.998,
+      1.0
+     ]
+    },
+    "referee": {
+     "truth_tracklets": 96,
+     "predicted_tracklets": 108,
+     "precision": 0.964,
+     "precision_ci": [
+      0.933,
+      0.984
+     ],
+     "recall": 0.998,
+     "recall_ci": [
+      0.994,
+      1.0
+     ]
+    },
+    "coach": {
+     "truth_tracklets": 13,
+     "predicted_tracklets": 0,
+     "precision": null,
+     "precision_ci": null,
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    }
+   }
+  },
+  "vote/gap+class+emb": {
+   "n_tracklets": 208,
+   "tracklets_right_unweighted": 159,
+   "detection_accuracy_weighted": 0.9524,
+   "fine": {
+    "player": {
+     "truth_tracklets": 144,
+     "predicted_tracklets": 151,
+     "precision": 0.98,
+     "precision_ci": [
+      0.949,
+      0.999
+     ],
+     "recall": 0.999,
+     "recall_ci": [
+      0.998,
+      1.0
+     ]
+    },
+    "goalkeeper": {
+     "truth_tracklets": 2,
+     "predicted_tracklets": 0,
+     "precision": null,
+     "precision_ci": null,
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    },
+    "referee": {
+     "truth_tracklets": 56,
+     "predicted_tracklets": 108,
+     "precision": 0.608,
+     "precision_ci": [
+      0.464,
+      0.751
+     ],
+     "recall": 0.997,
+     "recall_ci": [
+      0.991,
+      1.0
+     ]
+    },
+    "linesman": {
+     "truth_tracklets": 40,
+     "predicted_tracklets": 0,
+     "precision": null,
+     "precision_ci": null,
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    },
+    "coach": {
+     "truth_tracklets": 13,
+     "predicted_tracklets": 0,
+     "precision": null,
+     "precision_ci": null,
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    }
+   },
+   "coarse": {
+    "player": {
+     "truth_tracklets": 145,
+     "predicted_tracklets": 151,
+     "precision": 0.995,
+     "precision_ci": [
+      0.983,
+      1.0
+     ],
+     "recall": 0.999,
+     "recall_ci": [
+      0.998,
+      1.0
+     ]
+    },
+    "referee": {
+     "truth_tracklets": 96,
+     "predicted_tracklets": 108,
+     "precision": 0.964,
+     "precision_ci": [
+      0.933,
+      0.984
+     ],
+     "recall": 0.998,
+     "recall_ci": [
+      0.994,
+      1.0
+     ]
+    },
+    "coach": {
+     "truth_tracklets": 13,
+     "predicted_tracklets": 0,
+     "precision": null,
+     "precision_ci": null,
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    }
+   }
+  },
+  "prt/whole": {
+   "n_tracklets": 208,
+   "tracklets_right_unweighted": 94,
+   "detection_accuracy_weighted": 0.8978,
+   "fine": {
+    "player": {
+     "truth_tracklets": 144,
+     "predicted_tracklets": 155,
+     "precision": 0.93,
+     "precision_ci": [
+      0.893,
+      0.955
+     ],
+     "recall": 0.988,
+     "recall_ci": [
+      0.981,
+      0.992
+     ]
+    },
+    "goalkeeper": {
+     "truth_tracklets": 2,
+     "predicted_tracklets": 38,
+     "precision": 0.0,
+     "precision_ci": [
+      0.0,
+      0.0
+     ],
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    },
+    "referee": {
+     "truth_tracklets": 56,
+     "predicted_tracklets": 12,
+     "precision": 0.0,
+     "precision_ci": [
+      0.0,
+      0.0
+     ],
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    },
+    "linesman": {
+     "truth_tracklets": 40,
+     "predicted_tracklets": 0,
+     "precision": null,
+     "precision_ci": null,
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    },
+    "coach": {
+     "truth_tracklets": 13,
+     "predicted_tracklets": 3,
+     "precision": 0.374,
+     "precision_ci": [
+      0.0,
+      1.0
+     ],
+     "recall": 0.093,
+     "recall_ci": [
+      0.0,
+      0.434
+     ]
+    }
+   },
+   "coarse": {
+    "player": {
+     "truth_tracklets": 145,
+     "predicted_tracklets": 193,
+     "precision": 0.927,
+     "precision_ci": [
+      0.892,
+      0.951
+     ],
+     "recall": 0.99,
+     "recall_ci": [
+      0.965,
+      1.0
+     ]
+    },
+    "referee": {
+     "truth_tracklets": 96,
+     "predicted_tracklets": 12,
+     "precision": 0.36,
+     "precision_ci": [
+      0.116,
+      1.0
+     ],
+     "recall": 0.07,
+     "recall_ci": [
+      0.028,
+      0.125
+     ]
+    },
+    "coach": {
+     "truth_tracklets": 13,
+     "predicted_tracklets": 3,
+     "precision": 0.374,
+     "precision_ci": [
+      0.0,
+      1.0
+     ],
+     "recall": 0.093,
+     "recall_ci": [
+      0.0,
+      0.434
+     ]
+    }
+   }
+  },
+  "prt/gap": {
+   "n_tracklets": 208,
+   "tracklets_right_unweighted": 94,
+   "detection_accuracy_weighted": 0.8981,
+   "fine": {
+    "player": {
+     "truth_tracklets": 144,
+     "predicted_tracklets": 162,
+     "precision": 0.93,
+     "precision_ci": [
+      0.893,
+      0.955
+     ],
+     "recall": 0.988,
+     "recall_ci": [
+      0.982,
+      0.992
+     ]
+    },
+    "goalkeeper": {
+     "truth_tracklets": 2,
+     "predicted_tracklets": 41,
+     "precision": 0.0,
+     "precision_ci": [
+      0.0,
+      0.0
+     ],
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    },
+    "referee": {
+     "truth_tracklets": 56,
+     "predicted_tracklets": 16,
+     "precision": 0.014,
+     "precision_ci": [
+      0.0,
+      0.096
+     ],
+     "recall": 0.004,
+     "recall_ci": [
+      0.0,
+      0.016
+     ]
+    },
+    "linesman": {
+     "truth_tracklets": 40,
+     "predicted_tracklets": 0,
+     "precision": null,
+     "precision_ci": null,
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    },
+    "coach": {
+     "truth_tracklets": 13,
+     "predicted_tracklets": 4,
+     "precision": 0.372,
+     "precision_ci": [
+      0.0,
+      1.0
+     ],
+     "recall": 0.093,
+     "recall_ci": [
+      0.0,
+      0.434
+     ]
+    }
+   },
+   "coarse": {
+    "player": {
+     "truth_tracklets": 145,
+     "predicted_tracklets": 196,
+     "precision": 0.928,
+     "precision_ci": [
+      0.892,
+      0.951
+     ],
+     "recall": 0.991,
+     "recall_ci": [
+      0.966,
+      1.0
+     ]
+    },
+    "referee": {
+     "truth_tracklets": 96,
+     "predicted_tracklets": 16,
+     "precision": 0.371,
+     "precision_ci": [
+      0.123,
+      1.0
+     ],
+     "recall": 0.073,
+     "recall_ci": [
+      0.031,
+      0.132
+     ]
+    },
+    "coach": {
+     "truth_tracklets": 13,
+     "predicted_tracklets": 4,
+     "precision": 0.372,
+     "precision_ci": [
+      0.0,
+      1.0
+     ],
+     "recall": 0.093,
+     "recall_ci": [
+      0.0,
+      0.434
+     ]
+    }
+   }
+  },
+  "prt/gap+class": {
+   "n_tracklets": 208,
+   "tracklets_right_unweighted": 94,
+   "detection_accuracy_weighted": 0.8976,
+   "fine": {
+    "player": {
+     "truth_tracklets": 144,
+     "predicted_tracklets": 162,
+     "precision": 0.93,
+     "precision_ci": [
+      0.893,
+      0.955
+     ],
+     "recall": 0.988,
+     "recall_ci": [
+      0.981,
+      0.992
+     ]
+    },
+    "goalkeeper": {
+     "truth_tracklets": 2,
+     "predicted_tracklets": 42,
+     "precision": 0.0,
+     "precision_ci": [
+      0.0,
+      0.0
+     ],
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    },
+    "referee": {
+     "truth_tracklets": 56,
+     "predicted_tracklets": 16,
+     "precision": 0.014,
+     "precision_ci": [
+      0.0,
+      0.096
+     ],
+     "recall": 0.004,
+     "recall_ci": [
+      0.0,
+      0.016
+     ]
+    },
+    "linesman": {
+     "truth_tracklets": 40,
+     "predicted_tracklets": 0,
+     "precision": null,
+     "precision_ci": null,
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    },
+    "coach": {
+     "truth_tracklets": 13,
+     "predicted_tracklets": 4,
+     "precision": 0.372,
+     "precision_ci": [
+      0.0,
+      1.0
+     ],
+     "recall": 0.093,
+     "recall_ci": [
+      0.0,
+      0.434
+     ]
+    }
+   },
+   "coarse": {
+    "player": {
+     "truth_tracklets": 145,
+     "predicted_tracklets": 196,
+     "precision": 0.928,
+     "precision_ci": [
+      0.892,
+      0.951
+     ],
+     "recall": 0.991,
+     "recall_ci": [
+      0.966,
+      1.0
+     ]
+    },
+    "referee": {
+     "truth_tracklets": 96,
+     "predicted_tracklets": 16,
+     "precision": 0.371,
+     "precision_ci": [
+      0.123,
+      1.0
+     ],
+     "recall": 0.073,
+     "recall_ci": [
+      0.031,
+      0.132
+     ]
+    },
+    "coach": {
+     "truth_tracklets": 13,
+     "predicted_tracklets": 4,
+     "precision": 0.372,
+     "precision_ci": [
+      0.0,
+      1.0
+     ],
+     "recall": 0.093,
+     "recall_ci": [
+      0.0,
+      0.434
+     ]
+    }
+   }
+  },
+  "prt/gap+class+emb": {
+   "n_tracklets": 208,
+   "tracklets_right_unweighted": 94,
+   "detection_accuracy_weighted": 0.8976,
+   "fine": {
+    "player": {
+     "truth_tracklets": 144,
+     "predicted_tracklets": 162,
+     "precision": 0.93,
+     "precision_ci": [
+      0.893,
+      0.955
+     ],
+     "recall": 0.988,
+     "recall_ci": [
+      0.981,
+      0.992
+     ]
+    },
+    "goalkeeper": {
+     "truth_tracklets": 2,
+     "predicted_tracklets": 42,
+     "precision": 0.0,
+     "precision_ci": [
+      0.0,
+      0.0
+     ],
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    },
+    "referee": {
+     "truth_tracklets": 56,
+     "predicted_tracklets": 16,
+     "precision": 0.014,
+     "precision_ci": [
+      0.0,
+      0.096
+     ],
+     "recall": 0.004,
+     "recall_ci": [
+      0.0,
+      0.016
+     ]
+    },
+    "linesman": {
+     "truth_tracklets": 40,
+     "predicted_tracklets": 0,
+     "precision": null,
+     "precision_ci": null,
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    },
+    "coach": {
+     "truth_tracklets": 13,
+     "predicted_tracklets": 4,
+     "precision": 0.372,
+     "precision_ci": [
+      0.0,
+      1.0
+     ],
+     "recall": 0.093,
+     "recall_ci": [
+      0.0,
+      0.434
+     ]
+    }
+   },
+   "coarse": {
+    "player": {
+     "truth_tracklets": 145,
+     "predicted_tracklets": 196,
+     "precision": 0.928,
+     "precision_ci": [
+      0.892,
+      0.951
+     ],
+     "recall": 0.991,
+     "recall_ci": [
+      0.966,
+      1.0
+     ]
+    },
+    "referee": {
+     "truth_tracklets": 96,
+     "predicted_tracklets": 16,
+     "precision": 0.371,
+     "precision_ci": [
+      0.123,
+      1.0
+     ],
+     "recall": 0.073,
+     "recall_ci": [
+      0.031,
+      0.132
+     ]
+    },
+    "coach": {
+     "truth_tracklets": 13,
+     "predicted_tracklets": 4,
+     "precision": 0.372,
+     "precision_ci": [
+      0.0,
+      1.0
+     ],
+     "recall": 0.093,
+     "recall_ci": [
+      0.0,
+      0.434
+     ]
+    }
+   }
+  },
+  "combo/whole": {
+   "n_tracklets": 208,
+   "tracklets_right_unweighted": 170,
+   "detection_accuracy_weighted": 0.9495,
+   "fine": {
+    "player": {
+     "truth_tracklets": 144,
+     "predicted_tracklets": 143,
+     "precision": 0.956,
+     "precision_ci": [
+      0.921,
+      0.98
+     ],
+     "recall": 0.995,
+     "recall_ci": [
+      0.99,
+      0.999
+     ]
+    },
+    "goalkeeper": {
+     "truth_tracklets": 2,
+     "predicted_tracklets": 3,
+     "precision": 0.0,
+     "precision_ci": [
+      0.0,
+      0.0
+     ],
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    },
+    "referee": {
+     "truth_tracklets": 56,
+     "predicted_tracklets": 42,
+     "precision": 0.799,
+     "precision_ci": [
+      0.709,
+      0.888
+     ],
+     "recall": 0.716,
+     "recall_ci": [
+      0.555,
+      0.872
+     ]
+    },
+    "linesman": {
+     "truth_tracklets": 40,
+     "predicted_tracklets": 20,
+     "precision": 0.982,
+     "precision_ci": [
+      0.921,
+      1.0
+     ],
+     "recall": 0.506,
+     "recall_ci": [
+      0.29,
+      0.758
+     ]
+    },
+    "coach": {
+     "truth_tracklets": 13,
+     "predicted_tracklets": 0,
+     "precision": null,
+     "precision_ci": null,
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    }
+   },
+   "coarse": {
+    "player": {
+     "truth_tracklets": 145,
+     "predicted_tracklets": 146,
+     "precision": 0.97,
+     "precision_ci": [
+      0.947,
+      0.985
+     ],
+     "recall": 0.996,
+     "recall_ci": [
+      0.991,
+      0.999
+     ]
+    },
+    "referee": {
+     "truth_tracklets": 96,
+     "predicted_tracklets": 62,
+     "precision": 0.902,
+     "precision_ci": [
+      0.841,
+      0.956
+     ],
+     "recall": 0.682,
+     "recall_ci": [
+      0.54,
+      0.825
+     ]
+    },
+    "coach": {
+     "truth_tracklets": 13,
+     "predicted_tracklets": 0,
+     "precision": null,
+     "precision_ci": null,
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    }
+   }
+  },
+  "combo/gap": {
+   "n_tracklets": 208,
+   "tracklets_right_unweighted": 174,
+   "detection_accuracy_weighted": 0.9555,
+   "fine": {
+    "player": {
+     "truth_tracklets": 144,
+     "predicted_tracklets": 158,
+     "precision": 0.961,
+     "precision_ci": [
+      0.926,
+      0.984
+     ],
+     "recall": 0.998,
+     "recall_ci": [
+      0.994,
+      1.0
+     ]
+    },
+    "goalkeeper": {
+     "truth_tracklets": 2,
+     "predicted_tracklets": 4,
+     "precision": 0.0,
+     "precision_ci": [
+      0.0,
+      0.0
+     ],
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    },
+    "referee": {
+     "truth_tracklets": 56,
+     "predicted_tracklets": 61,
+     "precision": 0.851,
+     "precision_ci": [
+      0.762,
+      0.928
+     ],
+     "recall": 0.778,
+     "recall_ci": [
+      0.622,
+      0.923
+     ]
+    },
+    "linesman": {
+     "truth_tracklets": 40,
+     "predicted_tracklets": 25,
+     "precision": 0.983,
+     "precision_ci": [
+      0.933,
+      1.0
+     ],
+     "recall": 0.552,
+     "recall_ci": [
+      0.32,
+      0.808
+     ]
+    },
+    "coach": {
+     "truth_tracklets": 13,
+     "predicted_tracklets": 0,
+     "precision": null,
+     "precision_ci": null,
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    }
+   },
+   "coarse": {
+    "player": {
+     "truth_tracklets": 145,
+     "predicted_tracklets": 161,
+     "precision": 0.975,
+     "precision_ci": [
+      0.953,
+      0.989
+     ],
+     "recall": 0.998,
+     "recall_ci": [
+      0.995,
+      1.0
+     ]
+    },
+    "referee": {
+     "truth_tracklets": 96,
+     "predicted_tracklets": 86,
+     "precision": 0.941,
+     "precision_ci": [
+      0.893,
+      0.982
+     ],
+     "recall": 0.738,
+     "recall_ci": [
+      0.606,
+      0.877
+     ]
+    },
+    "coach": {
+     "truth_tracklets": 13,
+     "predicted_tracklets": 0,
+     "precision": null,
+     "precision_ci": null,
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    }
+   }
+  },
+  "combo/gap+class": {
+   "n_tracklets": 208,
+   "tracklets_right_unweighted": 175,
+   "detection_accuracy_weighted": 0.9602,
+   "fine": {
+    "player": {
+     "truth_tracklets": 144,
+     "predicted_tracklets": 161,
+     "precision": 0.964,
+     "precision_ci": [
+      0.928,
+      0.986
+     ],
+     "recall": 0.999,
+     "recall_ci": [
+      0.998,
+      1.0
+     ]
+    },
+    "goalkeeper": {
+     "truth_tracklets": 2,
+     "predicted_tracklets": 4,
+     "precision": 0.0,
+     "precision_ci": [
+      0.0,
+      0.0
+     ],
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    },
+    "referee": {
+     "truth_tracklets": 56,
+     "predicted_tracklets": 63,
+     "precision": 0.893,
+     "precision_ci": [
+      0.816,
+      0.953
+     ],
+     "recall": 0.847,
+     "recall_ci": [
+      0.713,
+      0.959
+     ]
+    },
+    "linesman": {
+     "truth_tracklets": 40,
+     "predicted_tracklets": 25,
+     "precision": 0.983,
+     "precision_ci": [
+      0.933,
+      1.0
+     ],
+     "recall": 0.552,
+     "recall_ci": [
+      0.32,
+      0.808
+     ]
+    },
+    "coach": {
+     "truth_tracklets": 13,
+     "predicted_tracklets": 0,
+     "precision": null,
+     "precision_ci": null,
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    }
+   },
+   "coarse": {
+    "player": {
+     "truth_tracklets": 145,
+     "predicted_tracklets": 164,
+     "precision": 0.978,
+     "precision_ci": [
+      0.957,
+      0.991
+     ],
+     "recall": 1.0,
+     "recall_ci": [
+      1.0,
+      1.0
+     ]
+    },
+    "referee": {
+     "truth_tracklets": 96,
+     "predicted_tracklets": 88,
+     "precision": 0.97,
+     "precision_ci": [
+      0.939,
+      0.99
+     ],
+     "recall": 0.781,
+     "recall_ci": [
+      0.643,
+      0.908
+     ]
+    },
+    "coach": {
+     "truth_tracklets": 13,
+     "predicted_tracklets": 0,
+     "precision": null,
+     "precision_ci": null,
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    }
+   }
+  },
+  "combo/gap+class+emb": {
+   "n_tracklets": 208,
+   "tracklets_right_unweighted": 175,
+   "detection_accuracy_weighted": 0.9602,
+   "fine": {
+    "player": {
+     "truth_tracklets": 144,
+     "predicted_tracklets": 161,
+     "precision": 0.964,
+     "precision_ci": [
+      0.928,
+      0.986
+     ],
+     "recall": 0.999,
+     "recall_ci": [
+      0.998,
+      1.0
+     ]
+    },
+    "goalkeeper": {
+     "truth_tracklets": 2,
+     "predicted_tracklets": 4,
+     "precision": 0.0,
+     "precision_ci": [
+      0.0,
+      0.0
+     ],
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    },
+    "referee": {
+     "truth_tracklets": 56,
+     "predicted_tracklets": 63,
+     "precision": 0.893,
+     "precision_ci": [
+      0.816,
+      0.953
+     ],
+     "recall": 0.847,
+     "recall_ci": [
+      0.713,
+      0.959
+     ]
+    },
+    "linesman": {
+     "truth_tracklets": 40,
+     "predicted_tracklets": 25,
+     "precision": 0.983,
+     "precision_ci": [
+      0.933,
+      1.0
+     ],
+     "recall": 0.552,
+     "recall_ci": [
+      0.32,
+      0.808
+     ]
+    },
+    "coach": {
+     "truth_tracklets": 13,
+     "predicted_tracklets": 0,
+     "precision": null,
+     "precision_ci": null,
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    }
+   },
+   "coarse": {
+    "player": {
+     "truth_tracklets": 145,
+     "predicted_tracklets": 164,
+     "precision": 0.978,
+     "precision_ci": [
+      0.957,
+      0.991
+     ],
+     "recall": 1.0,
+     "recall_ci": [
+      1.0,
+      1.0
+     ]
+    },
+    "referee": {
+     "truth_tracklets": 96,
+     "predicted_tracklets": 88,
+     "precision": 0.97,
+     "precision_ci": [
+      0.939,
+      0.99
+     ],
+     "recall": 0.781,
+     "recall_ci": [
+      0.643,
+      0.908
+     ]
+    },
+    "coach": {
+     "truth_tracklets": 13,
+     "predicted_tracklets": 0,
+     "precision": null,
+     "precision_ci": null,
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    }
+   }
+  },
+  "line/whole": {
+   "n_tracklets": 208,
+   "tracklets_right_unweighted": 185,
+   "detection_accuracy_weighted": 0.9664,
+   "fine": {
+    "player": {
+     "truth_tracklets": 144,
+     "predicted_tracklets": 128,
+     "precision": 0.976,
+     "precision_ci": [
+      0.944,
+      0.996
+     ],
+     "recall": 0.993,
+     "recall_ci": [
+      0.987,
+      0.997
+     ]
+    },
+    "goalkeeper": {
+     "truth_tracklets": 2,
+     "predicted_tracklets": 0,
+     "precision": null,
+     "precision_ci": null,
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    },
+    "referee": {
+     "truth_tracklets": 56,
+     "predicted_tracklets": 53,
+     "precision": 0.805,
+     "precision_ci": [
+      0.73,
+      0.882
+     ],
+     "recall": 0.924,
+     "recall_ci": [
+      0.824,
+      0.989
+     ]
+    },
+    "linesman": {
+     "truth_tracklets": 40,
+     "predicted_tracklets": 27,
+     "precision": 0.948,
+     "precision_ci": [
+      0.854,
+      1.0
+     ],
+     "recall": 0.87,
+     "recall_ci": [
+      0.727,
+      0.952
+     ]
+    },
+    "coach": {
+     "truth_tracklets": 13,
+     "predicted_tracklets": 0,
+     "precision": null,
+     "precision_ci": null,
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    }
+   },
+   "coarse": {
+    "player": {
+     "truth_tracklets": 145,
+     "predicted_tracklets": 128,
+     "precision": 0.991,
+     "precision_ci": [
+      0.978,
+      0.998
+     ],
+     "recall": 0.993,
+     "recall_ci": [
+      0.987,
+      0.997
+     ]
+    },
+    "referee": {
+     "truth_tracklets": 96,
+     "predicted_tracklets": 80,
+     "precision": 0.891,
+     "precision_ci": [
+      0.84,
+      0.942
+     ],
+     "recall": 0.947,
+     "recall_ci": [
+      0.885,
+      0.989
+     ]
+    },
+    "coach": {
+     "truth_tracklets": 13,
+     "predicted_tracklets": 0,
+     "precision": null,
+     "precision_ci": null,
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    }
+   }
+  },
+  "line/gap": {
+   "n_tracklets": 208,
+   "tracklets_right_unweighted": 185,
+   "detection_accuracy_weighted": 0.9708,
+   "fine": {
+    "player": {
+     "truth_tracklets": 144,
+     "predicted_tracklets": 146,
+     "precision": 0.977,
+     "precision_ci": [
+      0.946,
+      0.997
+     ],
+     "recall": 0.997,
+     "recall_ci": [
+      0.993,
+      0.999
+     ]
+    },
+    "goalkeeper": {
+     "truth_tracklets": 2,
+     "predicted_tracklets": 0,
+     "precision": null,
+     "precision_ci": null,
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    },
+    "referee": {
+     "truth_tracklets": 56,
+     "predicted_tracklets": 72,
+     "precision": 0.847,
+     "precision_ci": [
+      0.771,
+      0.917
+     ],
+     "recall": 0.938,
+     "recall_ci": [
+      0.841,
+      0.999
+     ]
+    },
+    "linesman": {
+     "truth_tracklets": 40,
+     "predicted_tracklets": 34,
+     "precision": 0.989,
+     "precision_ci": [
+      0.957,
+      1.0
+     ],
+     "recall": 0.883,
+     "recall_ci": [
+      0.751,
+      0.962
+     ]
+    },
+    "coach": {
+     "truth_tracklets": 13,
+     "predicted_tracklets": 0,
+     "precision": null,
+     "precision_ci": null,
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    }
+   },
+   "coarse": {
+    "player": {
+     "truth_tracklets": 145,
+     "predicted_tracklets": 146,
+     "precision": 0.992,
+     "precision_ci": [
+      0.98,
+      0.999
+     ],
+     "recall": 0.997,
+     "recall_ci": [
+      0.993,
+      0.999
+     ]
+    },
+    "referee": {
+     "truth_tracklets": 96,
+     "predicted_tracklets": 106,
+     "precision": 0.934,
+     "precision_ci": [
+      0.891,
+      0.97
+     ],
+     "recall": 0.961,
+     "recall_ci": [
+      0.9,
+      1.0
+     ]
+    },
+    "coach": {
+     "truth_tracklets": 13,
+     "predicted_tracklets": 0,
+     "precision": null,
+     "precision_ci": null,
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    }
+   }
+  },
+  "line/gap+class": {
+   "n_tracklets": 208,
+   "tracklets_right_unweighted": 185,
+   "detection_accuracy_weighted": 0.9756,
+   "fine": {
+    "player": {
+     "truth_tracklets": 144,
+     "predicted_tracklets": 151,
+     "precision": 0.98,
+     "precision_ci": [
+      0.949,
+      0.999
+     ],
+     "recall": 0.999,
+     "recall_ci": [
+      0.998,
+      1.0
+     ]
+    },
+    "goalkeeper": {
+     "truth_tracklets": 2,
+     "predicted_tracklets": 0,
+     "precision": null,
+     "precision_ci": null,
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    },
+    "referee": {
+     "truth_tracklets": 56,
+     "predicted_tracklets": 74,
+     "precision": 0.891,
+     "precision_ci": [
+      0.82,
+      0.945
+     ],
+     "recall": 0.997,
+     "recall_ci": [
+      0.991,
+      1.0
+     ]
+    },
+    "linesman": {
+     "truth_tracklets": 40,
+     "predicted_tracklets": 34,
+     "precision": 0.989,
+     "precision_ci": [
+      0.957,
+      1.0
+     ],
+     "recall": 0.882,
+     "recall_ci": [
+      0.75,
+      0.961
+     ]
+    },
+    "coach": {
+     "truth_tracklets": 13,
+     "predicted_tracklets": 0,
+     "precision": null,
+     "precision_ci": null,
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    }
+   },
+   "coarse": {
+    "player": {
+     "truth_tracklets": 145,
+     "predicted_tracklets": 151,
+     "precision": 0.995,
+     "precision_ci": [
+      0.983,
+      1.0
+     ],
+     "recall": 0.999,
+     "recall_ci": [
+      0.998,
+      1.0
+     ]
+    },
+    "referee": {
+     "truth_tracklets": 96,
+     "predicted_tracklets": 108,
+     "precision": 0.964,
+     "precision_ci": [
+      0.933,
+      0.984
+     ],
+     "recall": 0.998,
+     "recall_ci": [
+      0.994,
+      1.0
+     ]
+    },
+    "coach": {
+     "truth_tracklets": 13,
+     "predicted_tracklets": 0,
+     "precision": null,
+     "precision_ci": null,
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    }
+   }
+  },
+  "line/gap+class+emb": {
+   "n_tracklets": 208,
+   "tracklets_right_unweighted": 185,
+   "detection_accuracy_weighted": 0.9756,
+   "fine": {
+    "player": {
+     "truth_tracklets": 144,
+     "predicted_tracklets": 151,
+     "precision": 0.98,
+     "precision_ci": [
+      0.949,
+      0.999
+     ],
+     "recall": 0.999,
+     "recall_ci": [
+      0.998,
+      1.0
+     ]
+    },
+    "goalkeeper": {
+     "truth_tracklets": 2,
+     "predicted_tracklets": 0,
+     "precision": null,
+     "precision_ci": null,
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    },
+    "referee": {
+     "truth_tracklets": 56,
+     "predicted_tracklets": 74,
+     "precision": 0.891,
+     "precision_ci": [
+      0.82,
+      0.945
+     ],
+     "recall": 0.997,
+     "recall_ci": [
+      0.991,
+      1.0
+     ]
+    },
+    "linesman": {
+     "truth_tracklets": 40,
+     "predicted_tracklets": 34,
+     "precision": 0.989,
+     "precision_ci": [
+      0.957,
+      1.0
+     ],
+     "recall": 0.882,
+     "recall_ci": [
+      0.75,
+      0.961
+     ]
+    },
+    "coach": {
+     "truth_tracklets": 13,
+     "predicted_tracklets": 0,
+     "precision": null,
+     "precision_ci": null,
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    }
+   },
+   "coarse": {
+    "player": {
+     "truth_tracklets": 145,
+     "predicted_tracklets": 151,
+     "precision": 0.995,
+     "precision_ci": [
+      0.983,
+      1.0
+     ],
+     "recall": 0.999,
+     "recall_ci": [
+      0.998,
+      1.0
+     ]
+    },
+    "referee": {
+     "truth_tracklets": 96,
+     "predicted_tracklets": 108,
+     "precision": 0.964,
+     "precision_ci": [
+      0.933,
+      0.984
+     ],
+     "recall": 0.998,
+     "recall_ci": [
+      0.994,
+      1.0
+     ]
+    },
+    "coach": {
+     "truth_tracklets": 13,
+     "predicted_tracklets": 0,
+     "precision": null,
+     "precision_ci": null,
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    }
+   }
+  },
+  "kit/whole": {
+   "n_tracklets": 208,
+   "tracklets_right_unweighted": 168,
+   "detection_accuracy_weighted": 0.9325,
+   "fine": {
+    "player": {
+     "truth_tracklets": 144,
+     "predicted_tracklets": 140,
+     "precision": 0.959,
+     "precision_ci": [
+      0.923,
+      0.982
+     ],
+     "recall": 0.978,
+     "recall_ci": [
+      0.933,
+      0.998
+     ]
+    },
+    "goalkeeper": {
+     "truth_tracklets": 2,
+     "predicted_tracklets": 0,
+     "precision": null,
+     "precision_ci": null,
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    },
+    "referee": {
+     "truth_tracklets": 56,
+     "predicted_tracklets": 49,
+     "precision": 0.524,
+     "precision_ci": [
+      0.301,
+      0.814
+     ],
+     "recall": 0.716,
+     "recall_ci": [
+      0.555,
+      0.872
+     ]
+    },
+    "linesman": {
+     "truth_tracklets": 40,
+     "predicted_tracklets": 19,
+     "precision": 0.981,
+     "precision_ci": [
+      0.915,
+      1.0
+     ],
+     "recall": 0.476,
+     "recall_ci": [
+      0.265,
+      0.732
+     ]
+    },
+    "coach": {
+     "truth_tracklets": 13,
+     "predicted_tracklets": 0,
+     "precision": null,
+     "precision_ci": null,
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    }
+   },
+   "coarse": {
+    "player": {
+     "truth_tracklets": 145,
+     "predicted_tracklets": 140,
+     "precision": 0.974,
+     "precision_ci": [
+      0.955,
+      0.987
+     ],
+     "recall": 0.978,
+     "recall_ci": [
+      0.934,
+      0.998
+     ]
+    },
+    "referee": {
+     "truth_tracklets": 96,
+     "predicted_tracklets": 68,
+     "precision": 0.644,
+     "precision_ci": [
+      0.408,
+      0.91
+     ],
+     "recall": 0.671,
+     "recall_ci": [
+      0.531,
+      0.816
+     ]
+    },
+    "coach": {
+     "truth_tracklets": 13,
+     "predicted_tracklets": 0,
+     "precision": null,
+     "precision_ci": null,
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    }
+   }
+  },
+  "kit/gap": {
+   "n_tracklets": 208,
+   "tracklets_right_unweighted": 172,
+   "detection_accuracy_weighted": 0.9371,
+   "fine": {
+    "player": {
+     "truth_tracklets": 144,
+     "predicted_tracklets": 154,
+     "precision": 0.963,
+     "precision_ci": [
+      0.929,
+      0.986
+     ],
+     "recall": 0.978,
+     "recall_ci": [
+      0.933,
+      0.999
+     ]
+    },
+    "goalkeeper": {
+     "truth_tracklets": 2,
+     "predicted_tracklets": 0,
+     "precision": null,
+     "precision_ci": null,
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    },
+    "referee": {
+     "truth_tracklets": 56,
+     "predicted_tracklets": 71,
+     "precision": 0.55,
+     "precision_ci": [
+      0.323,
+      0.838
+     ],
+     "recall": 0.779,
+     "recall_ci": [
+      0.622,
+      0.924
+     ]
+    },
+    "linesman": {
+     "truth_tracklets": 40,
+     "predicted_tracklets": 24,
+     "precision": 0.981,
+     "precision_ci": [
+      0.927,
+      1.0
+     ],
+     "recall": 0.521,
+     "recall_ci": [
+      0.294,
+      0.774
+     ]
+    },
+    "coach": {
+     "truth_tracklets": 13,
+     "predicted_tracklets": 0,
+     "precision": null,
+     "precision_ci": null,
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    }
+   },
+   "coarse": {
+    "player": {
+     "truth_tracklets": 145,
+     "predicted_tracklets": 154,
+     "precision": 0.978,
+     "precision_ci": [
+      0.96,
+      0.99
+     ],
+     "recall": 0.979,
+     "recall_ci": [
+      0.934,
+      0.999
+     ]
+    },
+    "referee": {
+     "truth_tracklets": 96,
+     "predicted_tracklets": 95,
+     "precision": 0.667,
+     "precision_ci": [
+      0.432,
+      0.924
+     ],
+     "recall": 0.726,
+     "recall_ci": [
+      0.589,
+      0.871
+     ]
+    },
+    "coach": {
+     "truth_tracklets": 13,
+     "predicted_tracklets": 0,
+     "precision": null,
+     "precision_ci": null,
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    }
+   }
+  },
+  "kit/gap+class": {
+   "n_tracklets": 208,
+   "tracklets_right_unweighted": 173,
+   "detection_accuracy_weighted": 0.9419,
+   "fine": {
+    "player": {
+     "truth_tracklets": 144,
+     "predicted_tracklets": 156,
+     "precision": 0.967,
+     "precision_ci": [
+      0.933,
+      0.988
+     ],
+     "recall": 0.98,
+     "recall_ci": [
+      0.935,
+      0.999
+     ]
+    },
+    "goalkeeper": {
+     "truth_tracklets": 2,
+     "predicted_tracklets": 0,
+     "precision": null,
+     "precision_ci": null,
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    },
+    "referee": {
+     "truth_tracklets": 56,
+     "predicted_tracklets": 73,
+     "precision": 0.586,
+     "precision_ci": [
+      0.352,
+      0.873
+     ],
+     "recall": 0.85,
+     "recall_ci": [
+      0.716,
+      0.963
+     ]
+    },
+    "linesman": {
+     "truth_tracklets": 40,
+     "predicted_tracklets": 24,
+     "precision": 0.981,
+     "precision_ci": [
+      0.927,
+      1.0
+     ],
+     "recall": 0.521,
+     "recall_ci": [
+      0.294,
+      0.774
+     ]
+    },
+    "coach": {
+     "truth_tracklets": 13,
+     "predicted_tracklets": 0,
+     "precision": null,
+     "precision_ci": null,
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    }
+   },
+   "coarse": {
+    "player": {
+     "truth_tracklets": 145,
+     "predicted_tracklets": 156,
+     "precision": 0.982,
+     "precision_ci": [
+      0.965,
+      0.992
+     ],
+     "recall": 0.98,
+     "recall_ci": [
+      0.936,
+      0.999
+     ]
+    },
+    "referee": {
+     "truth_tracklets": 96,
+     "predicted_tracklets": 97,
+     "precision": 0.694,
+     "precision_ci": [
+      0.459,
+      0.949
+     ],
+     "recall": 0.771,
+     "recall_ci": [
+      0.631,
+      0.901
+     ]
+    },
+    "coach": {
+     "truth_tracklets": 13,
+     "predicted_tracklets": 0,
+     "precision": null,
+     "precision_ci": null,
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    }
+   }
+  },
+  "kit/gap+class+emb": {
+   "n_tracklets": 208,
+   "tracklets_right_unweighted": 173,
+   "detection_accuracy_weighted": 0.9419,
+   "fine": {
+    "player": {
+     "truth_tracklets": 144,
+     "predicted_tracklets": 156,
+     "precision": 0.967,
+     "precision_ci": [
+      0.933,
+      0.988
+     ],
+     "recall": 0.98,
+     "recall_ci": [
+      0.935,
+      0.999
+     ]
+    },
+    "goalkeeper": {
+     "truth_tracklets": 2,
+     "predicted_tracklets": 0,
+     "precision": null,
+     "precision_ci": null,
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    },
+    "referee": {
+     "truth_tracklets": 56,
+     "predicted_tracklets": 73,
+     "precision": 0.586,
+     "precision_ci": [
+      0.352,
+      0.873
+     ],
+     "recall": 0.85,
+     "recall_ci": [
+      0.716,
+      0.963
+     ]
+    },
+    "linesman": {
+     "truth_tracklets": 40,
+     "predicted_tracklets": 24,
+     "precision": 0.981,
+     "precision_ci": [
+      0.927,
+      1.0
+     ],
+     "recall": 0.521,
+     "recall_ci": [
+      0.294,
+      0.774
+     ]
+    },
+    "coach": {
+     "truth_tracklets": 13,
+     "predicted_tracklets": 0,
+     "precision": null,
+     "precision_ci": null,
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    }
+   },
+   "coarse": {
+    "player": {
+     "truth_tracklets": 145,
+     "predicted_tracklets": 156,
+     "precision": 0.982,
+     "precision_ci": [
+      0.965,
+      0.992
+     ],
+     "recall": 0.98,
+     "recall_ci": [
+      0.936,
+      0.999
+     ]
+    },
+    "referee": {
+     "truth_tracklets": 96,
+     "predicted_tracklets": 97,
+     "precision": 0.694,
+     "precision_ci": [
+      0.459,
+      0.949
+     ],
+     "recall": 0.771,
+     "recall_ci": [
+      0.631,
+      0.901
+     ]
+    },
+    "coach": {
+     "truth_tracklets": 13,
+     "predicted_tracklets": 0,
+     "precision": null,
+     "precision_ci": null,
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    }
+   }
+  }
+ },
+ "changed": {
+  "frame/whole": {
+   "tracklets_any_frame_changed": 0,
+   "tracklets_any_frame_changed_coarse": 0,
+   "tracklets_majority_changed_vs_detector": 5,
+   "detections_changed": 0,
+   "tracklets_cut": 0,
+   "tracklets_with_two_or_more_roles": 778,
+   "role_of_tracklet": {
+    "player": 8062,
+    "referee": 911
+   }
+  },
+  "vote/whole": {
+   "tracklets_any_frame_changed": 778,
+   "tracklets_any_frame_changed_coarse": 778,
+   "tracklets_majority_changed_vs_detector": 0,
+   "detections_changed": 17783,
+   "tracklets_cut": 0,
+   "tracklets_with_two_or_more_roles": 0,
+   "role_of_tracklet": {
+    "player": 8057,
+    "referee": 916
+   }
+  },
+  "vote/gap": {
+   "tracklets_any_frame_changed": 492,
+   "tracklets_any_frame_changed_coarse": 492,
+   "tracklets_majority_changed_vs_detector": 8,
+   "detections_changed": 8180,
+   "tracklets_cut": 3600,
+   "tracklets_with_two_or_more_roles": 395,
+   "role_of_tracklet": {
+    "player": 8051,
+    "referee": 922
+   }
+  },
+  "vote/gap+class": {
+   "tracklets_any_frame_changed": 448,
+   "tracklets_any_frame_changed_coarse": 448,
+   "tracklets_majority_changed_vs_detector": 7,
+   "detections_changed": 1399,
+   "tracklets_cut": 3646,
+   "tracklets_with_two_or_more_roles": 444,
+   "role_of_tracklet": {
+    "player": 8056,
+    "referee": 917
+   }
+  },
+  "vote/gap+class+emb": {
+   "tracklets_any_frame_changed": 448,
+   "tracklets_any_frame_changed_coarse": 448,
+   "tracklets_majority_changed_vs_detector": 7,
+   "detections_changed": 1392,
+   "tracklets_cut": 3874,
+   "tracklets_with_two_or_more_roles": 444,
+   "role_of_tracklet": {
+    "player": 8056,
+    "referee": 917
+   }
+  },
+  "prt/whole": {
+   "tracklets_any_frame_changed": 1509,
+   "tracklets_any_frame_changed_coarse": 1324,
+   "tracklets_majority_changed_vs_detector": 868,
+   "detections_changed": 164075,
+   "tracklets_cut": 0,
+   "tracklets_with_two_or_more_roles": 0,
+   "role_of_tracklet": {
+    "player": 8441,
+    "referee": 222,
+    "goalkeeper": 296,
+    "coach": 14
+   }
+  },
+  "prt/gap": {
+   "tracklets_any_frame_changed": 1684,
+   "tracklets_any_frame_changed_coarse": 1335,
+   "tracklets_majority_changed_vs_detector": 863,
+   "detections_changed": 166087,
+   "tracklets_cut": 3600,
+   "tracklets_with_two_or_more_roles": 366,
+   "role_of_tracklet": {
+    "player": 8409,
+    "goalkeeper": 311,
+    "referee": 234,
+    "coach": 19
+   }
+  },
+  "prt/gap+class": {
+   "tracklets_any_frame_changed": 1684,
+   "tracklets_any_frame_changed_coarse": 1335,
+   "tracklets_majority_changed_vs_detector": 862,
+   "detections_changed": 166185,
+   "tracklets_cut": 3646,
+   "tracklets_with_two_or_more_roles": 375,
+   "role_of_tracklet": {
+    "player": 8410,
+    "goalkeeper": 309,
+    "referee": 235,
+    "coach": 19
+   }
+  },
+  "prt/gap+class+emb": {
+   "tracklets_any_frame_changed": 1697,
+   "tracklets_any_frame_changed_coarse": 1335,
+   "tracklets_majority_changed_vs_detector": 862,
+   "detections_changed": 167323,
+   "tracklets_cut": 3874,
+   "tracklets_with_two_or_more_roles": 394,
+   "role_of_tracklet": {
+    "player": 8408,
+    "goalkeeper": 311,
+    "referee": 235,
+    "coach": 19
+   }
+  },
+  "combo/whole": {
+   "tracklets_any_frame_changed": 1146,
+   "tracklets_any_frame_changed_coarse": 898,
+   "tracklets_majority_changed_vs_detector": 186,
+   "detections_changed": 72140,
+   "tracklets_cut": 0,
+   "tracklets_with_two_or_more_roles": 0,
+   "role_of_tracklet": {
+    "player": 8209,
+    "referee": 462,
+    "linesman": 270,
+    "goalkeeper": 32
+   }
+  },
+  "combo/gap": {
+   "tracklets_any_frame_changed": 1020,
+   "tracklets_any_frame_changed_coarse": 707,
+   "tracklets_majority_changed_vs_detector": 187,
+   "detections_changed": 63704,
+   "tracklets_cut": 3600,
+   "tracklets_with_two_or_more_roles": 412,
+   "role_of_tracklet": {
+    "player": 8191,
+    "referee": 475,
+    "linesman": 271,
+    "coach": 1,
+    "goalkeeper": 35
+   }
+  },
+  "combo/gap+class": {
+   "tracklets_any_frame_changed": 984,
+   "tracklets_any_frame_changed_coarse": 670,
+   "tracklets_majority_changed_vs_detector": 182,
+   "detections_changed": 57725,
+   "tracklets_cut": 3646,
+   "tracklets_with_two_or_more_roles": 457,
+   "role_of_tracklet": {
+    "player": 8192,
+    "referee": 473,
+    "linesman": 272,
+    "coach": 1,
+    "goalkeeper": 35
+   }
+  },
+  "combo/gap+class+emb": {
+   "tracklets_any_frame_changed": 987,
+   "tracklets_any_frame_changed_coarse": 670,
+   "tracklets_majority_changed_vs_detector": 182,
+   "detections_changed": 57774,
+   "tracklets_cut": 3874,
+   "tracklets_with_two_or_more_roles": 461,
+   "role_of_tracklet": {
+    "player": 8192,
+    "referee": 473,
+    "linesman": 272,
+    "coach": 1,
+    "goalkeeper": 35
+   }
+  },
+  "line/whole": {
+   "tracklets_any_frame_changed": 1111,
+   "tracklets_any_frame_changed_coarse": 778,
+   "tracklets_majority_changed_vs_detector": 0,
+   "detections_changed": 66176,
+   "tracklets_cut": 0,
+   "tracklets_with_two_or_more_roles": 0,
+   "role_of_tracklet": {
+    "player": 8057,
+    "referee": 509,
+    "linesman": 407
+   }
+  },
+  "line/gap": {
+   "tracklets_any_frame_changed": 885,
+   "tracklets_any_frame_changed_coarse": 492,
+   "tracklets_majority_changed_vs_detector": 8,
+   "detections_changed": 56742,
+   "tracklets_cut": 3600,
+   "tracklets_with_two_or_more_roles": 400,
+   "role_of_tracklet": {
+    "player": 8051,
+    "referee": 516,
+    "linesman": 406
+   }
+  },
+  "line/gap+class": {
+   "tracklets_any_frame_changed": 845,
+   "tracklets_any_frame_changed_coarse": 448,
+   "tracklets_majority_changed_vs_detector": 7,
+   "detections_changed": 50036,
+   "tracklets_cut": 3646,
+   "tracklets_with_two_or_more_roles": 449,
+   "role_of_tracklet": {
+    "player": 8056,
+    "referee": 512,
+    "linesman": 405
+   }
+  },
+  "line/gap+class+emb": {
+   "tracklets_any_frame_changed": 845,
+   "tracklets_any_frame_changed_coarse": 448,
+   "tracklets_majority_changed_vs_detector": 7,
+   "detections_changed": 50029,
+   "tracklets_cut": 3874,
+   "tracklets_with_two_or_more_roles": 449,
+   "role_of_tracklet": {
+    "player": 8056,
+    "referee": 512,
+    "linesman": 405
+   }
+  },
+  "kit/whole": {
+   "tracklets_any_frame_changed": 1473,
+   "tracklets_any_frame_changed_coarse": 1250,
+   "tracklets_majority_changed_vs_detector": 568,
+   "detections_changed": 121433,
+   "tracklets_cut": 0,
+   "tracklets_with_two_or_more_roles": 0,
+   "role_of_tracklet": {
+    "player": 7849,
+    "referee": 843,
+    "linesman": 281
+   }
+  },
+  "kit/gap": {
+   "tracklets_any_frame_changed": 1583,
+   "tracklets_any_frame_changed_coarse": 1339,
+   "tracklets_majority_changed_vs_detector": 561,
+   "detections_changed": 114279,
+   "tracklets_cut": 3600,
+   "tracklets_with_two_or_more_roles": 668,
+   "role_of_tracklet": {
+    "player": 7848,
+    "referee": 844,
+    "linesman": 281
+   }
+  },
+  "kit/gap+class": {
+   "tracklets_any_frame_changed": 1549,
+   "tracklets_any_frame_changed_coarse": 1304,
+   "tracklets_majority_changed_vs_detector": 555,
+   "detections_changed": 108293,
+   "tracklets_cut": 3646,
+   "tracklets_with_two_or_more_roles": 707,
+   "role_of_tracklet": {
+    "player": 7850,
+    "referee": 841,
+    "linesman": 282
+   }
+  },
+  "kit/gap+class+emb": {
+   "tracklets_any_frame_changed": 1568,
+   "tracklets_any_frame_changed_coarse": 1324,
+   "tracklets_majority_changed_vs_detector": 556,
+   "detections_changed": 109711,
+   "tracklets_cut": 3874,
+   "tracklets_with_two_or_more_roles": 734,
+   "role_of_tracklet": {
+    "player": 7847,
+    "referee": 843,
+    "linesman": 283
+   }
+  }
+ },
+ "roboflow": {
+  "frame/whole": {
+   "player": {
+    "truth_tracklets": 341,
+    "predicted_tracklets": 342,
+    "precision": 0.999,
+    "precision_ci": [
+     0.998,
+     1.0
+    ],
+    "recall": 1.0,
+    "recall_ci": [
+     1.0,
+     1.0
+    ]
+   },
+   "referee": {
+    "truth_tracklets": 35,
+    "predicted_tracklets": 34,
+    "precision": 1.0,
+    "precision_ci": [
+     1.0,
+     1.0
+    ],
+    "recall": 0.996,
+    "recall_ci": [
+     0.986,
+     1.0
+    ]
+   },
+   "coach": {
+    "truth_tracklets": 1,
+    "predicted_tracklets": 0,
+    "precision": null,
+    "precision_ci": null,
+    "recall": 0.0,
+    "recall_ci": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  "vote/whole": {
+   "player": {
+    "truth_tracklets": 341,
+    "predicted_tracklets": 336,
+    "precision": 0.998,
+    "precision_ci": [
+     0.996,
+     1.0
+    ],
+    "recall": 0.993,
+    "recall_ci": [
+     0.985,
+     0.999
+    ]
+   },
+   "referee": {
+    "truth_tracklets": 35,
+    "predicted_tracklets": 33,
+    "precision": 0.929,
+    "precision_ci": [
+     0.849,
+     0.991
+    ],
+    "recall": 0.984,
+    "recall_ci": [
+     0.957,
+     1.0
+    ]
+   },
+   "coach": {
+    "truth_tracklets": 1,
+    "predicted_tracklets": 0,
+    "precision": null,
+    "precision_ci": null,
+    "recall": 0.0,
+    "recall_ci": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  "vote/gap": {
+   "player": {
+    "truth_tracklets": 341,
+    "predicted_tracklets": 337,
+    "precision": 0.999,
+    "precision_ci": [
+     0.998,
+     1.0
+    ],
+    "recall": 0.994,
+    "recall_ci": [
+     0.985,
+     0.999
+    ]
+   },
+   "referee": {
+    "truth_tracklets": 35,
+    "predicted_tracklets": 34,
+    "precision": 0.933,
+    "precision_ci": [
+     0.852,
+     0.992
+    ],
+    "recall": 0.992,
+    "recall_ci": [
+     0.977,
+     1.0
+    ]
+   },
+   "coach": {
+    "truth_tracklets": 1,
+    "predicted_tracklets": 0,
+    "precision": null,
+    "precision_ci": null,
+    "recall": 0.0,
+    "recall_ci": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  "vote/gap+class": {
+   "player": {
+    "truth_tracklets": 341,
+    "predicted_tracklets": 339,
+    "precision": 0.999,
+    "precision_ci": [
+     0.998,
+     1.0
+    ],
+    "recall": 0.999,
+    "recall_ci": [
+     0.997,
+     1.0
+    ]
+   },
+   "referee": {
+    "truth_tracklets": 35,
+    "predicted_tracklets": 34,
+    "precision": 0.988,
+    "precision_ci": [
+     0.973,
+     1.0
+    ],
+    "recall": 0.992,
+    "recall_ci": [
+     0.977,
+     1.0
+    ]
+   },
+   "coach": {
+    "truth_tracklets": 1,
+    "predicted_tracklets": 0,
+    "precision": null,
+    "precision_ci": null,
+    "recall": 0.0,
+    "recall_ci": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  "vote/gap+class+emb": {
+   "player": {
+    "truth_tracklets": 341,
+    "predicted_tracklets": 339,
+    "precision": 0.999,
+    "precision_ci": [
+     0.998,
+     1.0
+    ],
+    "recall": 0.999,
+    "recall_ci": [
+     0.997,
+     1.0
+    ]
+   },
+   "referee": {
+    "truth_tracklets": 35,
+    "predicted_tracklets": 34,
+    "precision": 0.988,
+    "precision_ci": [
+     0.973,
+     1.0
+    ],
+    "recall": 0.992,
+    "recall_ci": [
+     0.977,
+     1.0
+    ]
+   },
+   "coach": {
+    "truth_tracklets": 1,
+    "predicted_tracklets": 0,
+    "precision": null,
+    "precision_ci": null,
+    "recall": 0.0,
+    "recall_ci": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  "prt/whole": {
+   "player": {
+    "truth_tracklets": 341,
+    "predicted_tracklets": 361,
+    "precision": 0.921,
+    "precision_ci": [
+     0.879,
+     0.956
+    ],
+    "recall": 0.996,
+    "recall_ci": [
+     0.989,
+     1.0
+    ]
+   },
+   "referee": {
+    "truth_tracklets": 35,
+    "predicted_tracklets": 8,
+    "precision": 0.56,
+    "precision_ci": [
+     0.136,
+     0.954
+    ],
+    "recall": 0.056,
+    "recall_ci": [
+     0.009,
+     0.138
+    ]
+   },
+   "coach": {
+    "truth_tracklets": 1,
+    "predicted_tracklets": 0,
+    "precision": null,
+    "precision_ci": null,
+    "recall": 0.0,
+    "recall_ci": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  "prt/gap": {
+   "player": {
+    "truth_tracklets": 341,
+    "predicted_tracklets": 363,
+    "precision": 0.922,
+    "precision_ci": [
+     0.88,
+     0.956
+    ],
+    "recall": 0.997,
+    "recall_ci": [
+     0.99,
+     1.0
+    ]
+   },
+   "referee": {
+    "truth_tracklets": 35,
+    "predicted_tracklets": 8,
+    "precision": 0.64,
+    "precision_ci": [
+     0.211,
+     1.0
+    ],
+    "recall": 0.064,
+    "recall_ci": [
+     0.015,
+     0.146
+    ]
+   },
+   "coach": {
+    "truth_tracklets": 1,
+    "predicted_tracklets": 0,
+    "precision": null,
+    "precision_ci": null,
+    "recall": 0.0,
+    "recall_ci": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  "prt/gap+class": {
+   "player": {
+    "truth_tracklets": 341,
+    "predicted_tracklets": 363,
+    "precision": 0.922,
+    "precision_ci": [
+     0.88,
+     0.956
+    ],
+    "recall": 0.997,
+    "recall_ci": [
+     0.99,
+     1.0
+    ]
+   },
+   "referee": {
+    "truth_tracklets": 35,
+    "predicted_tracklets": 8,
+    "precision": 0.64,
+    "precision_ci": [
+     0.211,
+     1.0
+    ],
+    "recall": 0.064,
+    "recall_ci": [
+     0.015,
+     0.146
+    ]
+   },
+   "coach": {
+    "truth_tracklets": 1,
+    "predicted_tracklets": 0,
+    "precision": null,
+    "precision_ci": null,
+    "recall": 0.0,
+    "recall_ci": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  "prt/gap+class+emb": {
+   "player": {
+    "truth_tracklets": 341,
+    "predicted_tracklets": 363,
+    "precision": 0.922,
+    "precision_ci": [
+     0.88,
+     0.956
+    ],
+    "recall": 0.997,
+    "recall_ci": [
+     0.99,
+     1.0
+    ]
+   },
+   "referee": {
+    "truth_tracklets": 35,
+    "predicted_tracklets": 8,
+    "precision": 0.64,
+    "precision_ci": [
+     0.211,
+     1.0
+    ],
+    "recall": 0.064,
+    "recall_ci": [
+     0.015,
+     0.146
+    ]
+   },
+   "coach": {
+    "truth_tracklets": 1,
+    "predicted_tracklets": 0,
+    "precision": null,
+    "precision_ci": null,
+    "recall": 0.0,
+    "recall_ci": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  "combo/whole": {
+   "player": {
+    "truth_tracklets": 341,
+    "predicted_tracklets": 342,
+    "precision": 0.988,
+    "precision_ci": [
+     0.972,
+     0.997
+    ],
+    "recall": 0.994,
+    "recall_ci": [
+     0.985,
+     1.0
+    ]
+   },
+   "referee": {
+    "truth_tracklets": 35,
+    "predicted_tracklets": 27,
+    "precision": 0.923,
+    "precision_ci": [
+     0.837,
+     0.992
+    ],
+    "recall": 0.865,
+    "recall_ci": [
+     0.694,
+     0.969
+    ]
+   },
+   "coach": {
+    "truth_tracklets": 1,
+    "predicted_tracklets": 0,
+    "precision": null,
+    "precision_ci": null,
+    "recall": 0.0,
+    "recall_ci": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  "combo/gap": {
+   "player": {
+    "truth_tracklets": 341,
+    "predicted_tracklets": 343,
+    "precision": 0.988,
+    "precision_ci": [
+     0.973,
+     0.997
+    ],
+    "recall": 0.994,
+    "recall_ci": [
+     0.986,
+     1.0
+    ]
+   },
+   "referee": {
+    "truth_tracklets": 35,
+    "predicted_tracklets": 28,
+    "precision": 0.928,
+    "precision_ci": [
+     0.841,
+     0.995
+    ],
+    "recall": 0.873,
+    "recall_ci": [
+     0.706,
+     0.976
+    ]
+   },
+   "coach": {
+    "truth_tracklets": 1,
+    "predicted_tracklets": 0,
+    "precision": null,
+    "precision_ci": null,
+    "recall": 0.0,
+    "recall_ci": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  "combo/gap+class": {
+   "player": {
+    "truth_tracklets": 341,
+    "predicted_tracklets": 345,
+    "precision": 0.988,
+    "precision_ci": [
+     0.973,
+     0.997
+    ],
+    "recall": 0.999,
+    "recall_ci": [
+     0.998,
+     1.0
+    ]
+   },
+   "referee": {
+    "truth_tracklets": 35,
+    "predicted_tracklets": 28,
+    "precision": 0.991,
+    "precision_ci": [
+     0.978,
+     1.0
+    ],
+    "recall": 0.873,
+    "recall_ci": [
+     0.706,
+     0.976
+    ]
+   },
+   "coach": {
+    "truth_tracklets": 1,
+    "predicted_tracklets": 0,
+    "precision": null,
+    "precision_ci": null,
+    "recall": 0.0,
+    "recall_ci": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  "combo/gap+class+emb": {
+   "player": {
+    "truth_tracklets": 341,
+    "predicted_tracklets": 345,
+    "precision": 0.988,
+    "precision_ci": [
+     0.973,
+     0.997
+    ],
+    "recall": 0.999,
+    "recall_ci": [
+     0.998,
+     1.0
+    ]
+   },
+   "referee": {
+    "truth_tracklets": 35,
+    "predicted_tracklets": 28,
+    "precision": 0.991,
+    "precision_ci": [
+     0.978,
+     1.0
+    ],
+    "recall": 0.873,
+    "recall_ci": [
+     0.706,
+     0.976
+    ]
+   },
+   "coach": {
+    "truth_tracklets": 1,
+    "predicted_tracklets": 0,
+    "precision": null,
+    "precision_ci": null,
+    "recall": 0.0,
+    "recall_ci": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  "line/whole": {
+   "player": {
+    "truth_tracklets": 341,
+    "predicted_tracklets": 336,
+    "precision": 0.998,
+    "precision_ci": [
+     0.996,
+     1.0
+    ],
+    "recall": 0.993,
+    "recall_ci": [
+     0.985,
+     0.999
+    ]
+   },
+   "referee": {
+    "truth_tracklets": 35,
+    "predicted_tracklets": 33,
+    "precision": 0.929,
+    "precision_ci": [
+     0.849,
+     0.991
+    ],
+    "recall": 0.984,
+    "recall_ci": [
+     0.957,
+     1.0
+    ]
+   },
+   "coach": {
+    "truth_tracklets": 1,
+    "predicted_tracklets": 0,
+    "precision": null,
+    "precision_ci": null,
+    "recall": 0.0,
+    "recall_ci": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  "line/gap": {
+   "player": {
+    "truth_tracklets": 341,
+    "predicted_tracklets": 337,
+    "precision": 0.999,
+    "precision_ci": [
+     0.998,
+     1.0
+    ],
+    "recall": 0.994,
+    "recall_ci": [
+     0.985,
+     0.999
+    ]
+   },
+   "referee": {
+    "truth_tracklets": 35,
+    "predicted_tracklets": 34,
+    "precision": 0.933,
+    "precision_ci": [
+     0.852,
+     0.992
+    ],
+    "recall": 0.992,
+    "recall_ci": [
+     0.977,
+     1.0
+    ]
+   },
+   "coach": {
+    "truth_tracklets": 1,
+    "predicted_tracklets": 0,
+    "precision": null,
+    "precision_ci": null,
+    "recall": 0.0,
+    "recall_ci": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  "line/gap+class": {
+   "player": {
+    "truth_tracklets": 341,
+    "predicted_tracklets": 339,
+    "precision": 0.999,
+    "precision_ci": [
+     0.998,
+     1.0
+    ],
+    "recall": 0.999,
+    "recall_ci": [
+     0.997,
+     1.0
+    ]
+   },
+   "referee": {
+    "truth_tracklets": 35,
+    "predicted_tracklets": 34,
+    "precision": 0.988,
+    "precision_ci": [
+     0.973,
+     1.0
+    ],
+    "recall": 0.992,
+    "recall_ci": [
+     0.977,
+     1.0
+    ]
+   },
+   "coach": {
+    "truth_tracklets": 1,
+    "predicted_tracklets": 0,
+    "precision": null,
+    "precision_ci": null,
+    "recall": 0.0,
+    "recall_ci": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  "line/gap+class+emb": {
+   "player": {
+    "truth_tracklets": 341,
+    "predicted_tracklets": 339,
+    "precision": 0.999,
+    "precision_ci": [
+     0.998,
+     1.0
+    ],
+    "recall": 0.999,
+    "recall_ci": [
+     0.997,
+     1.0
+    ]
+   },
+   "referee": {
+    "truth_tracklets": 35,
+    "predicted_tracklets": 34,
+    "precision": 0.988,
+    "precision_ci": [
+     0.973,
+     1.0
+    ],
+    "recall": 0.992,
+    "recall_ci": [
+     0.977,
+     1.0
+    ]
+   },
+   "coach": {
+    "truth_tracklets": 1,
+    "predicted_tracklets": 0,
+    "precision": null,
+    "precision_ci": null,
+    "recall": 0.0,
+    "recall_ci": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  "kit/whole": {
+   "player": {
+    "truth_tracklets": 341,
+    "predicted_tracklets": 324,
+    "precision": 0.987,
+    "precision_ci": [
+     0.97,
+     0.997
+    ],
+    "recall": 0.908,
+    "recall_ci": [
+     0.862,
+     0.952
+    ]
+   },
+   "referee": {
+    "truth_tracklets": 35,
+    "predicted_tracklets": 45,
+    "precision": 0.456,
+    "precision_ci": [
+     0.278,
+     0.651
+    ],
+    "recall": 0.865,
+    "recall_ci": [
+     0.694,
+     0.969
+    ]
+   },
+   "coach": {
+    "truth_tracklets": 1,
+    "predicted_tracklets": 0,
+    "precision": null,
+    "precision_ci": null,
+    "recall": 0.0,
+    "recall_ci": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  "kit/gap": {
+   "player": {
+    "truth_tracklets": 341,
+    "predicted_tracklets": 329,
+    "precision": 0.988,
+    "precision_ci": [
+     0.971,
+     0.998
+    ],
+    "recall": 0.917,
+    "recall_ci": [
+     0.872,
+     0.956
+    ]
+   },
+   "referee": {
+    "truth_tracklets": 35,
+    "predicted_tracklets": 48,
+    "precision": 0.483,
+    "precision_ci": [
+     0.311,
+     0.675
+    ],
+    "recall": 0.873,
+    "recall_ci": [
+     0.706,
+     0.976
+    ]
+   },
+   "coach": {
+    "truth_tracklets": 1,
+    "predicted_tracklets": 0,
+    "precision": null,
+    "precision_ci": null,
+    "recall": 0.0,
+    "recall_ci": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  "kit/gap+class": {
+   "player": {
+    "truth_tracklets": 341,
+    "predicted_tracklets": 331,
+    "precision": 0.988,
+    "precision_ci": [
+     0.971,
+     0.998
+    ],
+    "recall": 0.922,
+    "recall_ci": [
+     0.879,
+     0.96
+    ]
+   },
+   "referee": {
+    "truth_tracklets": 35,
+    "predicted_tracklets": 48,
+    "precision": 0.5,
+    "precision_ci": [
+     0.318,
+     0.703
+    ],
+    "recall": 0.873,
+    "recall_ci": [
+     0.706,
+     0.976
+    ]
+   },
+   "coach": {
+    "truth_tracklets": 1,
+    "predicted_tracklets": 0,
+    "precision": null,
+    "precision_ci": null,
+    "recall": 0.0,
+    "recall_ci": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  "kit/gap+class+emb": {
+   "player": {
+    "truth_tracklets": 341,
+    "predicted_tracklets": 331,
+    "precision": 0.988,
+    "precision_ci": [
+     0.971,
+     0.998
+    ],
+    "recall": 0.922,
+    "recall_ci": [
+     0.879,
+     0.96
+    ]
+   },
+   "referee": {
+    "truth_tracklets": 35,
+    "predicted_tracklets": 48,
+    "precision": 0.5,
+    "precision_ci": [
+     0.318,
+     0.703
+    ],
+    "recall": 0.873,
+    "recall_ci": [
+     0.706,
+     0.976
+    ]
+   },
+   "coach": {
+    "truth_tracklets": 1,
+    "predicted_tracklets": 0,
+    "precision": null,
+    "precision_ci": null,
+    "recall": 0.0,
+    "recall_ci": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  "_n": {
+   "tracklets": 369,
+   "boxes": 3055,
+   "by_split": {
+    "train": 2761,
+    "test": 15,
+    "valid": 279
+   }
+  }
+ },
+ "human_roles": {
+  "frame/whole": {
+   "goalkeeper->player": 1208,
+   "player->player": 43903,
+   "player->referee": 578
+  },
+  "vote/whole": {
+   "goalkeeper->player": 1208,
+   "player->player": 43609,
+   "player->referee": 872
+  },
+  "vote/gap": {
+   "goalkeeper->player": 1208,
+   "player->player": 43988,
+   "player->referee": 493
+  },
+  "vote/gap+class": {
+   "goalkeeper->player": 1208,
+   "player->player": 43908,
+   "player->referee": 573
+  },
+  "vote/gap+class+emb": {
+   "goalkeeper->player": 1208,
+   "player->player": 43908,
+   "player->referee": 573
+  },
+  "prt/whole": {
+   "goalkeeper->player": 1208,
+   "player->player": 44481
+  },
+  "prt/gap": {
+   "goalkeeper->goalkeeper": 56,
+   "goalkeeper->player": 1152,
+   "player->goalkeeper": 6,
+   "player->player": 44475
+  },
+  "prt/gap+class": {
+   "goalkeeper->goalkeeper": 56,
+   "goalkeeper->player": 1152,
+   "player->goalkeeper": 6,
+   "player->player": 44475
+  },
+  "prt/gap+class+emb": {
+   "goalkeeper->goalkeeper": 56,
+   "goalkeeper->player": 1152,
+   "player->goalkeeper": 126,
+   "player->player": 44355
+  },
+  "combo/whole": {
+   "goalkeeper->player": 1208,
+   "player->player": 43609,
+   "player->referee": 872
+  },
+  "combo/gap": {
+   "goalkeeper->goalkeeper": 56,
+   "goalkeeper->player": 1152,
+   "player->goalkeeper": 4,
+   "player->player": 43984,
+   "player->referee": 493
+  },
+  "combo/gap+class": {
+   "goalkeeper->goalkeeper": 56,
+   "goalkeeper->player": 1152,
+   "player->goalkeeper": 4,
+   "player->player": 43984,
+   "player->referee": 493
+  },
+  "combo/gap+class+emb": {
+   "goalkeeper->goalkeeper": 56,
+   "goalkeeper->player": 1152,
+   "player->goalkeeper": 4,
+   "player->player": 43984,
+   "player->referee": 493
+  },
+  "line/whole": {
+   "goalkeeper->player": 1208,
+   "player->player": 43609,
+   "player->referee": 872
+  },
+  "line/gap": {
+   "goalkeeper->player": 1208,
+   "player->player": 43988,
+   "player->referee": 493
+  },
+  "line/gap+class": {
+   "goalkeeper->player": 1208,
+   "player->player": 43908,
+   "player->referee": 573
+  },
+  "line/gap+class+emb": {
+   "goalkeeper->player": 1208,
+   "player->player": 43908,
+   "player->referee": 573
+  },
+  "kit/whole": {
+   "goalkeeper->player": 1171,
+   "goalkeeper->referee": 37,
+   "player->player": 40341,
+   "player->referee": 4140
+  },
+  "kit/gap": {
+   "goalkeeper->player": 1179,
+   "goalkeeper->referee": 29,
+   "player->player": 41393,
+   "player->referee": 3088
+  },
+  "kit/gap+class": {
+   "goalkeeper->player": 1179,
+   "goalkeeper->referee": 29,
+   "player->player": 41393,
+   "player->referee": 3088
+  },
+  "kit/gap+class+emb": {
+   "goalkeeper->player": 1179,
+   "goalkeeper->referee": 29,
+   "player->player": 41393,
+   "player->referee": 3088
+  }
+ }
+}

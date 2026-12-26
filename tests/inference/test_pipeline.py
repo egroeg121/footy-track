@@ -12,7 +12,10 @@ import pytest
 from footy_track.inference.fake_detector import GAP, STRAY_FRAME, FakeDetector
 from footy_track.inference.pipeline import (
     InferenceConfig,
+    detect_video,
+    finish_video,
     iter_frames,
+    load_detected,
     run_inference,
     select_device,
 )
@@ -74,6 +77,21 @@ def test_writes_expected_files_and_formats(video, tmp_path):
     assert len(ball) == N
     assert summary["frames_processed"] == N
     assert json.loads((out / "summary.json").read_text())["config"]["stride"] == 1
+
+
+def test_person_only_is_off_by_default_and_roles_come_from_colour(video, tmp_path):
+    default = run_inference(
+        video, tmp_path / "a", FakeDetector(), InferenceConfig(batch_size=4)
+    )
+    assert "kit_roles" not in default
+    out = tmp_path / "b"
+    summary = run_inference(
+        video, out, FakeDetector(), InferenceConfig(batch_size=4, person_only=True)
+    )
+    rows = _read(out / "tracklets.jsonl")
+    assert rows and {r["tags"][0] for r in rows} <= {"player", "referee", "goalkeeper"}
+    assert summary["kit_roles"]["status"] in {"ok", "skipped", "failed"}
+    assert summary["players"] == default["players"]  # same people tracked either way
 
 
 def test_ball_gap_is_interpolated_and_stray_ignored(video, tmp_path):
@@ -176,3 +194,15 @@ def test_real_detector_smoke(video, tmp_path):
     )
     assert exit_code == 0
     assert (tmp_path / "out" / "summary.json").exists()
+
+
+def test_person_only_roles_survive_the_two_stages(video, tmp_path):
+    """The job runner detects, finishes without calibration, then reloads from disk and finishes again."""
+    out = tmp_path / "out"
+    out.mkdir()
+    cfg = InferenceConfig(person_only=True)
+    detected = detect_video(video, out, FakeDetector(), cfg)
+    first = finish_video(detected, calibrate=False)
+    assert first["kit_roles"] is not None
+    again = finish_video(load_detected(video, out), calibrate=False)
+    assert again["kit_roles"] == first["kit_roles"]

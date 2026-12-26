@@ -1,0 +1,469 @@
+{
+ "n_clips": 41,
+ "n_tracklets": 2051,
+ "per_clip_fit": {
+  "referee": {
+   "precision": 0.309,
+   "recall": 0.285,
+   "precision_ci": [
+    0.128,
+    0.877
+   ],
+   "recall_ci": [
+    0.123,
+    0.54
+   ]
+  },
+  "landing_by_ai_role": {
+   "player": {
+    "player": 4453,
+    "referee": 348
+   },
+   "linesman": {
+    "player": 1174,
+    "goalkeeper": 20,
+    "referee": 180
+   },
+   "referee": {
+    "referee": 742,
+    "player": 1136,
+    "goalkeeper": 14
+   },
+   "coach": {
+    "referee": 115,
+    "player": 72
+   }
+  },
+  "goalkeeper": {
+   "known_keeper_detections": 1793,
+   "recall": 0.57,
+   "precision_on_known": 0.968,
+   "false_keeper_of_known_others": 0.002,
+   "predicted_keeper_detections_unknown_truth": 4516
+  },
+  "outfield_called_referee": 0.0013,
+  "outfield_called_keeper": 0.0,
+  "teams_py": {
+   "accuracy_where_team_assigned": 0.9887,
+   "share_of_labelled_outfield_with_a_team": 0.9987,
+   "confusion": {
+    "Arsenal->B": 5814,
+    "Manchester City->None": 11,
+    "Manchester City->A": 2832,
+    "Manchester City->B": 99
+   }
+  }
+ },
+ "clips": {
+  "arsenal_mancity_20250925_seg001": {
+   "status": "ok",
+   "tracks": {
+    "player": 101,
+    "referee": 11,
+    "goalkeeper": 7,
+    "unread": 45
+   },
+   "teams": true
+  },
+  "arsenal_mancity_20250925_seg003": {
+   "status": "ok",
+   "tracks": {
+    "player": 29,
+    "referee": 8,
+    "goalkeeper": 0,
+    "unread": 9
+   },
+   "teams": true
+  },
+  "arsenal_mancity_20250925_seg005": {
+   "status": "ok",
+   "tracks": {
+    "player": 16,
+    "referee": 2,
+    "goalkeeper": 0,
+    "unread": 4
+   },
+   "teams": true
+  },
+  "arsenal_mancity_20250925_seg007": {
+   "status": "ok",
+   "tracks": {
+    "player": 94,
+    "referee": 11,
+    "goalkeeper": 3,
+    "unread": 66
+   },
+   "teams": true
+  },
+  "arsenal_mancity_20250925_seg009": {
+   "status": "ok",
+   "tracks": {
+    "player": 132,
+    "referee": 18,
+    "goalkeeper": 8,
+    "unread": 70
+   },
+   "teams": true
+  },
+  "arsenal_mancity_20250925_seg013": {
+   "status": "ok",
+   "tracks": {
+    "player": 68,
+    "referee": 4,
+    "goalkeeper": 0,
+    "unread": 51
+   },
+   "teams": true
+  },
+  "arsenal_mancity_20250925_seg017": {
+   "status": "ok",
+   "tracks": {
+    "player": 59,
+    "referee": 2,
+    "goalkeeper": 0,
+    "unread": 14
+   },
+   "teams": true
+  },
+  "arsenal_mancity_20250925_seg019": {
+   "status": "ok",
+   "tracks": {
+    "player": 57,
+    "referee": 4,
+    "goalkeeper": 4,
+    "unread": 28
+   },
+   "teams": true
+  },
+  "arsenal_mancity_20250925_seg021": {
+   "status": "ok",
+   "tracks": {
+    "player": 17,
+    "referee": 1,
+    "goalkeeper": 0,
+    "unread": 11
+   },
+   "teams": true
+  },
+  "arsenal_mancity_20250925_seg025": {
+   "status": "ok",
+   "tracks": {
+    "player": 113,
+    "referee": 5,
+    "goalkeeper": 2,
+    "unread": 83
+   },
+   "teams": true
+  },
+  "arsenal_mancity_20250925_seg029": {
+   "status": "ok",
+   "tracks": {
+    "player": 89,
+    "referee": 6,
+    "goalkeeper": 0,
+    "unread": 67
+   },
+   "teams": true
+  },
+  "arsenal_mancity_20250925_seg031": {
+   "status": "ok",
+   "tracks": {
+    "player": 67,
+    "referee": 1,
+    "goalkeeper": 0,
+    "unread": 109
+   },
+   "teams": true
+  },
+  "arsenal_mancity_20250925_seg033": {
+   "status": "ok",
+   "tracks": {
+    "player": 40,
+    "referee": 2,
+    "goalkeeper": 0,
+    "unread": 37
+   },
+   "teams": true
+  },
+  "arsenal_mancity_20250925_seg037": {
+   "status": "ok",
+   "tracks": {
+    "player": 31,
+    "referee": 5,
+    "goalkeeper": 7,
+    "unread": 14
+   },
+   "teams": true
+  },
+  "arsenal_mancity_20250925_seg041": {
+   "status": "ok",
+   "tracks": {
+    "player": 20,
+    "referee": 1,
+    "goalkeeper": 0,
+    "unread": 12
+   },
+   "teams": true
+  },
+  "arsenal_mancity_20250925_seg045": {
+   "status": "ok",
+   "tracks": {
+    "player": 70,
+    "referee": 7,
+    "goalkeeper": 0,
+    "unread": 30
+   },
+   "teams": true
+  },
+  "arsenal_mancity_20250925_seg049": {
+   "status": "ok",
+   "tracks": {
+    "player": 45,
+    "referee": 6,
+    "goalkeeper": 2,
+    "unread": 38
+   },
+   "teams": true
+  },
+  "arsenal_mancity_20250925_seg053": {
+   "status": "ok",
+   "tracks": {
+    "player": 43,
+    "referee": 3,
+    "goalkeeper": 2,
+    "unread": 31
+   },
+   "teams": true
+  },
+  "arsenal_mancity_20250925_seg057": {
+   "status": "ok",
+   "tracks": {
+    "player": 67,
+    "referee": 9,
+    "goalkeeper": 0,
+    "unread": 43
+   },
+   "teams": true
+  },
+  "arsenal_mancity_20250925_seg061": {
+   "status": "ok",
+   "tracks": {
+    "player": 19,
+    "referee": 3,
+    "goalkeeper": 0,
+    "unread": 11
+   },
+   "teams": true
+  },
+  "arsenal_mancity_20250925_seg065": {
+   "status": "ok",
+   "tracks": {
+    "player": 117,
+    "referee": 11,
+    "goalkeeper": 13,
+    "unread": 80
+   },
+   "teams": true
+  },
+  "arsenal_mancity_20250925_seg069": {
+   "status": "ok",
+   "tracks": {
+    "player": 72,
+    "referee": 11,
+    "goalkeeper": 2,
+    "unread": 60
+   },
+   "teams": true
+  },
+  "arsenal_mancity_20250925_seg073": {
+   "status": "ok",
+   "tracks": {
+    "player": 59,
+    "referee": 4,
+    "goalkeeper": 9,
+    "unread": 36
+   },
+   "teams": true
+  },
+  "arsenal_mancity_20250925_seg077": {
+   "status": "ok",
+   "tracks": {
+    "player": 49,
+    "referee": 17,
+    "goalkeeper": 8,
+    "unread": 45
+   },
+   "teams": true
+  },
+  "arsenal_mancity_20250925_seg081": {
+   "status": "ok",
+   "tracks": {
+    "player": 46,
+    "referee": 12,
+    "goalkeeper": 9,
+    "unread": 42
+   },
+   "teams": true
+  },
+  "arsenal_mancity_20250925_seg085": {
+   "status": "ok",
+   "tracks": {
+    "player": 33,
+    "referee": 2,
+    "goalkeeper": 2,
+    "unread": 8
+   },
+   "teams": true
+  },
+  "arsenal_mancity_20250925_seg089": {
+   "status": "ok",
+   "tracks": {
+    "player": 35,
+    "referee": 5,
+    "goalkeeper": 0,
+    "unread": 19
+   },
+   "teams": true
+  },
+  "arsenal_mancity_20250925_seg093": {
+   "status": "ok",
+   "tracks": {
+    "player": 26,
+    "referee": 1,
+    "goalkeeper": 1,
+    "unread": 19
+   },
+   "teams": true
+  },
+  "arsenal_mancity_20250925_seg097": {
+   "status": "ok",
+   "tracks": {
+    "player": 66,
+    "referee": 2,
+    "goalkeeper": 2,
+    "unread": 34
+   },
+   "teams": true
+  },
+  "arsenal_mancity_20250925_seg101": {
+   "status": "ok",
+   "tracks": {
+    "player": 66,
+    "referee": 5,
+    "goalkeeper": 2,
+    "unread": 26
+   },
+   "teams": true
+  },
+  "arsenal_mancity_20250925_seg105": {
+   "status": "ok",
+   "tracks": {
+    "player": 113,
+    "referee": 8,
+    "goalkeeper": 13,
+    "unread": 101
+   },
+   "teams": true
+  },
+  "arsenal_mancity_20250925_seg109": {
+   "status": "ok",
+   "tracks": {
+    "player": 28,
+    "referee": 3,
+    "goalkeeper": 0,
+    "unread": 12
+   },
+   "teams": true
+  },
+  "arsenal_mancity_20250925_seg113": {
+   "status": "ok",
+   "tracks": {
+    "player": 196,
+    "referee": 18,
+    "goalkeeper": 4,
+    "unread": 252
+   },
+   "teams": true
+  },
+  "arsenal_mancity_20250925_seg117": {
+   "status": "ok",
+   "tracks": {
+    "player": 87,
+    "referee": 11,
+    "goalkeeper": 5,
+    "unread": 35
+   },
+   "teams": true
+  },
+  "arsenal_mancity_20250925_seg121": {
+   "status": "ok",
+   "tracks": {
+    "player": 20,
+    "referee": 1,
+    "goalkeeper": 0,
+    "unread": 13
+   },
+   "teams": true
+  },
+  "arsenal_mancity_20250925_seg125": {
+   "status": "ok",
+   "tracks": {
+    "player": 116,
+    "referee": 12,
+    "goalkeeper": 3,
+    "unread": 143
+   },
+   "teams": true
+  },
+  "arsenal_mancity_20250925_seg129": {
+   "status": "ok",
+   "tracks": {
+    "player": 104,
+    "referee": 12,
+    "goalkeeper": 8,
+    "unread": 46
+   },
+   "teams": true
+  },
+  "arsenal_mancity_20250925_seg133": {
+   "status": "ok",
+   "tracks": {
+    "player": 191,
+    "referee": 44,
+    "goalkeeper": 11,
+    "unread": 117
+   },
+   "teams": true
+  },
+  "arsenal_mancity_20250925_seg141": {
+   "status": "ok",
+   "tracks": {
+    "player": 173,
+    "referee": 12,
+    "goalkeeper": 12,
+    "unread": 124
+   },
+   "teams": true
+  },
+  "arsenal_mancity_20250925_seg145": {
+   "status": "ok",
+   "tracks": {
+    "player": 60,
+    "referee": 10,
+    "goalkeeper": 7,
+    "unread": 51
+   },
+   "teams": true
+  },
+  "arsenal_mancity_20250925_seg157": {
+   "status": "ok",
+   "tracks": {
+    "player": 29,
+    "referee": 7,
+    "goalkeeper": 1,
+    "unread": 4
+   },
+   "teams": true
+  }
+ }
+}

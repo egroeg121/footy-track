@@ -119,7 +119,7 @@ _INT_OVERRIDES = {
     "stride": (1, 1000),
     "max_clips": (1, 100_000),
 }
-_BOOL_OVERRIDES = ("calibrate", "estimate_rig")
+_BOOL_OVERRIDES = ("calibrate", "estimate_rig", "person_only")
 
 
 def _coerce_overrides(raw: dict) -> dict:
@@ -340,6 +340,8 @@ def create_router(  # noqa: PLR0915 - one flat list of routes
         }
         if p["calibrate"] and not p["estimate_rig"]:
             options["estimate_rig"] = False
+        if p.get("person_only"):
+            options["person_only"] = True
         if source.kind == "clips":
             options["max_clips"] = p["max_clips"]
         return options
@@ -480,7 +482,7 @@ def create_router(  # noqa: PLR0915 - one flat list of routes
         """Start a NEW job from the same source and options (optionally overridden).
 
         Overrides (query string and/or JSON body; body wins): calibrate, ground, max_frames,
-        stride, max_clips, estimate_rig. The old job and its results are left untouched.
+        stride, max_clips, estimate_rig, person_only. The old job and its results are left untouched.
         """
         try:
             prov = runner.provenance(job_id)
@@ -522,6 +524,8 @@ def create_router(  # noqa: PLR0915 - one flat list of routes
         }
         if p["calibrate"] and not p["estimate_rig"]:
             options["estimate_rig"] = False
+        if p.get("person_only"):
+            options["person_only"] = True
         new_id, dest = runner.allocate(
             prov["name"], old.suffix, options, prov["source"], job_id
         )
