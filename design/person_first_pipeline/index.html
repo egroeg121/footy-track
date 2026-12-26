@@ -1,0 +1,1871 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Tracking players, actions, and events in football matches.">
+      
+      
+      
+        <link rel="canonical" href="https://egroeg121.github.io/footy-track/design/person_first_pipeline/">
+      
+      
+        <link rel="prev" href="../player_reid/">
+      
+      
+        <link rel="next" href="../tracking-pipeline/">
+      
+      
+      <link rel="icon" href="../../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.6.20">
+    
+    
+      
+        <title>Person-first Pipeline - Footy Scan</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/stylesheets/main.e53b48f4.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+    
+  </head>
+  
+  
+    <body dir="ltr">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#person-first-detection-segment-then-role-then-identity" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="../.." title="Footy Scan" class="md-header__button md-logo" aria-label="Footy Scan" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            Footy Scan
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Person-first Pipeline
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../.." title="Footy Scan" class="md-nav__button md-logo" aria-label="Footy Scan" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    Footy Scan
+  </label>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Overview
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Architecture
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../pipeline-and-labels/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Pipeline and labels
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../data/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Data
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" >
+        
+          
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    Training
+    
+  </span>
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5">
+            <span class="md-nav__icon md-icon"></span>
+            Training
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../training/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Training
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../training/notable_runs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Notable Training Runs
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../inference/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Inference
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../inference-web/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Inference web app
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../ball-tracking-eval/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Ball tracking evaluation
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../feature_store/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Feature store
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../datasets_and_progress/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Versioned datasets and progress
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_11" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_11" id="__nav_11_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    Design
+    
+  </span>
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_11_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_11">
+            <span class="md-nav__icon md-icon"></span>
+            Design
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../pipeline_overview/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Pipeline Overview
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../player_reid/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Player Re-ID
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    Person-first Pipeline
+    
+  </span>
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    Person-first Pipeline
+    
+  </span>
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#summary" class="md-nav__link">
+    <span class="md-ellipsis">
+      Summary
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#1-current-pipeline" class="md-nav__link">
+    <span class="md-ellipsis">
+      1. Current pipeline
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="1. Current pipeline">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#measurements" class="md-nav__link">
+    <span class="md-ellipsis">
+      Measurements
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#evaluation-results-2026-12-20-one-match" class="md-nav__link">
+    <span class="md-ellipsis">
+      Evaluation results (2026-12-20, one match)
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2-target-pipeline" class="md-nav__link">
+    <span class="md-ellipsis">
+      2. Target pipeline
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="2. Target pipeline">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#decisions" class="md-nav__link">
+    <span class="md-ellipsis">
+      Decisions
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#3-data-schema-and-compatibility" class="md-nav__link">
+    <span class="md-ellipsis">
+      3. Data schema and compatibility
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#4-consumers-that-depend-on-class-names" class="md-nav__link">
+    <span class="md-ellipsis">
+      4. Consumers that depend on class names
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#5-training-changes" class="md-nav__link">
+    <span class="md-ellipsis">
+      5. Training changes
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="5. Training changes">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#crowd-and-sideline-negatives-main-training-risk" class="md-nav__link">
+    <span class="md-ellipsis">
+      Crowd and sideline negatives (main training risk)
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#6-do-we-need-to-change-labelling" class="md-nav__link">
+    <span class="md-ellipsis">
+      6. Do we need to change labelling?
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#7-phases-gates-rollback" class="md-nav__link">
+    <span class="md-ellipsis">
+      7. Phases, gates, rollback
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#8-risks" class="md-nav__link">
+    <span class="md-ellipsis">
+      8. Risks
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#9-open-questions" class="md-nav__link">
+    <span class="md-ellipsis">
+      9. Open questions
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#person-only-now-colour-roles-decision-2026-12-21-goalkeepers-added-2026-12-23" class="md-nav__link">
+    <span class="md-ellipsis">
+      Person-only now, colour roles (decision 2026-12-21, goalkeepers added 2026-12-23)
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../tracking-pipeline/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Tracking Pipeline Design
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../claude_autolabel_loop/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Claude-assisted Ball Labelling
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../system_design/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    System Design
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../system_overview/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    System Overview
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../pipeline_architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Pipeline Architecture
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../timings/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Time Formats
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../data_formats/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Data Formats
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_12" >
+        
+          
+          <label class="md-nav__link" for="__nav_12" id="__nav_12_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    Development
+    
+  </span>
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_12_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_12">
+            <span class="md-nav__icon md-icon"></span>
+            Development
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Getting Started
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../agent_guidelines/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Agent Guidelines
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../contributing-docs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    How to contribute to the docs
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../todo/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    TODO
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#summary" class="md-nav__link">
+    <span class="md-ellipsis">
+      Summary
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#1-current-pipeline" class="md-nav__link">
+    <span class="md-ellipsis">
+      1. Current pipeline
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="1. Current pipeline">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#measurements" class="md-nav__link">
+    <span class="md-ellipsis">
+      Measurements
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#evaluation-results-2026-12-20-one-match" class="md-nav__link">
+    <span class="md-ellipsis">
+      Evaluation results (2026-12-20, one match)
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2-target-pipeline" class="md-nav__link">
+    <span class="md-ellipsis">
+      2. Target pipeline
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="2. Target pipeline">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#decisions" class="md-nav__link">
+    <span class="md-ellipsis">
+      Decisions
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#3-data-schema-and-compatibility" class="md-nav__link">
+    <span class="md-ellipsis">
+      3. Data schema and compatibility
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#4-consumers-that-depend-on-class-names" class="md-nav__link">
+    <span class="md-ellipsis">
+      4. Consumers that depend on class names
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#5-training-changes" class="md-nav__link">
+    <span class="md-ellipsis">
+      5. Training changes
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="5. Training changes">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#crowd-and-sideline-negatives-main-training-risk" class="md-nav__link">
+    <span class="md-ellipsis">
+      Crowd and sideline negatives (main training risk)
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#6-do-we-need-to-change-labelling" class="md-nav__link">
+    <span class="md-ellipsis">
+      6. Do we need to change labelling?
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#7-phases-gates-rollback" class="md-nav__link">
+    <span class="md-ellipsis">
+      7. Phases, gates, rollback
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#8-risks" class="md-nav__link">
+    <span class="md-ellipsis">
+      8. Risks
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#9-open-questions" class="md-nav__link">
+    <span class="md-ellipsis">
+      9. Open questions
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#person-only-now-colour-roles-decision-2026-12-21-goalkeepers-added-2026-12-23" class="md-nav__link">
+    <span class="md-ellipsis">
+      Person-only now, colour roles (decision 2026-12-21, goalkeepers added 2026-12-23)
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+
+<h1 id="person-first-detection-segment-then-role-then-identity">Person-first detection: segment, then role, then identity<a class="headerlink" href="#person-first-detection-segment-then-role-then-identity" title="Permanent link">&para;</a></h1>
+<p>Status: draft, 2026-12-20. Code read at <code>origin/main</code> 03d3b49. Paths are under <code>src/footy_track/</code> unless they start
+with <code>docs/</code> or <code>reports/</code>.</p>
+<h2 id="summary">Summary<a class="headerlink" href="#summary" title="Permanent link">&para;</a></h2>
+<ul>
+<li>Goal: role and identity decided once per <strong>segment</strong> of a tracklet, not per frame. A whole-tracklet majority vote is
+  <strong>rejected</strong>: measured, it is slightly worse than the raw detector, because many mixed tracklets are identity switches.</li>
+<li><strong>Keep the detector's referee class.</strong> Cut into segments, vote the detector class per segment, add a linesman rule.
+  The proposed person-only retrain is <strong>deferred</strong> until a role classifier trained on this footage beats that class.</li>
+<li>Identity of players looks workable where tracklets are readable (PRTReID, 86.5% on human labels). Goalkeeper and
+  coach roles are unsolved, and identity switches are common.</li>
+<li><strong>Labelling:</strong> box labelling does not need to change. What is new is role and switch labels per segment (section 6)
+  and a written rule for who counts as a person.</li>
+</ul>
+<h2 id="1-current-pipeline">1. Current pipeline<a class="headerlink" href="#1-current-pipeline" title="Permanent link">&para;</a></h2>
+<div class="highlight"><pre><span></span><code>video -&gt; detect (all classes) -&gt; keep player/referee -&gt; IoU track -&gt; [calibrate -&gt; pitch positions -&gt; team colours]
+                              -&gt; ball tracker
+</code></pre></div>
+<ul>
+<li>The detector is <code>rtdetr_1920_v11</code>, served at 1280 (<code>detectors/ultralytics.py:39</code>, <code>:75</code>): seven classes including
+  ball, player, referee and coach (<code>multiframe/frames.py:15</code>). There is no goalkeeper or linesman class.</li>
+<li>Tracking keeps only <code>player</code> and <code>referee</code> above 0.5 (<code>inference/pipeline.py:490</code>, <code>scripts/track_detections.py:49</code>),
+  so coaches and substitutes are dropped there.</li>
+<li><code>LapTracker</code> matches on box IoU only and ignores class (<code>trackers/lap.py:16</code>). Each row carries that frame's detector
+  class (<code>trackers/lap.py:185</code>), so one track can flip between player and referee. Max age is 90 frames
+  (<code>scripts/track_detections.py:160</code>), so a track can bridge a 3.6 s hole at 25 fps.</li>
+<li>Pitch projection maps <code>referee</code> to referee and <strong>everything else to player</strong> (<code>inference/pitch_track.py:115</code>, <code>:130</code>).</li>
+<li>Team colour is one vote per whole tracklet, from rows tagged <code>player</code> (<code>inference/teams.py:9</code>, <code>:109</code>), and runs only
+  for calibrated runs (<code>inference/pipeline.py:561</code>).</li>
+<li>There is no segment, role or identity stage. <code>TrackMeta</code> has <code>team_id</code>, <code>jersey_number</code> and <code>player_id</code> fields
+  (<code>trackers/base.py:32-34</code>), which this path does not fill.</li>
+</ul>
+<h3 id="measurements">Measurements<a class="headerlink" href="#measurements" title="Permanent link">&para;</a></h3>
+<p>Supplied by the author of this request from <code>arsenal_mancity</code> (not re-run for this doc):</p>
+<ul>
+<li>Of 8,973 tracklets with at least 25 detections, 778 mix player and referee.</li>
+<li>About 17% of frames inside tracklet spans have no detection; about 40% of tracklets have a gap over 12 frames.</li>
+<li>9 of 21 user-marked switch points had a gap of 12 frames or more nearby, against 9% of random moments.</li>
+</ul>
+<p>From the repo and local reports:</p>
+<ul>
+<li>Referee AP is 0.936 on frames the detector never trained on; kit colour alone separates referee from player at AUROC
+  0.976, but rescoring detections by colour made AP worse, mainly by turning linesmen into players
+  (<code>reports/colour_prior_experiment/README.md</code>, main checkout, untracked). One match only.</li>
+<li>Cross-clip same-team AUC is 0.84 for PRTReID and 0.80 for CLIP L/14, on AI-checked labels
+  (branch <code>worktree-agent-a65a6cf0da6707394</code>, <code>reports/xclip_embedding_baseline/README.md</code>).</li>
+</ul>
+<h3 id="evaluation-results-2026-12-20-one-match">Evaluation results (2026-12-20, one match)<a class="headerlink" href="#evaluation-results-2026-12-20-one-match" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Roles and segmentation</strong> (<code>reports/tracklet_roles/README.md</code>, in the worktree <code>agent-a7964418b22badc15</code>). "The
+  ground truth is AI-verified, not human": 210 sampled tracklets. About 31% of long tracklets (weighted estimate) hold
+  at least one identity switch; 65% of 80 sampled mixed tracklets do.</li>
+<li><strong>Identity</strong> (<code>reports/xclip_embedding_baseline/HUMAN_EVAL.md</code>, in the worktree <code>agent-a65a6cf0da6707394</code>), on 148
+  human-identified tracklets, matched only against other clips (details in section 2).</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>role method (per detection)</th>
+<th>referee P / R</th>
+<th>linesman P / R</th>
+<th>weighted accuracy, all / held-out</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>detector per frame</td>
+<td>.61 / .99</td>
+<td>- / 0</td>
+<td>.952 / .955</td>
+</tr>
+<tr>
+<td>vote, whole tracklet</td>
+<td>.55 / .92</td>
+<td>- / 0</td>
+<td>.944 / .948</td>
+</tr>
+<tr>
+<td>vote, gap+class segments</td>
+<td>.61 / 1.00</td>
+<td>- / 0</td>
+<td>.952 / .955</td>
+</tr>
+<tr>
+<td>detector+PRTReID+colour, gap+class</td>
+<td>.89 / .85</td>
+<td>.98 / .55</td>
+<td>.960 / .973</td>
+</tr>
+<tr>
+<td><strong>vote + linesman rule, gap+class</strong></td>
+<td>.89 / 1.00</td>
+<td>.99 / .88</td>
+<td>.976 / .984</td>
+</tr>
+</tbody>
+</table>
+<p>Linesman counts as its own class here, so the low referee precision of the first three rows is mostly linesmen.</p>
+<h2 id="2-target-pipeline">2. Target pipeline<a class="headerlink" href="#2-target-pipeline" title="Permanent link">&para;</a></h2>
+<div class="highlight"><pre><span></span><code>detect -&gt; track (class-blind) -&gt; segment -&gt; role per segment -&gt; re-join -&gt; identity (player, GK) -&gt; cross-clip
+                                                 team kits  -^
+</code></pre></div>
+<table>
+<thead>
+<tr>
+<th>Stage</th>
+<th>Input</th>
+<th>Output</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Detect</td>
+<td>frames</td>
+<td>boxes, <code>det_class</code>, confidence</td>
+<td>Today's multi-class model.</td>
+</tr>
+<tr>
+<td>Track</td>
+<td>person boxes</td>
+<td><code>track_id</code></td>
+<td>Keep-list becomes player, referee, coach, player_sub, person. Add class-agnostic NMS: today one person can have a box per class.</td>
+</tr>
+<tr>
+<td>Segment</td>
+<td>one tracklet</td>
+<td>segments</td>
+<td>Cut at detection gaps &gt;= 12 frames (about 0.5 s), sustained class change (15 detections) and appearance change.</td>
+</tr>
+<tr>
+<td>Team kits</td>
+<td>all person crops</td>
+<td>two kit centres</td>
+<td>Fit on everyone; <code>teams.py</code> already trims outliers. No longer depends on <code>player</code> tags or on calibration.</td>
+</tr>
+<tr>
+<td>Role</td>
+<td>one segment</td>
+<td>role, confidence, evidence</td>
+<td>Detector class vote plus linesman rule. goalkeeper, coach, substitute and other stay unsolved.</td>
+</tr>
+<tr>
+<td>Re-join</td>
+<td>gap-cut segments of one track</td>
+<td>identity units</td>
+<td>Undo cuts with no sign of a switch, before identity. Not yet built or measured.</td>
+</tr>
+<tr>
+<td>Identity</td>
+<td>player and GK units</td>
+<td>number, name, <code>person_id</code></td>
+<td>ReID embedding, number reads, roster, subs windows, no two co-visible units sharing an identity.</td>
+</tr>
+<tr>
+<td>Cross-clip</td>
+<td>all units of a match</td>
+<td>clusters</td>
+<td>As in <code>research_notes/Cross-clip player identification/synthesis.md</code>.</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Segmentation.</strong> A false cut is cheap for roles but not for identity; a missed switch gives two people one role and
+one name. Recall on odd clips (cut within 15 frames of a true switch):</p>
+<table>
+<thead>
+<tr>
+<th>cuts</th>
+<th>all switches</th>
+<th>same-role swaps (AI, all clips)</th>
+<th>human <code>switch_frame</code> (all clips)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>gap</td>
+<td>34 / 54</td>
+<td>23 / 48</td>
+<td>4 / 21</td>
+</tr>
+<tr>
+<td>gap+class</td>
+<td>36 / 54</td>
+<td>23 / 48</td>
+<td>4 / 21</td>
+</tr>
+<tr>
+<td>gap+class+appearance</td>
+<td>41 / 54</td>
+<td>29 / 48</td>
+<td>12 / 21</td>
+</tr>
+</tbody>
+</table>
+<p>Gap and class cuts alone catch few of the human-marked switches, so the appearance cut is required (it uses PRTReID
+embeddings, see the licence risk). The report judges the human rows the better guide, and there are only 21. (The 4 / 21
+here is not the same measure as the 9 of 21 above.) With all three signals there are about
+0.35 false cuts per clean tracklet; lower thresholds reach 46 / 54 at about double the false cuts. Gap cuts alone split
+3,600 of the 8,973 tracklets: "Do not reuse these cuts for identity linking without a re-join step".</p>
+<p><strong>Role.</strong> Vote the detector's class within each segment. That alone "costs nothing against the raw detector and removes
+its flicker". Then the linesman rule: an official with no grass above the head is on the far touchline (grass share
+below 0.05; the default of <code>is_linesman</code> in <code>reports/tracklet_roles/scripts/role_rules.py</code> is 0.35, so pass the tuned value). Caveats: the rule was
+added <strong>after</strong> seeing the first results, is <strong>camera and stadium specific</strong>, and was tuned on even clips of the same
+match. A pitch-calibration position would be the sounder rule; it is untested, and calibration is a separate later job
+stage, so a calibrated rule would have to re-run roles and redraw the overlay.</p>
+<ul>
+<li><strong>PRTReID's role head is not used:</strong> it "calls 92% of referee crops <code>player</code>".</li>
+<li><strong>Kit colour</strong> stays for team assignment, not role: alone it reaches referee precision .69, recall .77.</li>
+<li><strong>Goalkeeper and coach are not solved</strong> by any method tried (goalkeeper has only 2 sampled tracklets, coach 13).
+  Until they are, goalkeepers come out as <code>player</code> and coaches as whatever the detector says.</li>
+</ul>
+<p><strong>Identity.</strong> PRTReID global embedding, tracklet = mean of up to 16 crops, nearest neighbour, 32 candidates:</p>
+<ul>
+<li>83.8% [77, 91] plain; <strong>86.5% [81, 93] (128/148)</strong> with kit-colour team, substitution windows and co-visibility
+  exclusivity. 22 of 24 errors are team-mates; team is right for 146/148. Colour histogram control: 48.6%.</li>
+<li>With a confidence threshold and substitution windows: 95.6% [92, 99] precision at 76.4% coverage, <strong>on the labelled
+  set only</strong>. These are tall, readable, hand-picked tracklets; no precision is verified for the unlabelled ones. The
+  neutral-ish <code>spot_check</code> subset is 30/34 (88%) without constraints.</li>
+<li>Accuracy falls to 68% when the only references are 15 minutes or more away (part of that is a smaller gallery).</li>
+<li>Most of the gain is in the first 4 labels per player. Five roster players have no label and can never be predicted.</li>
+</ul>
+<p>Jersey-number reading was not part of this evaluation and remains soft evidence. The Koshkina weights are
+non-commercial and are <strong>not</strong> used. PRTReID is loaded with <code>weights_only=True</code> only; its licence is possibly
+Hippocratic (HL3).</p>
+<h3 id="decisions">Decisions<a class="headerlink" href="#decisions" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>Decision</th>
+<th>Result</th>
+<th>Still open</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Role per tracklet or per segment</td>
+<td>Segment. Whole-tracklet vote rejected.</td>
+<td>Confirm on human role labels.</td>
+</tr>
+<tr>
+<td>Cut signals</td>
+<td>Gap, class and appearance.</td>
+<td>False-cut rate after re-join; recall on more human switch points.</td>
+</tr>
+<tr>
+<td>Role inputs</td>
+<td>Detector class vote + linesman rule. No PRTReID role head, no colour.</td>
+<td>Position rule from calibration; goalkeeper and coach; a second match.</td>
+</tr>
+<tr>
+<td>Identity embedding</td>
+<td>PRTReID, nearest neighbour, match constraints.</td>
+<td>Precision on a random sample of about 60 auto-labelled tracklets; licence.</td>
+</tr>
+</tbody>
+</table>
+<h2 id="3-data-schema-and-compatibility">3. Data schema and compatibility<a class="headerlink" href="#3-data-schema-and-compatibility" title="Permanent link">&para;</a></h2>
+<p><strong>Rule: <code>tags[0]</code> keeps its current meaning</strong> (a legacy class name). After the role stage it is derived from the
+segment role, so most consumers keep working. <code>detections.jsonl</code> keeps the model's raw output.</p>
+<table>
+<thead>
+<tr>
+<th>role</th>
+<th><code>tags[0]</code> written</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>player, goalkeeper</td>
+<td><code>player</code></td>
+</tr>
+<tr>
+<td>referee, linesman</td>
+<td><code>referee</code></td>
+</tr>
+<tr>
+<td>coach</td>
+<td><code>coach</code></td>
+</tr>
+<tr>
+<td>substitute</td>
+<td><code>player_sub</code></td>
+</tr>
+<tr>
+<td>other</td>
+<td><code>person</code></td>
+</tr>
+<tr>
+<td>unknown</td>
+<td>the detector class if it has one, else <code>player</code></td>
+</tr>
+</tbody>
+</table>
+<p><code>tracklets.jsonl</code> gains optional <code>det_class</code>, <code>segment_id</code> and <code>role</code>. New <code>segments.jsonl</code>, one row per segment:</p>
+<div class="highlight"><pre><span></span><code><span class="p">{</span><span class="nt">&quot;segment_id&quot;</span><span class="p">:</span><span class="s2">&quot;27@241&quot;</span><span class="p">,</span><span class="nt">&quot;track_id&quot;</span><span class="p">:</span><span class="mi">27</span><span class="p">,</span><span class="nt">&quot;start_frame&quot;</span><span class="p">:</span><span class="mi">241</span><span class="p">,</span><span class="nt">&quot;end_frame&quot;</span><span class="p">:</span><span class="mi">389</span><span class="p">,</span><span class="nt">&quot;split_reason&quot;</span><span class="p">:</span><span class="s2">&quot;gap&quot;</span><span class="p">,</span>
+<span class="w"> </span><span class="nt">&quot;role&quot;</span><span class="p">:</span><span class="s2">&quot;player&quot;</span><span class="p">,</span><span class="nt">&quot;role_conf&quot;</span><span class="p">:</span><span class="mf">0.93</span><span class="p">,</span><span class="nt">&quot;role_evidence&quot;</span><span class="p">:{</span><span class="nt">&quot;detector_vote&quot;</span><span class="p">:</span><span class="mf">0.97</span><span class="p">,</span><span class="nt">&quot;grass_above&quot;</span><span class="p">:</span><span class="mf">0.62</span><span class="p">,</span><span class="nt">&quot;position&quot;</span><span class="p">:</span><span class="kc">null</span><span class="p">},</span>
+<span class="w"> </span><span class="nt">&quot;team&quot;</span><span class="p">:</span><span class="s2">&quot;A&quot;</span><span class="p">,</span><span class="nt">&quot;identity&quot;</span><span class="p">:{</span><span class="nt">&quot;number&quot;</span><span class="p">:</span><span class="mi">14</span><span class="p">,</span><span class="nt">&quot;name&quot;</span><span class="p">:</span><span class="s2">&quot;...&quot;</span><span class="p">,</span><span class="nt">&quot;person_id&quot;</span><span class="p">:</span><span class="s2">&quot;m1_p07&quot;</span><span class="p">,</span><span class="nt">&quot;conf&quot;</span><span class="p">:</span><span class="mf">0.8</span><span class="p">,</span><span class="nt">&quot;source&quot;</span><span class="p">:</span><span class="s2">&quot;model&quot;</span><span class="p">},</span>
+<span class="w"> </span><span class="nt">&quot;model_versions&quot;</span><span class="p">:{</span><span class="nt">&quot;detector&quot;</span><span class="p">:</span><span class="s2">&quot;...&quot;</span><span class="p">,</span><span class="nt">&quot;role&quot;</span><span class="p">:</span><span class="s2">&quot;...&quot;</span><span class="p">,</span><span class="nt">&quot;embed&quot;</span><span class="p">:</span><span class="s2">&quot;...&quot;</span><span class="p">}}</span>
+</code></pre></div>
+<ul>
+<li><strong>Stable IDs.</strong> <code>track_id</code> is never renumbered. <code>segment_id</code> is <code>track_id@start_frame</code>, the key the number labeller
+  already uses for the part after a switch (<code>identity/jersey.py</code>, branch <code>worktree-agent-a49e982847d44d9eb</code>).
+  Cross-clip <code>person_id</code> lives in a match-level file, so re-clustering never rewrites clip files.</li>
+<li><strong>IDs do not survive a new detector or tracker run.</strong> Human labels point at clip, track id and frame range of a
+  particular tracklet file. Freeze those files (<code>&lt;data root&gt;/tracklets/</code>); to move labels to a new run,
+  match by frame overlap and box IoU against the frozen file, and drop ambiguous matches instead of guessing.</li>
+<li><strong>Box IDs.</strong> <code>stable_detection_id</code> hashes the label (<code>identity/stable_id.py:66</code>), so never rewrite labels in stored
+  ground truth. The importers still use row ordinals (<code>feature_store/importers.py:228</code>).</li>
+<li><strong>Feature store.</strong> Add a <code>track_segment</code> table (game, source, run, track, start, end, role, team, person, number,
+  confidence, provenance). Do not overload <code>TrackMetaRow</code>, which is one row per track.</li>
+<li><strong>Old runs</strong> without <code>segments.jsonl</code> or <code>role</code> render as today.</li>
+</ul>
+<h2 id="4-consumers-that-depend-on-class-names">4. Consumers that depend on class names<a class="headerlink" href="#4-consumers-that-depend-on-class-names" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>Consumer</th>
+<th>Today</th>
+<th>Change</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>inference/pipeline.py:490</code>, <code>scripts/track_detections.py:49</code></td>
+<td>keep player, referee</td>
+<td><strong>A person model would yield zero tracks.</strong> Add the person-side labels.</td>
+</tr>
+<tr>
+<td><code>inference/pitch_track.py:115,130</code>; <code>web/viewing.py:71</code>; <code>web/pitch.js:121-326</code>; overlay <code>pipeline.py:260</code></td>
+<td>not <code>referee</code> means player</td>
+<td>Coach, substitute and other need their own kind (or are hidden); optionally mark linesman and GK.</td>
+</tr>
+<tr>
+<td><code>inference/teams.py:109,277</code></td>
+<td><code>player</code> only</td>
+<td>Fit kits before roles; assign team to player and GK.</td>
+</tr>
+<tr>
+<td><code>datasets/detector_eval.py:337,376</code></td>
+<td>scores detections named player / referee</td>
+<td>A person model scores zero. Add a class-agnostic person metric.</td>
+</tr>
+<tr>
+<td><code>datasets/panel_players_eval.py:57</code>, <code>track_eval.py:78,249</code>, <code>pipeline_eval.py:28</code></td>
+<td>filter by player/referee(/coach)</td>
+<td>Fine on role-derived tags; detector-only panel eval needs the person metric.</td>
+</tr>
+<tr>
+<td><code>ball_eval/panel_players.py:65,200</code> (box pre-fill)</td>
+<td>keeps player, referee</td>
+<td>Pre-fill would be empty. Keep the multi-class model here, or run the role stage first.</td>
+</tr>
+<tr>
+<td><code>autolabel/propose.py:340</code>, <code>inference/jobs.py:407</code></td>
+<td>model names go straight into stored rows</td>
+<td>Do not let <code>person</code> model output into the store as a fine label. Keep the multi-class model for auto-labelling.</td>
+</tr>
+<tr>
+<td><code>scripts/calibrate_clip.py:239</code>, <code>projection_eval.py:158,196</code>, <code>score_links.py:51</code></td>
+<td>filter <code>player</code></td>
+<td>Fine on role-derived files; empty on raw person detections.</td>
+</tr>
+<tr>
+<td>Number labeller queue (branch, <code>identity/jersey.py</code>)</td>
+<td>queues only <code>tags[0] == "player"</code></td>
+<td>Role labelling must queue every person segment.</td>
+</tr>
+<tr>
+<td>Labellers: <code>labeller/track_gt.py:30</code>, <code>web/track_ops.js:6</code>, <code>web/track_label.html:437</code>, <code>web/index.html:168</code>, <code>web/review.html:194</code></td>
+<td>fine classes</td>
+<td>Unchanged: ground truth stays fine-grained.</td>
+</tr>
+</tbody>
+</table>
+<p><code>projection/players.py:37</code>, <code>multiframe/frames.py:72</code> and <code>export_training_dataset.py:109</code> already accept <code>person</code>. The
+ball path reads ball classes only (<code>inference/pipeline.py:81</code>) and is unaffected as long as the model still outputs
+them. <code>experiments/</code> scripts hard-code v11 class ids and are not being maintained for this.</p>
+<h2 id="5-training-changes">5. Training changes<a class="headerlink" href="#5-training-changes" title="Permanent link">&para;</a></h2>
+<p><strong>Deferred.</strong> The role evaluation "does not show that role can be recovered without the detector's classes" and says to
+keep the referee class "until a role classifier trained on this kind of footage beats it". So the order is: human role
+labels, then such a classifier, then (only if it wins) the person-only A/B below. No training change is needed for
+segmentation, roles or identity.</p>
+<p><strong>Class remap at export, never in the labels.</strong></p>
+<ul>
+<li>Source of truth stays as is: the feature store, sidecars and Roboflow v11 keep their fine classes. The frozen ids
+  (<code>constants.py:20-32</code>) are not reordered.</li>
+<li>Add a collapse option that writes a <strong>copy</strong> of a dataset with player, referee, coach, player_sub and person mapped to
+  <code>person</code>, and its own <code>data.yaml</code>; record the mapping in the manifest.</li>
+<li>First model: two classes, <code>person</code> and <code>in_play_ball</code>, so the single inference pass keeps its ball candidates. This
+  is an interim step; the standing decision is a separate ball detector (<code>docs/design/full_frame_labelling.md</code>), at
+  which point the player model drops the ball class.</li>
+<li>A store export also needs the player-only mode that is still a TODO (frames gated on player completeness only).</li>
+</ul>
+<p><strong>Recipe.</strong> Match the production run's <code>args.yaml</code> (<code>&lt;models&gt;/rtdetr_1920_v11/</code>): <code>rtdetr-l.pt</code>, imgsz 1920
+rect, 50 epochs, batch 4, <code>optimizer: auto</code>, seed 0. The producing command is not in the repo (<code>docs/todo.md</code> T-09),
+and <code>scripts/train_object_detector.py</code> has no <code>rect</code> flag and defaults to freezing 9 layers, so commit a recipe first.</p>
+<p><strong>Fair A/B.</strong> Do not compare with the production checkpoint. Train two models with the same images, splits, code, seed
+and recipe, differing only in the class mapping (control: v11 classes). Compare on held-out matches:</p>
+<ol>
+<li>Person AP and recall, class-agnostic. For the control, collapse its classes and apply class-agnostic NMS.</li>
+<li>End-to-end role accuracy after the pipeline (the control may use its class scores; that is the point).</li>
+<li>Track eval (HOTA, IDF1, AssA) on the same pipeline.</li>
+<li>Ball metrics, as a guard.</li>
+<li>Sideline and crowd false positives per frame.</li>
+</ol>
+<p>v11's own val/test splits are weak for this (v11 val is 74% one clip for ball, <code>docs/data.md</code> /
+<code>detectors/ultralytics.py:41</code>); use the held-out player panel and track-eval windows. I did not check how many of them
+are labelled.</p>
+<h3 id="crowd-and-sideline-negatives-main-training-risk">Crowd and sideline negatives (main training risk)<a class="headerlink" href="#crowd-and-sideline-negatives-main-training-risk" title="Permanent link">&para;</a></h3>
+<ul>
+<li>The labelling spec says complete means "all visible people are boxed" (<code>docs/design/full_frame_labelling.md:37</code>),
+  which does not say whether that includes crowd, stewards or photographers.</li>
+<li>Non-player sideline labels are rare. v11 train (1,035 images): 15,501 player, 1,726 referee, 67 coach, 14
+  player_sub, 20 person. Current sidecars: 81 coach, 32 person, 13 player_sub (<code>docs/data.md:119</code>).</li>
+<li>Unboxed people are background in training. If coaches and warming-up substitutes are boxed in some frames and not in
+  others, one <code>person</code> class is trained on contradictory examples. What <code>person</code> was used for is not defined in the
+  docs I read.</li>
+<li>The <code>referee</code> class in existing ground truth includes linesmen (<code>reports/colour_prior_experiment/README.md</code>).</li>
+</ul>
+<p>Gate before training: audit about 100 random broadcast frames from the training set, count unboxed involved people and
+boxed uninvolved people, and fix or drop frames that break the rule.</p>
+<h2 id="6-do-we-need-to-change-labelling">6. Do we need to change labelling?<a class="headerlink" href="#6-do-we-need-to-change-labelling" title="Permanent link">&para;</a></h2>
+<p><strong>Box labelling: no.</strong> Keep drawing the fine classes. They cost about nothing extra, collapse losslessly to <code>person</code>,
+train the control model, give role ground truth for player against referee, and keep the option to go back. Add only
+the written rule: box players, officials, and team staff and substitutes; not crowd, stewards, photographers, ball
+kids (open question 1).</p>
+<p><strong>Role labels: yes, per segment.</strong> Extend the number labeller (branch <code>worktree-agent-a49e982847d44d9eb</code>, not on main):</p>
+<ul>
+<li>It already has team, Referee (<code>r</code>), Goalkeeper (<code>g</code>), Can't read, Not a player and "Switches player here" (<code>x</code>).</li>
+<li>Add <strong>Linesman</strong>, <strong>Coach</strong>, <strong>Substitute</strong>, <strong>Other / not involved</strong>, and a <strong>box is not a person</strong> answer.
+  "Not a player" currently lumps these together.</li>
+<li>Queue every person segment, not only <code>player</code> tracklets, and over-sample likely non-players (colour matching neither
+  team, off-pitch position), or linesmen and coaches will be too rare to evaluate.</li>
+<li>Keep the append-only log and add a <code>role</code> field. Switch points stay as <code>switch_frame</code>, the ground truth for
+  segmentation. Allow "switch, but I cannot tell when" instead of forcing a frame.</li>
+</ul>
+<p><strong>What is reusable.</strong> <code>jersey_numbers_human.jsonl</code> (in <code>identity_labels/</code>): after undo and latest-verdict rules, 158
+verdicts of which 148 are identified players (snapshot 2026-12-20, <code>HUMAN_EVAL.md</code>), with 21 switch points. An identified player with a team is a role label; goalkeeper can be derived
+from the roster number. It has no goalkeeper-flagged, referee, linesman or coach records, so <strong>those roles need new
+labels</strong>. The older <code>identity_reviews.jsonl</code> splits (<code>identity/labels.py:89</code>) also count as switch points.</p>
+<h2 id="7-phases-gates-rollback">7. Phases, gates, rollback<a class="headerlink" href="#7-phases-gates-rollback" title="Permanent link">&para;</a></h2>
+<p>The evaluations are done; gate numbers are proposals.</p>
+<table>
+<thead>
+<tr>
+<th>Phase</th>
+<th>Work</th>
+<th>Gate to next</th>
+<th>Rollback</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td>Role and switch labels from a human (section 6)</td>
+<td>Enough human segments of each role to score (suggest 30+)</td>
+<td>none needed</td>
+</tr>
+<tr>
+<td>1</td>
+<td>Segmenter (gap+class+appearance) writes <code>segments.jsonl</code> in shadow</td>
+<td>Human switch recall at least the measured 12/21, on more switch points</td>
+<td>turn the stage off</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Per-segment detector vote + linesman rule rewrites <code>tags[0]</code>; update consumers</td>
+<td>On human labels: accuracy at least the per-frame detector, linesman rule holds on unseen cameras (else drop the rule, keep the vote)</td>
+<td><code>role_source=detector</code> config flag</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Re-join step, then identity per unit, then cross-clip</td>
+<td>Verified precision on a random auto-labelled sample (target 95%); abstain below it</td>
+<td>drop identity fields</td>
+</tr>
+<tr>
+<td>4 (deferred)</td>
+<td>Role classifier trained on this footage, including goalkeeper and coach</td>
+<td>Beats the detector's referee class, and the phase 2 result, on held-out matches</td>
+<td>keep phase 2</td>
+</tr>
+<tr>
+<td>5 (only after 4)</td>
+<td>Sideline audit, person-model A/B</td>
+<td>Person AP not below control; role and HOTA not below phase 2; ball unchanged; no more sideline false positives</td>
+<td>point <code>FOOTY_DETECTOR_WEIGHTS</code> back to v11 (<code>detectors/ultralytics.py:54</code>)</td>
+</tr>
+</tbody>
+</table>
+<h2 id="8-risks">8. Risks<a class="headerlink" href="#8-risks" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>Role truth is AI-verified</strong>, from 12 crops per tracklet; short swaps were probably missed. One match, and even/odd
+  clips share kits and lighting, so held-out figures are optimistic.</li>
+<li><strong>Linesman rule</strong> is post-hoc and tied to this camera and stadium.</li>
+<li><strong>Goalkeeper and coach</strong> stay wrong or missing on the pitch view.</li>
+<li><strong>Missed switches</strong>: even with all three cuts, 9 of 21 human-marked ones were missed. They poison role and identity.</li>
+<li><strong>False cuts and over-splitting</strong>: more short units with less evidence; an unproven re-join step sits before identity.</li>
+<li><strong>Identity numbers are optimistic</strong> for typical tracklets (smaller, less readable, some not players at all).</li>
+<li><strong>Licences:</strong> appearance cuts and identity both depend on PRTReID (possibly HL3).</li>
+<li><strong>Person model</strong> (if ever built) loses the best referee signal.</li>
+</ul>
+<h2 id="9-open-questions">9. Open questions<a class="headerlink" href="#9-open-questions" title="Permanent link">&para;</a></h2>
+<ol>
+<li>Who is "involved in the match"? Proposed: players, officials including the fourth official, coaches and staff,
+   substitutes (also warming up). Not ball kids, stewards, photographers or crowd. Should substitutes and coaches be
+   shown on the pitch view, or hidden?</li>
+<li>Is a Hippocratic-licensed model (PRTReID) acceptable here? Appearance cuts and identity now both rest on it.</li>
+<li>Is the retrain still wanted if phase 2 already removes the flicker?</li>
+</ol>
+<h2 id="person-only-now-colour-roles-decision-2026-12-21-goalkeepers-added-2026-12-23">Person-only now, colour roles (decision 2026-12-21, goalkeepers added 2026-12-23)<a class="headerlink" href="#person-only-now-colour-roles-decision-2026-12-21-goalkeepers-added-2026-12-23" title="Permanent link">&para;</a></h2>
+<p>Decision: try the person-only route. Referee <strong>and goalkeeper</strong> come from kit colour alone; no retrain, the detector's
+role classes are not used. Code: <code>identity/kit_classes.py</code> (model) and <code>identity/kit_roles.py</code> (video stage); option
+<code>InferenceConfig.person_only</code> / <code>run_inference --person-only</code> / job option <code>person_only</code> (default <strong>off</strong>, default
+behaviour unchanged). Method, numbers: <code>reports/person_only_roles/README.md</code>.</p>
+<ul>
+<li><strong>Collapse.</strong> With the option on, the pipeline keeps <code>person_labels</code> (player, referee, goalkeeper, linesman;
+  coaches and subs stay dropped, as today) as one <code>person</code> class and tracks that.</li>
+<li><strong>Features.</strong> Median Lab of the non-grass torso, shorts and socks bands, every 5th detection of each gap-free run.</li>
+<li><strong>Kits.</strong> Fitted on each clip: two teams by majority; the referee is the big colour mode farthest from both kits;
+  goalkeeper kits are small far-away modes at the edge of play.</li>
+<li><strong>Per segment.</strong> Gap and kit-change cuts (<code>roles.py</code>); <code>tags[0]</code> is rewritten to <code>player</code>, <code>referee</code> or
+  <code>goalkeeper</code>; projection treats anything not <code>referee</code> as a player, so downstream is unchanged.</li>
+<li><strong>Teams.</strong> Only from <code>inference/teams.py</code> (calibrated runs or its backfill), which reads <code>player</code> rows, so predicted
+  referees and goalkeepers get no team and do not shape the two team colours.</li>
+<li><strong>Measured (one match, 41 held-out clips): not good enough to use for the referee.</strong> As shipped (fit per clip)
+  referee P/R .31/.29 against the detector's .96/1.00, goalkeeper recall .57, team (<code>teams.py</code>) .99. A single fit
+  pooled over 82 clips, which the pipeline cannot do yet, reaches .95/.71 and .80; it also changes sharply with the
+  number of colour modes and is untested on a second match.</li>
+</ul>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      <script id="__config" type="application/json">{"base": "../..", "features": [], "search": "../../assets/javascripts/workers/search.973d3a69.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.f55a23d4.min.js"></script>
+      
+    
+  </body>
+</html>

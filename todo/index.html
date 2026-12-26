@@ -569,6 +569,29 @@
   
   
     <li class="md-nav__item">
+      <a href="../design/person_first_pipeline/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Person-first Pipeline
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../design/tracking-pipeline/" class="md-nav__link">
         
   
@@ -1109,6 +1132,8 @@
 <li>[ ] <strong>T-13</strong> (P2, L) Label gaps. Nottingham Forest (4K, about 7k s) and Bournemouth 2nd half have footage but no ground truth; machine labels cover only the 162 Man City clips; GT covers 45 of about 1,700 broadcast segments. Ref: <a href="../data/">Datasets and labels</a>. Status: open.</li>
 <li>[ ] <strong>T-14</strong> (P2, S) One shared parser for the six label formats; <code>ingest_gt.py:210</code> crashes on a list-form bbox. Status: open.</li>
 <li>[ ] <strong>T-15</strong> (P2, S) Knowledge base fixes (outside this repo). See <a href="../architecture/">kb-vs-reality</a>. The user has to approve KB edits. A comparison of the KB against the repo and data exists outside this repo (not published here). Also update the KB findings page: the .221 figure was yolo11n, RT-DETR shows a data effect (v3 0.328 to v11 0.665), v11 train has 1,010 balls, v11-val is 74% one clip. Status: open.</li>
+<li>[~] <strong>T-50</strong> (P2, M, Identity) Person-only detection with referee and goalkeeper decided by kit colour (teams from <code>inference/teams.py</code>). Behind <code>--person-only</code> / job option <code>person_only</code>, off by default. Ref: <a href="../design/person_first_pipeline/">Person-first pipeline</a>, <code>reports/person_only_roles/</code>. Status: built, one match, <strong>not usable for the referee as shipped</strong>. On 41 held-out clips the shipped per-clip kit fit gets referee P/R .31/.29 and goalkeeper recall .57; one fit pooled over 82 clips gets .95/.71 and .80; the detector's referee class .96/1.00; teams.py .99. The per-clip vs match-wide gap is the main blocker: a clip has too few officials, and on seg000 a sunlit City kit is picked as the referee. Open: fit the kits once per match (needs a two-pass job stage) and re-measure; check the picked referee mode and fall back to the detector's class when it looks wrong; make the colour-mode count less fragile; a second match; better goalkeeper truth.</li>
+<li>[ ] <strong>T-51</strong> (P2, S, Identity) <code>inference/teams.py</code> can split sunlit from shaded players instead of the two clubs on a short window (seen with real weights on one Arsenal v City clip, 120 frames at stride 5, in default mode too). Fit team colours over more of the match, or make the features less sensitive to lighting.</li>
 </ul>
 <h2 id="p3">P3<a class="headerlink" href="#p3" title="Permanent link">&para;</a></h2>
 <ul>
