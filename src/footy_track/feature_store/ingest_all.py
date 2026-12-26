@@ -31,6 +31,9 @@ before and after and says ``unchanged`` when they match. A GT sidecar stem prese
 dirs is ingested from the first only (a warning is printed); Ball Check logs of one clip in
 several dirs are merged by timestamp (the labeller's own "latest verdict wins" rule).
 
+Published inference runs (``<db dir>/inference``) are then registered, outside the fingerprint:
+see :mod:`footy_track.feature_store.inference_store`.
+
 Single writer: an exclusive lock on ``<db>.lock`` is taken for the whole run (a second ingester
 fails fast with ``StoreLocked`` instead of queueing on DuckDB's file lock).
 """
@@ -47,7 +50,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from footy_track import splits
-from footy_track.feature_store import ingest_panel, ingest_track
+from footy_track.feature_store import inference_store, ingest_panel, ingest_track
 from footy_track.feature_store.ball_checks import import_ball_checks
 from footy_track.feature_store.broadcast_labels import import_broadcast_reviews
 from footy_track.feature_store.ingest_calibration import ingest_calibration_dir
@@ -111,15 +114,22 @@ class IngestAllReport:
     broadcast_labels: int = 0
     panel_frames: int = 0
     panel_labelled: int = 0
-    panel_replaced_frames: int = 0  # sampled frames whose rows from other marks dirs were dropped
-    panel_unsampled_frames: int = 0  # frames in panel sidecars outside the sample, not ingested
+    panel_replaced_frames: int = (
+        0  # sampled frames whose rows from other marks dirs were dropped
+    )
+    panel_unsampled_frames: int = (
+        0  # frames in panel sidecars outside the sample, not ingested
+    )
     track_frames: int = 0
-    track_replaced_frames: int = 0  # window frames whose rows from other marks dirs were dropped
+    track_replaced_frames: int = (
+        0  # window frames whose rows from other marks dirs were dropped
+    )
     track_unsampled_frames: int = 0
     warnings: list[str] = field(default_factory=list)
     fingerprint_before: str = ""
     fingerprint_after: str = ""
     totals: dict[str, int] = field(default_factory=dict)
+    inference_runs: int = 0
 
     @property
     def unchanged(self) -> bool:
@@ -141,9 +151,14 @@ class IngestAllReport:
             f"unsampled_skipped={self.panel_unsampled_frames}",
             f"track windows: frames={self.track_frames} replaced_other_labels={self.track_replaced_frames} "
             f"unsampled_skipped={self.track_unsampled_frames}",
+            f"inference runs registered: {self.inference_runs}",
             "store totals: " + " ".join(f"{k}={v}" for k, v in self.totals.items()),
             f"content fingerprint: {self.fingerprint_after[:16]} "
-            + ("(unchanged)" if self.unchanged else f"(was {self.fingerprint_before[:16] or 'empty'})"),
+            + (
+                "(unchanged)"
+                if self.unchanged
+                else f"(was {self.fingerprint_before[:16] or 'empty'})"
+            ),
         ]
         out += [f"WARNING: {w}" for w in self.warnings]
         return out
@@ -153,7 +168,9 @@ class IngestAllReport:
 # Source discovery
 # --------------------------------------------------------------------------------------------
 def _registry_path(root: Path) -> Path:
-    return Path(os.environ.get("FOOTY_LABELLER_DATASETS") or root / "labeller_datasets.json")
+    return Path(
+        os.environ.get("FOOTY_LABELLER_DATASETS") or root / "labeller_datasets.json"
+    )
 
 
 def _registry_datasets(root: Path) -> dict:
@@ -172,11 +189,15 @@ def discover_sources(
     marks: list[Path] = list(marks_dirs or [])
     for spec in _registry_datasets(root).values():
         # only plain entries are GT dirs: ``false`` is skipped, ``"eval_panel"`` is read by ingest_panel
-        if not marks_dirs and spec.get("marks_dir") and spec.get("ingest", True) is True:
+        if (
+            not marks_dirs
+            and spec.get("marks_dir")
+            and spec.get("ingest", True) is True
+        ):
             marks.append(Path(spec["marks_dir"]))
         if spec.get("clips_dir"):
             video.append(Path(spec["clips_dir"]))
-        video +=[Path(p) for p in spec.get("extra_clips_dirs") or []]
+        video += [Path(p) for p in spec.get("extra_clips_dirs") or []]
     if not marks:
         marks = [root / "ball_gt_marks"]
     video += [root / d for d in _EXTRA_VIDEO_DIRS]
@@ -246,10 +267,17 @@ def _ingest_sidecars(
     with tempfile.TemporaryDirectory(prefix="gt-panel-") as tmp:
         for stem in sorted(set(seen) | set(panel.lines) | set(track.lines)):
             path = seen.get(stem)
-            panel_sampled, track_sampled = panel.frames.get(stem, set()), track.frames.get(stem, set())
+            panel_sampled, track_sampled = (
+                panel.frames.get(stem, set()),
+                track.frames.get(stem, set()),
+            )
             sampled = panel_sampled | track_sampled
-            if sampled:  # panel / track rows win on their own frames, other dirs keep the rest
-                lines, dropped = ingest_panel.drop_frames(path.read_text() if path else "", sampled)
+            if (
+                sampled
+            ):  # panel / track rows win on their own frames, other dirs keep the rest
+                lines, dropped = ingest_panel.drop_frames(
+                    path.read_text() if path else "", sampled
+                )
                 rep.panel_replaced_frames += len(dropped & panel_sampled)
                 rep.track_replaced_frames += len(dropped & track_sampled)
                 path = Path(tmp) / f"{stem}.jsonl"
@@ -259,7 +287,10 @@ def _ingest_sidecars(
                 (v for v in video_dirs if use_video and _find_video(v, stem)), empty
             )
             r = ingest_gt_jsonl(
-                store, path, video_dir=vdir, infer_player_complete=infer_player_complete,
+                store,
+                path,
+                video_dir=vdir,
+                infer_player_complete=infer_player_complete,
                 no_infer_frames=sampled,
             )
             rep.player_inferred_complete += r.players_inferred_complete
@@ -274,10 +305,16 @@ def _ingest_sidecars(
                         "INSERT INTO gt_frame VALUES (?,?,?)",
                         [(stem, fi, m) for fi, m in sorted(markers.items())],
                     )
-                if not panel_sampled:  # the clip's rows now come from plain marks dirs only
-                    store._conn.execute("DELETE FROM panel_frame WHERE game_id = ?", [stem])  # noqa: SLF001
+                if (
+                    not panel_sampled
+                ):  # the clip's rows now come from plain marks dirs only
+                    store._conn.execute(
+                        "DELETE FROM panel_frame WHERE game_id = ?", [stem]
+                    )  # noqa: SLF001
                 if not track_sampled:
-                    store._conn.execute("DELETE FROM track_frame WHERE game_id = ?", [stem])  # noqa: SLF001
+                    store._conn.execute(
+                        "DELETE FROM track_frame WHERE game_id = ?", [stem]
+                    )  # noqa: SLF001
 
 
 def _merge_ball_check_logs(marks: list[Path], out_dir: Path) -> None:
@@ -333,7 +370,10 @@ def ingest_all(
     rep.panel_unsampled_frames = panel.unsampled_frames
     track = ingest_track.load_plan({} if marks_dirs else _registry_datasets(root))
     rep.warnings += track.warnings
-    rep.track_frames, rep.track_unsampled_frames = len(track.rows), track.unsampled_frames
+    rep.track_frames, rep.track_unsampled_frames = (
+        len(track.rows),
+        track.unsampled_frames,
+    )
     for clip, frames in track.frames.items():
         if both := panel.frames.get(clip, set()) & frames:
             raise ingest_track.W.TrackWindowError(
@@ -341,7 +381,13 @@ def ingest_all(
             )
 
     _ingest_sidecars(
-        store, marks, video_dirs, rep, panel, track, infer_player_complete=infer_player_complete
+        store,
+        marks,
+        video_dirs,
+        rep,
+        panel,
+        track,
+        infer_player_complete=infer_player_complete,
     )
     ingest_panel.write_rows(store, panel)
     ingest_track.write_rows(store, track)
@@ -412,7 +458,10 @@ def run(
         store = FeatureStore.open(":memory:")
         try:
             return ingest_all(
-                store, data_root=data_root, marks_dirs=marks_dirs, db_label=":memory: (dry run)",
+                store,
+                data_root=data_root,
+                marks_dirs=marks_dirs,
+                db_label=":memory: (dry run)",
                 infer_player_complete=infer_player_complete,
             )
         finally:
@@ -420,20 +469,49 @@ def run(
     with store_lock(path, exclusive=True):
         store = FeatureStore.open(path)
         try:
-            return ingest_all(
-                store, data_root=data_root, marks_dirs=marks_dirs, db_label=str(path),
+            rep = ingest_all(
+                store,
+                data_root=data_root,
+                marks_dirs=marks_dirs,
+                db_label=str(path),
                 infer_player_complete=infer_player_complete,
             )
+            # model output, outside the label tables and their fingerprint
+            rep.inference_runs, warnings = inference_store.register(
+                store, inference_store.default_root(path)
+            )
+            rep.warnings += warnings
+            return rep
         finally:
             store.close()
 
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--db", type=Path, default=None, help="store path (default: $FOOTY_FEATURE_STORE or /mnt/storage/...)")
-    ap.add_argument("--data-root", type=Path, default=None, help="footy data dir (default: $FOOTY_DATA)")
-    ap.add_argument("--marks-dir", type=Path, action="append", default=None, help="marks dir(s) instead of the labeller registry")
-    ap.add_argument("--dry-run", action="store_true", help="parse everything into an in-memory store")
+    ap.add_argument(
+        "--db",
+        type=Path,
+        default=None,
+        help="store path (default: $FOOTY_FEATURE_STORE or /mnt/storage/...)",
+    )
+    ap.add_argument(
+        "--data-root",
+        type=Path,
+        default=None,
+        help="footy data dir (default: $FOOTY_DATA)",
+    )
+    ap.add_argument(
+        "--marks-dir",
+        type=Path,
+        action="append",
+        default=None,
+        help="marks dir(s) instead of the labeller registry",
+    )
+    ap.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="parse everything into an in-memory store",
+    )
     ap.add_argument(
         "--infer-player-complete",
         action=argparse.BooleanOptionalAction,
@@ -442,8 +520,13 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = ap.parse_args(argv)
     logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(message)s")
-    rep = run(args.db, data_root=args.data_root, marks_dirs=args.marks_dir, dry_run=args.dry_run,
-              infer_player_complete=args.infer_player_complete)
+    rep = run(
+        args.db,
+        data_root=args.data_root,
+        marks_dirs=args.marks_dir,
+        dry_run=args.dry_run,
+        infer_player_complete=args.infer_player_complete,
+    )
     print("\n".join(rep.lines()))
     return 0
 
