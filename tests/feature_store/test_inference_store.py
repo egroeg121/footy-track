@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 from pathlib import Path
 
 import pyarrow as pa
@@ -279,6 +280,49 @@ def test_a_broken_run_is_reported_and_the_others_still_register(tmp_path, data_r
         assert count == (3,)
 
 
+def test_bad_run_directories_are_skipped_not_fatal(tmp_path, data_root):
+    db = tmp_path / "store" / "feature_store.duckdb"
+    dest = db.parent / "inference"
+    inference_store.publish_job(_job(tmp_path), str(dest), data_root=data_root)
+    good = dest / "web_0123456789ab"
+    shutil.copytree(good, dest / "web_0123456789ab copy")  # duplicate run id
+    for name, change in (
+        ("odd_table", {"tables": {"mystery": 1}}),
+        (
+            "dup_clip",
+            {"clips": json.loads((good / "manifest.json").read_text())["clips"] * 2},
+        ),
+        ("no_model", {"model_id": None}),
+    ):
+        shutil.copytree(good, dest / name)
+        manifest = (
+            json.loads((good / "manifest.json").read_text()) | {"run_id": name} | change
+        )
+        (dest / name / "manifest.json").write_text(json.dumps(manifest))
+    (dest / "odd_table" / "mystery.parquet").write_bytes(
+        (good / "tracklets.parquet").read_bytes()
+    )
+
+    rep = ingest_all.run(db, data_root=data_root)
+    assert rep.inference_runs == 1
+    skipped = sorted(
+        w.split(" not registered")[0].removeprefix("inference run ")
+        for w in rep.warnings
+    )
+    assert skipped == ["dup_clip", "no_model", "odd_table", "web_0123456789ab copy"]
+
+
+def test_no_register_error_can_fail_ingest_all(tmp_path, data_root, monkeypatch):
+    def boom(*_args):
+        raise RuntimeError("disk on fire")
+
+    monkeypatch.setattr(inference_store, "register", boom)
+    rep = ingest_all.run(
+        tmp_path / "store" / "feature_store.duckdb", data_root=data_root
+    )
+    assert rep.warnings == ["inference runs not registered: disk on fire"]
+
+
 def test_unmapped_heldout_clip_fails_and_leaves_nothing(tmp_path, data_root):
     dest = tmp_path / "inference"
     with pytest.raises(inference_store.ExportError, match="matches no segment"):
@@ -369,6 +413,22 @@ def test_batch_run_takes_only_its_match(tmp_path):
     }
     assert inference_store.publish_batch(str(dest), **sources)
     assert not inference_store.publish_batch(str(dest), **sources)
+    first = inference_store.batch_run_id(**sources)
+    for changed in (
+        tracklets / "arsenal_mancity_20250925_seg000.jsonl",
+        cal,
+    ):  # re-track, re-solve
+        before, original = inference_store.batch_run_id(**sources), changed.read_bytes()
+        if changed == cal:
+            pq.write_table(pq.read_table(cal).slice(0, 1), cal)
+        else:
+            changed.write_bytes(original * 2)
+        assert inference_store.batch_run_id(**sources) != before
+        changed.write_bytes(original)
+    assert inference_store.batch_run_id(**sources) == first
+    other = tracklets / f"{MATCH}_seg000.jsonl"  # another match's files do not count
+    other.write_bytes(other.read_bytes() * 2)
+    assert inference_store.batch_run_id(**sources) == first
     with FeatureStore.open(tmp_path / "store" / "feature_store.duckdb") as store:
         assert inference_store.register(store, dest) == (1, [])
         con = store._conn  # noqa: SLF001

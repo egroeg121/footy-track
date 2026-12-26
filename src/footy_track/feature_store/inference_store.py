@@ -24,6 +24,7 @@ segment and ``frame_index`` the frame inside that clip.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import logging
 import os
@@ -34,6 +35,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import uuid
 from collections.abc import Iterable
 from datetime import UTC, datetime
@@ -53,6 +55,11 @@ ENV_DEST = "FOOTY_INFERENCE_PUBLISH_DEST"
 MANIFEST = "manifest.json"
 STAGING = ".staging"
 WEB_JOB, BATCH = "web_job", "batch"
+WORK_PREFIX = "inference-export-"
+STALE_S = (
+    24 * 3600
+)  # no publish lives this long (the hook's is killed after PUBLISH_TIMEOUT_S)
+PUBLISH_TIMEOUT_S = 6 * 3600
 UNKNOWN = "unknown"
 
 _BOX = "STRUCT(x DOUBLE, y DOUBLE, w DOUBLE, h DOUBLE)"
@@ -372,7 +379,30 @@ def export_job(job_dir: Path, out_root: Path, *, data_root: Path | None = None) 
     return out
 
 
-def batch_run_id(match_key: str, labels: Path | None, calibration: Path | None) -> str:
+def _batch_files(
+    match_key: str, labels: Path | None, tracklets: Path | None
+) -> dict[str, list[tuple[Path, str, str]]]:
+    """``{table: [(jsonl, game_id, clip stem)]}``: this match's files in the batch output directories."""
+    files: dict[str, list[tuple[Path, str, str]]] = {}
+    for table, folder in (("detections", labels), ("tracklets", tracklets)):
+        for path in sorted(Path(folder).resolve().glob("*.jsonl")) if folder else []:
+            if splits.match_key_of(path.stem) == match_key:
+                files.setdefault(table, []).append(
+                    (path, canonical_clip_id(path.stem), path.stem)
+                )
+    return files
+
+
+def batch_run_id(
+    match_key: str,
+    *,
+    labels: Path | None = None,
+    tracklets: Path | None = None,
+    calibration: Path | None = None,
+) -> str:
+    """Names the model run and a hash of every input's content, so a re-solve or re-track is a new run."""
+    if not labels and not calibration:
+        raise ExportError("a batch run needs machine labels or a calibration parquet")
     if labels:
         model_run = json.loads((Path(labels) / "_manifest.json").read_text())["run_id"]
     else:
@@ -380,7 +410,19 @@ def batch_run_id(match_key: str, labels: Path | None, calibration: Path | None) 
             "calibration-"
             + json.loads(_calibration_manifest(calibration).read_text())["version_id"]
         )
-    return re.sub(r"[^A-Za-z0-9._+-]", "_", f"batch_{match_key}__{model_run}")
+    inputs = [
+        (t, f[0])
+        for t, listed in _batch_files(match_key, labels, tracklets).items()
+        for f in listed
+    ]
+    inputs += [("calibration", Path(calibration))] if calibration else []
+    digest = hashlib.sha256()
+    for table, path in inputs:
+        with path.open("rb") as f:
+            content = hashlib.file_digest(f, "sha256").hexdigest()
+        digest.update(f"{table}/{path.name}/{content}\n".encode())
+    name = f"batch_{match_key}__{model_run}__{digest.hexdigest()[:8]}"
+    return re.sub(r"[^A-Za-z0-9._+-]", "_", name)
 
 
 def _calibration_manifest(parquet: Path) -> Path:
@@ -395,15 +437,15 @@ def export_batch(
     tracklets: Path | None = None,
     calibration: Path | None = None,
 ) -> Path:
-    """A batch match run -> ``out_root/batch_<match>__<model run>/``.
+    """A batch match run -> ``out_root/batch_<match>__<model run>__<input hash>/``.
 
     ``labels`` is a ``machine_labels*`` directory (with its ``_manifest.json``), ``tracklets`` the directory of
     per-clip tracklet JSONL and ``calibration`` the match's calibration parquet (with its manifest beside it).
     Clips of other matches in those directories are left alone.
     """
-    if not labels and not calibration:
-        raise ExportError("a batch run needs machine labels or a calibration parquet")
-    run_id = batch_run_id(match_key, labels, calibration)
+    run_id = batch_run_id(
+        match_key, labels=labels, tracklets=tracklets, calibration=calibration
+    )
     model = json.loads((Path(labels) / "_manifest.json").read_text()) if labels else {}
     cal = (
         json.loads(_calibration_manifest(calibration).read_text())
@@ -411,14 +453,10 @@ def export_batch(
         else {}
     )
     clips: dict[str, dict] = {}
-    files: dict[str, list[tuple[Path, str, str]]] = {}
-    for table, folder in (("detections", labels), ("tracklets", tracklets)):
-        for path in sorted(Path(folder).resolve().glob("*.jsonl")) if folder else []:
-            game_id = canonical_clip_id(path.stem)
-            if splits.match_key_of(path.stem) != match_key:
-                continue
-            clips.setdefault(game_id, {"game_id": game_id, "clip_id": path.stem})
-            files.setdefault(table, []).append((path, game_id, path.stem))
+    files = _batch_files(match_key, labels, tracklets)
+    for listed_files in files.values():
+        for _, game_id, stem in listed_files:
+            clips.setdefault(game_id, {"game_id": game_id, "clip_id": stem})
     if labels:
         listed = {
             canonical_clip_id(c)
@@ -525,6 +563,15 @@ def export_batch(
 # --------------------------------------------------------------------------------------------
 # Publish
 # --------------------------------------------------------------------------------------------
+def _remove_stale(folder: Path, pattern: str) -> None:
+    for path in folder.glob(pattern):
+        try:
+            if time.time() - path.stat().st_mtime > STALE_S:
+                shutil.rmtree(path)
+        except OSError as e:
+            log.warning("could not remove stale %s: %s", path, e)
+
+
 class Destination:
     """The ``inference/`` directory runs are published to: a local path or ``host:path`` (ssh + rsync)."""
 
@@ -559,6 +606,26 @@ class Destination:
         if done.returncode not in (0, 1):
             raise ExportError(f"cannot reach {self.host}: {done.stderr.strip()[-300:]}")
         return done.returncode == 0
+
+    def published(self) -> set[str]:
+        """The run ids already there (one round trip, for a catch-up)."""
+        if not self.host:
+            return {p.parent.name for p in Path(self.root).glob(f"*/{MANIFEST}")}
+        done = self._ssh(
+            f"ls -d {shlex.quote(self.root)}/*/{MANIFEST} 2>/dev/null; true"
+        )
+        self._check(done, "list")
+        return {line.split("/")[-2] for line in done.stdout.split()}
+
+    def clean_staging(self) -> None:
+        """Remove what interrupted publishes left in ``.staging``; recent entries may still be in use."""
+        staging = f"{self.root}/{STAGING}"
+        if not self.host:
+            _remove_stale(Path(staging), "*")
+            return
+        q = shlex.quote(staging)
+        command = f"test ! -d {q} || find {q} -mindepth 1 -maxdepth 1 -mmin +{STALE_S // 60} -exec rm -rf {{}} +"
+        self._check(self._ssh(command), "cleanup")
 
     def put(self, run_dir: Path) -> None:
         """Copy to a staging directory, then rename into place, so a run is visible whole or not at all."""
@@ -624,7 +691,7 @@ def publish_job(
     target, run_id = Destination(dest), web_run_id(job_dir)
     if not force and target.has(run_id):
         return False
-    with tempfile.TemporaryDirectory(prefix="inference-export-", dir=work_dir) as tmp:
+    with tempfile.TemporaryDirectory(prefix=WORK_PREFIX, dir=work_dir) as tmp:
         target.put(export_job(job_dir, Path(tmp), data_root=data_root))
     return True
 
@@ -634,54 +701,73 @@ def publish_batch(
 ) -> bool:
     """:func:`export_batch` then publish; ``False`` if already there (and not ``force``)."""
     target = Destination(dest)
-    run_id = batch_run_id(
-        sources["match_key"], sources.get("labels"), sources.get("calibration")
-    )
+    run_id = batch_run_id(**sources)
     if not force and target.has(run_id):
         return False
-    with tempfile.TemporaryDirectory(prefix="inference-export-", dir=work_dir) as tmp:
+    with tempfile.TemporaryDirectory(prefix=WORK_PREFIX, dir=work_dir) as tmp:
         target.put(export_batch(Path(tmp), **sources))
     return True
 
 
-def publish_in_background(job_dir: Path) -> threading.Thread | None:
-    """The inference web app's hook: publish a finished job if ``FOOTY_INFERENCE_PUBLISH_DEST`` is set.
+_publisher_lock = threading.Lock()
+_publisher: threading.Thread | None = None
+_requested: tuple[Path, str] | None = None
 
-    Returns at once. The export runs in its own process so it cannot slow or crash the job queue; a failure is
-    logged and left for the catch-up CLI (``publish --jobs-dir``).
+
+def publish_in_background(jobs_dir: Path) -> threading.Thread | None:
+    """The inference web app's hook: publish every finished job ``FOOTY_INFERENCE_PUBLISH_DEST`` lacks.
+
+    Called at service start and after each job, so a failed or interrupted publish is retried. Returns at once;
+    one publisher runs at a time, and a call made while it runs makes it look again afterwards. The export runs
+    in its own process so it cannot slow or crash the job queue; a failure is only logged.
     """
+    global _publisher, _requested  # noqa: PLW0603
     dest = os.environ.get(ENV_DEST, "").strip()
     if not dest:
         return None
-    cmd = [
-        sys.executable,
-        "-m",
-        "footy_track.feature_store.inference_store",
-        "publish",
-        str(job_dir),
-        "--dest",
-        dest,
-    ]
+    with _publisher_lock:
+        _requested = (Path(jobs_dir).resolve(), dest)
+        if _publisher is None:
+            _publisher = threading.Thread(
+                target=_publish_requested, name="inference-publish", daemon=True
+            )
+            _publisher.start()
+        return _publisher
 
-    def run() -> None:
+
+def _publish_requested() -> None:
+    global _publisher, _requested  # noqa: PLW0603
+    while True:
+        with _publisher_lock:
+            if _requested is None:
+                _publisher = None
+                return
+            (jobs_dir, dest), _requested = _requested, None
+        cmd = [
+            sys.executable,
+            "-m",
+            "footy_track.feature_store.inference_store",
+            "publish",
+        ]
+        cmd += ["--jobs-dir", str(jobs_dir), "--dest", dest]
         try:
             done = subprocess.run(
-                cmd, capture_output=True, text=True, timeout=3 * 3600, check=False
+                cmd,
+                capture_output=True,
+                text=True,
+                timeout=PUBLISH_TIMEOUT_S,
+                check=False,
             )
             if done.returncode:
                 log.error(
                     "publishing %s failed: %s",
-                    job_dir,
+                    jobs_dir,
                     (done.stderr or done.stdout).strip()[-1500:],
                 )
             else:
-                log.info("published %s to %s", job_dir, dest)
-        except Exception:  # noqa: BLE001 - never affects the job
-            log.exception("publishing %s failed", job_dir)
-
-    thread = threading.Thread(target=run, name="inference-publish", daemon=True)
-    thread.start()
-    return thread
+                log.info("published %s to %s", jobs_dir, dest)
+        except Exception:  # noqa: BLE001 - never affects the jobs
+            log.exception("publishing %s failed", jobs_dir)
 
 
 # --------------------------------------------------------------------------------------------
@@ -698,6 +784,65 @@ def _split_now(manifest: dict, game_id: str | None = None) -> str:
     return match_split(manifest.get("match_key"), game_id)
 
 
+def _register_one(store: FeatureStore, path: Path) -> dict[str, str]:
+    """Check one run's manifest and files and add it to the ``*_check`` tables; ``{table: parquet}``."""
+    con, folder = store._conn, path.parent  # noqa: SLF001
+    m = json.loads(path.read_text())
+    if m["run_id"] != folder.name:
+        raise ExportError(
+            f"its manifest is run {m['run_id']!r} (a copied or renamed directory)"
+        )
+    if unknown := set(m["tables"]) - set(VIEWS):
+        raise ExportError(f"unknown tables {sorted(unknown)}")
+    parquets = {table: str(folder / f"{table}.parquet") for table in m["tables"]}
+    for (
+        parquet
+    ) in parquets.values():  # an unreadable file must not break the others' views
+        columns = {
+            r[0]
+            for r in con.execute(
+                f"DESCRIBE SELECT * FROM read_parquet({_q(parquet)})"
+            ).fetchall()
+        }
+        if not {"run_id", "game_id"} <= columns:
+            raise ExportError(f"{parquet} has no run_id / game_id")
+    run = (
+        m["run_id"],
+        m.get("match_key"),
+        _split_now(m),
+        m["source"],
+        m["model_id"],
+        m["weights"],
+        m["code_version"],
+        json.dumps(m["config"], sort_keys=True),
+        datetime.fromisoformat(m["created_at"]).replace(tzinfo=None),
+        str(folder),
+        len(m["clips"]),
+        json.dumps(m["tables"], sort_keys=True),
+    )
+    clips = [
+        (
+            m["run_id"],
+            c["game_id"],
+            c["clip_id"],
+            _split_now(m, c["game_id"]),
+            c.get("start_s"),
+            c.get("end_s"),
+            c.get("frame_count"),
+        )
+        for c in m["clips"]
+    ]
+    with store.transaction():
+        con.execute(
+            f"INSERT INTO inference_run_check VALUES ({','.join('?' * len(run))})", run
+        )
+        if clips:
+            con.executemany(
+                "INSERT INTO inference_clip_check VALUES (?,?,?,?,?,?,?)", clips
+            )
+    return parquets
+
+
 def register(store: FeatureStore, root: Path) -> tuple[int, list[str]]:
     """Rebuild ``inference_run`` / ``inference_clip`` and the views from the runs under ``root``.
 
@@ -706,77 +851,33 @@ def register(store: FeatureStore, root: Path) -> tuple[int, list[str]]:
     """
     root = Path(root).resolve()
     con = store._conn  # noqa: SLF001
-    runs, clips, warnings = [], [], []
+    warnings: list[str] = []
     files: dict[str, list[str]] = {t: [] for t in VIEWS}
+    for name, stmt in zip(("inference_run", "inference_clip"), DDL, strict=True):
+        con.execute(stmt)
+        # same constraints, so a bad run fails here on its own and not in the real tables
+        con.execute(
+            stmt.replace(
+                f"CREATE TABLE IF NOT EXISTS {name}",
+                f"CREATE OR REPLACE TEMP TABLE {name}_check",
+            )
+        )
     for path in sorted(root.glob(f"*/{MANIFEST}")):
         if path.parent.name.startswith("."):
             continue
         try:
-            m = json.loads(path.read_text())
-            missing = [
-                t for t in m["tables"] if not (path.parent / f"{t}.parquet").is_file()
-            ]
-            if missing:
-                raise ExportError(f"missing parquet for {missing}")
-            for table in m[
-                "tables"
-            ]:  # an unreadable file must not break the others' views
-                parquet = path.parent / f"{table}.parquet"
-                con.execute(f"DESCRIBE SELECT * FROM read_parquet({_q(parquet)})")
-            run = (
-                m["run_id"],
-                m.get("match_key"),
-                _split_now(m),
-                m["source"],
-                m["model_id"],
-                m["weights"],
-                m["code_version"],
-                json.dumps(m["config"], sort_keys=True),
-                datetime.fromisoformat(m["created_at"]).replace(tzinfo=None),
-                str(path.parent),
-                len(m["clips"]),
-                json.dumps(m["tables"], sort_keys=True),
-            )
-            run_clips = [
-                (
-                    m["run_id"],
-                    c["game_id"],
-                    c["clip_id"],
-                    _split_now(m, c["game_id"]),
-                    c.get("start_s"),
-                    c.get("end_s"),
-                    c.get("frame_count"),
-                )
-                for c in m["clips"]
-            ]
-        except (
-            OSError,
-            ValueError,
-            KeyError,
-            TypeError,
-            ExportError,
-            ms.RegisterError,
-            duckdb.Error,
-        ) as e:
+            parquets = _register_one(store, path)
+        except Exception as e:  # noqa: BLE001 - one bad directory must not stop the rest
             warnings.append(f"inference run {path.parent.name} not registered: {e}")
             continue
-        runs.append(run)
-        clips += run_clips
-        for table in m["tables"]:
-            files[table].append(str(path.parent / f"{table}.parquet"))
+        for table, parquet in parquets.items():
+            files[table].append(parquet)
 
-    for stmt in DDL:
-        con.execute(stmt)
     with store.transaction():
         con.execute("DELETE FROM inference_run")
         con.execute("DELETE FROM inference_clip")
-        if runs:
-            con.executemany(
-                f"INSERT INTO inference_run VALUES ({','.join('?' * len(runs[0]))})",
-                runs,
-            )
-        if clips:
-            con.executemany("INSERT INTO inference_clip VALUES (?,?,?,?,?,?,?)", clips)
+        con.execute("INSERT INTO inference_run SELECT * FROM inference_run_check")
+        con.execute("INSERT INTO inference_clip SELECT * FROM inference_clip_check")
         for table, view in VIEWS.items():
             con.execute(f"DROP VIEW IF EXISTS {view}")
             if files[table]:
@@ -787,12 +888,50 @@ def register(store: FeatureStore, root: Path) -> tuple[int, list[str]]:
                     "LEFT JOIN inference_clip c ON c.run_id = t.run_id AND c.game_id = t.game_id "
                     "LEFT JOIN inference_run r ON r.run_id = t.run_id"
                 )
-    return len(runs), warnings
+    return con.execute("SELECT count(*) FROM inference_run").fetchone()[0], warnings
 
 
 # --------------------------------------------------------------------------------------------
 # CLI
 # --------------------------------------------------------------------------------------------
+def _publish_jobs(args: argparse.Namespace) -> int:
+    """The ``publish`` command: tidy old leftovers, then every named job and every one the destination lacks."""
+    target = Destination(args.dest)
+    try:  # tidying must never stop a publish
+        target.clean_staging()
+        _remove_stale(Path(args.work_dir or tempfile.gettempdir()), WORK_PREFIX + "*")
+    except Exception:  # noqa: BLE001
+        log.warning("could not clean up stale publish leftovers", exc_info=True)
+    jobs = list(args.jobs)
+    if args.jobs_dir:
+        for path in sorted(args.jobs_dir.glob("*/job.json")):
+            try:
+                status = json.loads(path.read_text())["status"]
+            except (OSError, ValueError, KeyError) as e:
+                log.error("%s: unreadable: %s", path, e)
+                continue
+            if status == "done":
+                jobs.append(path.parent)
+    failed = 0
+    if args.jobs_dir and not args.force:  # ask once, not once per job
+        have = target.published()
+        jobs = [j for j in jobs if web_run_id(j) not in have]
+        print(f"{len(jobs)} job(s) to publish", flush=True)
+    for job_dir in jobs:
+        try:
+            done = publish_job(
+                job_dir, args.dest, force=args.force, work_dir=args.work_dir
+            )
+            print(
+                f"{job_dir.name}: {'published' if done else 'already published'}",
+                flush=True,
+            )
+        except Exception:  # noqa: BLE001 - one bad job must not stop the catch-up
+            log.exception("%s: not published", job_dir.name)
+            failed += 1
+    return 1 if failed else 0
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     sub = ap.add_subparsers(dest="command", required=True)
@@ -854,30 +993,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"{args.match}: {'published' if done else 'already published'}")
         return 0
 
-    jobs = list(args.jobs)
-    if args.jobs_dir:
-        for path in sorted(args.jobs_dir.glob("*/job.json")):
-            try:
-                status = json.loads(path.read_text())["status"]
-            except (OSError, ValueError, KeyError) as e:
-                log.error("%s: unreadable: %s", path, e)
-                continue
-            if status == "done":
-                jobs.append(path.parent)
-    failed = 0
-    for job_dir in jobs:
-        try:
-            done = publish_job(
-                job_dir, args.dest, force=args.force, work_dir=args.work_dir
-            )
-            print(
-                f"{job_dir.name}: {'published' if done else 'already published'}",
-                flush=True,
-            )
-        except Exception:  # noqa: BLE001 - one bad job must not stop the catch-up
-            log.exception("%s: not published", job_dir.name)
-            failed += 1
-    return 1 if failed else 0
+    return _publish_jobs(args)
 
 
 if __name__ == "__main__":

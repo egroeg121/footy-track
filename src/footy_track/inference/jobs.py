@@ -661,6 +661,7 @@ class JobRunner:
                 target=self._worker, name="inference-worker", daemon=True
             )
             self._thread.start()
+            self._publish()  # catch up what an earlier run of the service did not publish
 
     # -- paths ------------------------------------------------------------
     def job_dir(self, job_id: str) -> Path:
@@ -1144,19 +1145,18 @@ class JobRunner:
         except Exception as exc:  # noqa: BLE001
             self._fail(job, str(exc))
         if job["status"] == DONE:
-            self._publish(job_dir)
+            self._publish()
 
-    @staticmethod
-    def _publish(job_dir: Path) -> None:
-        """Hand a finished job to the shared store (off unless configured). Never raises or waits."""
+    def _publish(self) -> None:
+        """Send finished jobs to the shared store (off unless configured). Never raises or waits."""
         try:
             from footy_track.feature_store.inference_store import (  # noqa: PLC0415
                 publish_in_background,
             )
 
-            publish_in_background(job_dir)
-        except Exception:  # noqa: BLE001 - publishing must never touch the job
-            logger.exception("could not start publishing %s", job_dir.name)
+            publish_in_background(self.jobs_dir)
+        except Exception:  # noqa: BLE001 - publishing must never touch the jobs
+            logger.exception("could not start publishing %s", self.jobs_dir)
 
     def _cut_clips(
         self, job: dict, video: Path | None, job_dir: Path, seg: dict, trk: dict

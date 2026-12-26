@@ -477,10 +477,13 @@ def run(
                 infer_player_complete=infer_player_complete,
             )
             # model output, outside the label tables and their fingerprint
-            rep.inference_runs, warnings = inference_store.register(
-                store, inference_store.default_root(path)
-            )
-            rep.warnings += warnings
+            try:
+                rep.inference_runs, warnings = inference_store.register(
+                    store, inference_store.default_root(path)
+                )
+                rep.warnings += warnings
+            except Exception as e:  # noqa: BLE001 - the labels are in; never fail the ingest
+                rep.warnings.append(f"inference runs not registered: {e}")
             return rep
         finally:
             store.close()
