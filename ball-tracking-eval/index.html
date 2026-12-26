@@ -566,6 +566,84 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#path-quality-on-whole-inference-runs-t-54-2026-12-26" class="md-nav__link">
+    <span class="md-ellipsis">
+      Path quality on whole inference runs (T-54, 2026-12-26)
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Path quality on whole inference runs (T-54, 2026-12-26)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#data" class="md-nav__link">
+    <span class="md-ellipsis">
+      Data
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#the-options-tried" class="md-nav__link">
+    <span class="md-ellipsis">
+      The options tried
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#held-out-results" class="md-nav__link">
+    <span class="md-ellipsis">
+      Held-out results
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#tuning-data" class="md-nav__link">
+    <span class="md-ellipsis">
+      Tuning data
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#looking-at-the-disagreements" class="md-nav__link">
+    <span class="md-ellipsis">
+      Looking at the disagreements
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#recommendation" class="md-nav__link">
+    <span class="md-ellipsis">
+      Recommendation
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#limits_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      Limits
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -1151,6 +1229,84 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#path-quality-on-whole-inference-runs-t-54-2026-12-26" class="md-nav__link">
+    <span class="md-ellipsis">
+      Path quality on whole inference runs (T-54, 2026-12-26)
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Path quality on whole inference runs (T-54, 2026-12-26)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#data" class="md-nav__link">
+    <span class="md-ellipsis">
+      Data
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#the-options-tried" class="md-nav__link">
+    <span class="md-ellipsis">
+      The options tried
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#held-out-results" class="md-nav__link">
+    <span class="md-ellipsis">
+      Held-out results
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#tuning-data" class="md-nav__link">
+    <span class="md-ellipsis">
+      Tuning data
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#looking-at-the-disagreements" class="md-nav__link">
+    <span class="md-ellipsis">
+      Looking at the disagreements
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#recommendation" class="md-nav__link">
+    <span class="md-ellipsis">
+      Recommendation
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#limits_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      Limits
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -1505,6 +1661,723 @@ bidirectional's early WRONG predictions.</p>
 <p>Related: <a href="../inference/">Inference</a>, the research note on
 <a href="../design/bidirectional_tracking_research/">bidirectional tracking for autolabelling</a>
 (a different problem: pixel trackers seeded from human marks), <a href="../todo/">TODO</a> T-10, T-20, T-34.</p>
+<h2 id="path-quality-on-whole-inference-runs-t-54-2026-12-26">Path quality on whole inference runs (T-54, 2026-12-26)<a class="headerlink" href="#path-quality-on-whole-inference-runs-t-54-2026-12-26" title="Permanent link">&para;</a></h2>
+<p>The goal is a ball track that does not jump, stick to shoes or take impossible paths. This section replays trackers
+over the saved detections of full inference runs and measures three things together, because each one alone can be
+gamed: the bad-path flags per minute (<code>ball_eval/path_flags.py</code>), coverage, and accuracy against human marks.</p>
+<div class="highlight"><pre><span></span><code><span class="nv">S</span><span class="o">=</span>footy_track.scripts.ball_tracker_compare
+python<span class="w"> </span>-m<span class="w"> </span><span class="nv">$S</span><span class="w"> </span>extract<span class="w"> </span>--out<span class="w"> </span>&lt;data&gt;<span class="w"> </span>--job<span class="w"> </span>&lt;runs/web/JOB&gt;<span class="w"> </span>...<span class="w"> </span>--mined<span class="w"> </span>&lt;ball_mining/MATCH&gt;<span class="w"> </span>...<span class="w">   </span><span class="c1"># where the runs are</span>
+python<span class="w"> </span>-m<span class="w"> </span><span class="nv">$S</span><span class="w"> </span>detect<span class="w"> </span>--clips<span class="w"> </span>&lt;marked<span class="w"> </span>clips&gt;<span class="w"> </span>--out<span class="w"> </span>&lt;data&gt;<span class="w">   </span><span class="c1"># GPU: replay data for clips that only have marks</span>
+python<span class="w"> </span>-m<span class="w"> </span><span class="nv">$S</span><span class="w"> </span>run<span class="w"> </span>--data<span class="w"> </span>&lt;data&gt;<span class="w"> </span>--gt<span class="w"> </span>&lt;marks&gt;<span class="w"> </span>--config<span class="w"> </span>online<span class="w"> </span>--config<span class="w"> </span>online:max_missed<span class="o">=</span><span class="m">25</span>,despike_s<span class="o">=</span><span class="m">1</span>.5
+python<span class="w"> </span>-m<span class="w"> </span><span class="nv">$S</span><span class="w"> </span>check-frames<span class="w"> </span>--gt<span class="w"> </span>&lt;marks&gt;<span class="w"> </span>--marked-clips<span class="w"> </span>&lt;dir&gt;<span class="w"> </span>--replayed-clips<span class="w"> </span>&lt;dir&gt;
+</code></pre></div>
+<h3 id="data">Data<a class="headerlink" href="#data" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Held-out (reported):</strong> the five matches in <code>match_splits.json</code> that were run on 2026-12-26, 965 clips (web
+  inference jobs <code>7d9f720afd64</code>, <code>c7a95f33ff57</code>, <code>2b447dc54fea</code>, <code>a7df78b594da</code>, <code>48b9f0465d9b</code>). Marks:
+  <code>ball_gt_marks_ball_eval_v1</code> (a blind random panel, repeat clips left out) and <code>ball_gt_marks_nottinghamforest</code>.</li>
+<li><strong>Tuning:</strong> only clips of the <code>train</code> split. Flags and coverage on 192 clips of five train matches (no marks);
+  accuracy on 26 marked clips (537 ball frames), detected again with the same weights. The detector was trained on
+  much of the latter, so it flatters every tracker.</li>
+</ul>
+<h3 id="the-options-tried">The options tried<a class="headerlink" href="#the-options-tried" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong><code>despike_s</code></strong> (<code>ball_trackers/despike.py</code>): after tracking, drop a run of at most this many seconds that borders
+  an impossible move. Offline; it can only remove positions.</li>
+<li><strong><code>max_missed=25</code></strong> (online default 12): bridge longer gaps, to give back the coverage the drop takes.</li>
+<li><strong><code>foot_penalty</code></strong> (Viterbi): a candidate at a player's foot and inside their box loses this much log-odds.</li>
+</ul>
+<p>Both new options are off by default, and the inference pipeline does not call <code>despike</code>.</p>
+<p>What did not work, on the tuning data:</p>
+<ul>
+<li><strong>Refusing to restart the online track</strong> (<code>jump_conf=0.9</code>, <code>max_missed=25</code>) cuts flags by two thirds and <em>raises</em>
+  coverage, but on marked frames wrong positions go from 47 to 81 and recall from 0.85 to 0.78: the track stays on the
+  wrong object instead of jumping back. <strong>The flag rate alone rewards a worse tracker.</strong></li>
+<li><strong>Viterbi</strong> is the most precise on marked clips, but on unseen train matches it has 14 flags a minute against
+  online's 5.6, and coverage 0.76 against 0.89: it ends a track and starts another elsewhere, which costs less than
+  one large move. A minimum gap before a restart took the jumps from 9.0 to 5.9 a minute; not enough, so not kept.</li>
+<li><strong>The foot penalty</strong> barely matters: foot flags are 0.3 of 5.6 a minute for the online tracker. For Viterbi it
+  trades a little coverage for a few spikes. Higher confidence floors (<code>min_conf</code>) lose coverage and recall.</li>
+</ul>
+<h3 id="held-out-results">Held-out results<a class="headerlink" href="#held-out-results" title="Permanent link">&para;</a></h3>
+<p>Radius 25 px at native resolution. <code>coverage</code> is the share of frames with a position; <code>detected</code> counts only
+positions that are detections (the rest are interpolated). <code>online</code> is the inference default;
+<code>online:max_missed=25,despike_s=1.5</code> is the option picked on the tuning data before this run.</p>
+<table>
+<thead>
+<tr>
+<th>scope</th>
+<th>tracker</th>
+<th>min</th>
+<th>jump/min</th>
+<th>spike/min</th>
+<th>foot/min</th>
+<th>all/min</th>
+<th>coverage</th>
+<th>detected</th>
+<th>marked</th>
+<th>HIT</th>
+<th>WRONG</th>
+<th>MISS</th>
+<th>FALSE</th>
+<th>precision</th>
+<th>recall</th>
+<th>median err px</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>all five</td>
+<td>online</td>
+<td>250.7</td>
+<td>8.63</td>
+<td>0.86</td>
+<td>0.47</td>
+<td>9.96</td>
+<td>0.868</td>
+<td>0.768</td>
+<td>718</td>
+<td>532</td>
+<td>102</td>
+<td>84</td>
+<td>30/51</td>
+<td>0.801</td>
+<td>0.741</td>
+<td>1.0</td>
+</tr>
+<tr>
+<td>all five</td>
+<td>bidirectional</td>
+<td>250.7</td>
+<td>10.16</td>
+<td>2.35</td>
+<td>0.50</td>
+<td>13.01</td>
+<td>0.849</td>
+<td>0.808</td>
+<td>718</td>
+<td>545</td>
+<td>87</td>
+<td>86</td>
+<td>21/51</td>
+<td>0.835</td>
+<td>0.759</td>
+<td>0.9</td>
+</tr>
+<tr>
+<td>all five</td>
+<td>viterbi</td>
+<td>250.7</td>
+<td>15.29</td>
+<td>14.65</td>
+<td>0.16</td>
+<td>30.11</td>
+<td>0.781</td>
+<td>0.709</td>
+<td>718</td>
+<td>513</td>
+<td>75</td>
+<td>130</td>
+<td>10/51</td>
+<td>0.858</td>
+<td>0.714</td>
+<td>0.9</td>
+</tr>
+<tr>
+<td>all five</td>
+<td>viterbi:foot_penalty=2</td>
+<td>250.7</td>
+<td>14.58</td>
+<td>12.55</td>
+<td>0.04</td>
+<td>27.17</td>
+<td>0.760</td>
+<td>0.681</td>
+<td>718</td>
+<td>508</td>
+<td>71</td>
+<td>139</td>
+<td>10/51</td>
+<td>0.862</td>
+<td>0.708</td>
+<td>0.9</td>
+</tr>
+<tr>
+<td>all five</td>
+<td>online:despike_s=1.5</td>
+<td>250.7</td>
+<td>4.14</td>
+<td>0.29</td>
+<td>0.47</td>
+<td>4.90</td>
+<td>0.829</td>
+<td>0.735</td>
+<td>718</td>
+<td>524</td>
+<td>83</td>
+<td>111</td>
+<td>26/51</td>
+<td>0.828</td>
+<td>0.730</td>
+<td>0.9</td>
+</tr>
+<tr>
+<td>all five</td>
+<td>online:max_missed=25,despike_s=1.5</td>
+<td>250.7</td>
+<td>3.86</td>
+<td>0.30</td>
+<td>0.49</td>
+<td>4.65</td>
+<td>0.894</td>
+<td>0.748</td>
+<td>718</td>
+<td>552</td>
+<td>103</td>
+<td>63</td>
+<td>30/51</td>
+<td>0.806</td>
+<td>0.769</td>
+<td>1.0</td>
+</tr>
+<tr>
+<td>all five</td>
+<td>online:max_missed=25,jump_conf=0.9</td>
+<td>250.7</td>
+<td>2.19</td>
+<td>0.33</td>
+<td>0.70</td>
+<td>3.21</td>
+<td>0.926</td>
+<td>0.738</td>
+<td>718</td>
+<td>473</td>
+<td>207</td>
+<td>38</td>
+<td>37/51</td>
+<td>0.660</td>
+<td>0.659</td>
+<td>1.4</td>
+</tr>
+</tbody>
+</table>
+<p>Per match, default against the pick:</p>
+<table>
+<thead>
+<tr>
+<th>scope</th>
+<th>tracker</th>
+<th>min</th>
+<th>jump/min</th>
+<th>spike/min</th>
+<th>foot/min</th>
+<th>all/min</th>
+<th>coverage</th>
+<th>detected</th>
+<th>marked</th>
+<th>HIT</th>
+<th>WRONG</th>
+<th>MISS</th>
+<th>FALSE</th>
+<th>precision</th>
+<th>recall</th>
+<th>median err px</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>arsenal_nottinghamforest</td>
+<td>online</td>
+<td>17.1</td>
+<td>1.11</td>
+<td>0.00</td>
+<td>0.12</td>
+<td>1.23</td>
+<td>0.919</td>
+<td>0.841</td>
+<td>275</td>
+<td>228</td>
+<td>21</td>
+<td>26</td>
+<td>13/21</td>
+<td>0.870</td>
+<td>0.829</td>
+<td>1.3</td>
+</tr>
+<tr>
+<td>arsenal_nottinghamforest</td>
+<td>online:max_missed=25,despike_s=1.5</td>
+<td>17.1</td>
+<td>0.53</td>
+<td>0.00</td>
+<td>0.12</td>
+<td>0.64</td>
+<td>0.941</td>
+<td>0.839</td>
+<td>275</td>
+<td>237</td>
+<td>23</td>
+<td>15</td>
+<td>11/21</td>
+<td>0.875</td>
+<td>0.862</td>
+<td>1.4</td>
+</tr>
+<tr>
+<td>brentford-vs-chelsea-2026-27</td>
+<td>online</td>
+<td>55.1</td>
+<td>21.05</td>
+<td>2.54</td>
+<td>1.14</td>
+<td>24.74</td>
+<td>0.979</td>
+<td>0.885</td>
+<td>117</td>
+<td>71</td>
+<td>43</td>
+<td>3</td>
+<td>3/3</td>
+<td>0.607</td>
+<td>0.607</td>
+<td>1.2</td>
+</tr>
+<tr>
+<td>brentford-vs-chelsea-2026-27</td>
+<td>online:max_missed=25,despike_s=1.5</td>
+<td>55.1</td>
+<td>8.64</td>
+<td>0.62</td>
+<td>1.20</td>
+<td>10.45</td>
+<td>0.900</td>
+<td>0.803</td>
+<td>117</td>
+<td>69</td>
+<td>32</td>
+<td>16</td>
+<td>3/3</td>
+<td>0.663</td>
+<td>0.590</td>
+<td>0.9</td>
+</tr>
+<tr>
+<td>everton-vs-crystal-palace-2026-27</td>
+<td>online</td>
+<td>59.0</td>
+<td>8.32</td>
+<td>0.70</td>
+<td>0.66</td>
+<td>9.68</td>
+<td>0.945</td>
+<td>0.837</td>
+<td>107</td>
+<td>69</td>
+<td>21</td>
+<td>17</td>
+<td>13/17</td>
+<td>0.670</td>
+<td>0.645</td>
+<td>0.4</td>
+</tr>
+<tr>
+<td>everton-vs-crystal-palace-2026-27</td>
+<td>online:max_missed=25,despike_s=1.5</td>
+<td>59.0</td>
+<td>4.66</td>
+<td>0.44</td>
+<td>0.61</td>
+<td>5.71</td>
+<td>0.947</td>
+<td>0.815</td>
+<td>107</td>
+<td>75</td>
+<td>30</td>
+<td>2</td>
+<td>13/17</td>
+<td>0.636</td>
+<td>0.701</td>
+<td>0.6</td>
+</tr>
+<tr>
+<td>manchester-united-vs-manchester-city-2026-27</td>
+<td>online</td>
+<td>56.9</td>
+<td>3.92</td>
+<td>0.14</td>
+<td>0.16</td>
+<td>4.22</td>
+<td>0.849</td>
+<td>0.745</td>
+<td>113</td>
+<td>89</td>
+<td>13</td>
+<td>11</td>
+<td>0/2</td>
+<td>0.873</td>
+<td>0.788</td>
+<td>0.8</td>
+</tr>
+<tr>
+<td>manchester-united-vs-manchester-city-2026-27</td>
+<td>online:max_missed=25,despike_s=1.5</td>
+<td>56.9</td>
+<td>1.65</td>
+<td>0.04</td>
+<td>0.19</td>
+<td>1.88</td>
+<td>0.928</td>
+<td>0.753</td>
+<td>113</td>
+<td>89</td>
+<td>16</td>
+<td>8</td>
+<td>0/2</td>
+<td>0.848</td>
+<td>0.788</td>
+<td>0.9</td>
+</tr>
+<tr>
+<td>marseille-vs-psg-2026-27</td>
+<td>online</td>
+<td>62.6</td>
+<td>4.31</td>
+<td>0.43</td>
+<td>0.08</td>
+<td>4.82</td>
+<td>0.690</td>
+<td>0.592</td>
+<td>106</td>
+<td>75</td>
+<td>4</td>
+<td>27</td>
+<td>1/8</td>
+<td>0.938</td>
+<td>0.708</td>
+<td>0.5</td>
+</tr>
+<tr>
+<td>marseille-vs-psg-2026-27</td>
+<td>online:max_missed=25,despike_s=1.5</td>
+<td>62.6</td>
+<td>1.80</td>
+<td>0.22</td>
+<td>0.13</td>
+<td>2.16</td>
+<td>0.801</td>
+<td>0.608</td>
+<td>106</td>
+<td>82</td>
+<td>2</td>
+<td>22</td>
+<td>3/8</td>
+<td>0.943</td>
+<td>0.774</td>
+<td>0.5</td>
+</tr>
+</tbody>
+</table>
+<p>The pick, against the default, on all five matches together:</p>
+<ul>
+<li>Flags per minute 9.96 to 4.65 (-53%): jumps 8.63 to 3.86, spikes 0.86 to 0.30, foot unchanged.</li>
+<li>Coverage 0.868 to 0.894, but <strong>detected coverage 0.768 to 0.748</strong>: the gain is all interpolation.</li>
+<li>Marked frames: HIT 532 to 552, WRONG 102 to 103, FALSE 30 to 30 of 51, recall 0.741 to 0.769, precision 0.801 to
+  0.806. These differences in accuracy are small for 718 marked frames: read them as "not worse".</li>
+<li>It is <strong>not</strong> true of every match: Brentford loses coverage (0.979 to 0.900) and a little recall; Everton gains
+  recall but loses precision (WRONG 21 to 30); Manchester United loses some precision.</li>
+<li>Without <code>max_missed=25</code> the flags fall as much (-51%) but coverage and recall drop (0.829, 0.730): that would be
+  winning by dropping the ball.</li>
+</ul>
+<h3 id="tuning-data">Tuning data<a class="headerlink" href="#tuning-data" title="Permanent link">&para;</a></h3>
+<p>Flags and coverage, 192 <code>train</code> clips of the train matches (no marks):</p>
+<table>
+<thead>
+<tr>
+<th>tracker</th>
+<th>jump/min</th>
+<th>spike/min</th>
+<th>foot/min</th>
+<th>all/min</th>
+<th>coverage</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>online</td>
+<td>5.08</td>
+<td>0.27</td>
+<td>0.27</td>
+<td>5.63</td>
+<td>0.889</td>
+</tr>
+<tr>
+<td>online:despike_s=1.5</td>
+<td>2.70</td>
+<td>0.09</td>
+<td>0.27</td>
+<td>3.07</td>
+<td>0.869</td>
+</tr>
+<tr>
+<td>online:despike_s=3</td>
+<td>1.95</td>
+<td>0.09</td>
+<td>0.27</td>
+<td>2.31</td>
+<td>0.846</td>
+</tr>
+<tr>
+<td>online:max_missed=25,despike_s=1.5</td>
+<td>2.43</td>
+<td>0.11</td>
+<td>0.30</td>
+<td>2.84</td>
+<td>0.932</td>
+</tr>
+<tr>
+<td>online:max_missed=25,despike_s=3</td>
+<td>1.85</td>
+<td>0.09</td>
+<td>0.30</td>
+<td>2.24</td>
+<td>0.914</td>
+</tr>
+<tr>
+<td>online:max_missed=25,jump_conf=0.9</td>
+<td>1.40</td>
+<td>0.11</td>
+<td>0.30</td>
+<td>1.81</td>
+<td>0.947</td>
+</tr>
+<tr>
+<td>viterbi</td>
+<td>9.04</td>
+<td>4.90</td>
+<td>0.16</td>
+<td>14.10</td>
+<td>0.761</td>
+</tr>
+<tr>
+<td>viterbi:foot_penalty=2</td>
+<td>8.15</td>
+<td>4.42</td>
+<td>0.09</td>
+<td>12.66</td>
+<td>0.740</td>
+</tr>
+</tbody>
+</table>
+<p>Accuracy, the 26 marked <code>train</code> clips:</p>
+<table>
+<thead>
+<tr>
+<th>scope</th>
+<th>tracker</th>
+<th>min</th>
+<th>jump/min</th>
+<th>spike/min</th>
+<th>foot/min</th>
+<th>all/min</th>
+<th>coverage</th>
+<th>detected</th>
+<th>marked</th>
+<th>HIT</th>
+<th>WRONG</th>
+<th>MISS</th>
+<th>FALSE</th>
+<th>precision</th>
+<th>recall</th>
+<th>median err px</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>train marks</td>
+<td>online</td>
+<td>8.6</td>
+<td>1.17</td>
+<td>0.00</td>
+<td>0.12</td>
+<td>1.28</td>
+<td>0.944</td>
+<td>0.868</td>
+<td>537</td>
+<td>455</td>
+<td>47</td>
+<td>35</td>
+<td>21/34</td>
+<td>0.870</td>
+<td>0.847</td>
+<td>1.4</td>
+</tr>
+<tr>
+<td>train marks</td>
+<td>online:despike_s=1.5</td>
+<td>8.6</td>
+<td>0.70</td>
+<td>0.00</td>
+<td>0.12</td>
+<td>0.82</td>
+<td>0.938</td>
+<td>0.864</td>
+<td>537</td>
+<td>447</td>
+<td>45</td>
+<td>45</td>
+<td>18/34</td>
+<td>0.876</td>
+<td>0.832</td>
+<td>1.4</td>
+</tr>
+<tr>
+<td>train marks</td>
+<td>online:despike_s=3</td>
+<td>8.6</td>
+<td>0.58</td>
+<td>0.00</td>
+<td>0.12</td>
+<td>0.70</td>
+<td>0.934</td>
+<td>0.859</td>
+<td>537</td>
+<td>440</td>
+<td>45</td>
+<td>52</td>
+<td>16/34</td>
+<td>0.878</td>
+<td>0.819</td>
+<td>1.5</td>
+</tr>
+<tr>
+<td>train marks</td>
+<td>online:max_missed=25,despike_s=1.5</td>
+<td>8.6</td>
+<td>0.70</td>
+<td>0.00</td>
+<td>0.12</td>
+<td>0.82</td>
+<td>0.953</td>
+<td>0.860</td>
+<td>537</td>
+<td>461</td>
+<td>36</td>
+<td>40</td>
+<td>27/34</td>
+<td>0.880</td>
+<td>0.858</td>
+<td>1.4</td>
+</tr>
+<tr>
+<td>train marks</td>
+<td>online:max_missed=25,despike_s=3</td>
+<td>8.6</td>
+<td>0.47</td>
+<td>0.00</td>
+<td>0.12</td>
+<td>0.58</td>
+<td>0.943</td>
+<td>0.854</td>
+<td>537</td>
+<td>447</td>
+<td>36</td>
+<td>54</td>
+<td>21/34</td>
+<td>0.887</td>
+<td>0.832</td>
+<td>1.4</td>
+</tr>
+<tr>
+<td>train marks</td>
+<td>online:max_missed=25,jump_conf=0.9</td>
+<td>8.6</td>
+<td>0.00</td>
+<td>0.00</td>
+<td>0.35</td>
+<td>0.35</td>
+<td>0.948</td>
+<td>0.820</td>
+<td>537</td>
+<td>419</td>
+<td>81</td>
+<td>37</td>
+<td>28/34</td>
+<td>0.794</td>
+<td>0.780</td>
+<td>1.5</td>
+</tr>
+<tr>
+<td>train marks</td>
+<td>viterbi</td>
+<td>8.6</td>
+<td>1.28</td>
+<td>0.58</td>
+<td>0.00</td>
+<td>1.87</td>
+<td>0.898</td>
+<td>0.813</td>
+<td>537</td>
+<td>451</td>
+<td>22</td>
+<td>64</td>
+<td>10/34</td>
+<td>0.934</td>
+<td>0.840</td>
+<td>1.4</td>
+</tr>
+<tr>
+<td>train marks</td>
+<td>viterbi:foot_penalty=2</td>
+<td>8.6</td>
+<td>1.28</td>
+<td>0.23</td>
+<td>0.00</td>
+<td>1.52</td>
+<td>0.889</td>
+<td>0.796</td>
+<td>537</td>
+<td>450</td>
+<td>20</td>
+<td>67</td>
+<td>10/34</td>
+<td>0.938</td>
+<td>0.838</td>
+<td>1.4</td>
+</tr>
+</tbody>
+</table>
+<h3 id="looking-at-the-disagreements">Looking at the disagreements<a class="headerlink" href="#looking-at-the-disagreements" title="Permanent link">&para;</a></h3>
+<p>Twelve sampled stretches of each kind, from the 99 held-out clips with video on the CPU host (one frame each, judged
+by eye, not a labelled measurement):</p>
+<ul>
+<li><strong>Removed by the pick:</strong> almost all visibly not the ball (boots, a yellow item on the referee, the crowd).</li>
+<li><strong>Added by the pick</strong> (mostly interpolation over the longer gaps): often wrong too (empty grass, crowd). The added
+  coverage should not be read as added ball positions.</li>
+<li><strong>Moved:</strong> mixed. Several are better, several are still on boards or in the crowd.</li>
+</ul>
+<h3 id="recommendation">Recommendation<a class="headerlink" href="#recommendation" title="Permanent link">&para;</a></h3>
+<p>Keep <code>online</code> as the inference default for now. <code>max_missed=25</code> plus <code>despike</code> meets the pooled numbers on held-out
+matches and is cheap, but:</p>
+<ul>
+<li>the flag finder is not yet validated (done check 1, labelling job <code>j-bf43e0c118f9</code>), and <code>despike</code> removes by much
+  the same speed rule the finder uses, so the fall in jumps is partly by construction;</li>
+<li>its coverage gain is interpolation of doubtful worth, and four of the five matches get worse on some measure
+  (Brentford coverage and recall, Everton precision and detected coverage, Manchester United precision, Marseille
+  false positives on no-ball frames); on the train marks, false positives on no-ball frames rise from 21 to 27 of 34;</li>
+<li>the finder does not judge detections more than 1 s apart and <code>despike</code> drops runs of up to 1.5 s, so a jump across
+  a removed run can go uncounted (not measured how much of the fall this explains);</li>
+<li>it is offline, so the pipeline would have to run it after tracking.</li>
+</ul>
+<p>It is worth adopting as a cleanup step once the finder is validated and a path benchmark (T-53) can score the
+interpolated frames. No tracker change fixes the source of most flags: Brentford stays at 10 a minute and only 60%
+of its marked balls are found, because the detector proposes yellow boots. That needs the detector work (T-56, T-58).</p>
+<h3 id="limits_1">Limits<a class="headerlink" href="#limits_1" title="Permanent link">&para;</a></h3>
+<ul>
+<li>The marks are sparse, isolated frames: they cannot tell whether the path between them is right.</li>
+<li>The marks were placed with detector suggestions on screen, so recall is optimistic for every tracker.</li>
+<li>Frames correspond: <code>check-frames</code> on 22 marked clips found the same picture at all 203 marked frames, closer
+  than either neighbouring frame; over all marks the median error of hits is about 1 px.</li>
+</ul>
 
 
 
