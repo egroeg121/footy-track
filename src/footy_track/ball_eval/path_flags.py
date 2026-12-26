@@ -282,6 +282,17 @@ def _inside(ball: BallAt, player: Box) -> bool:
     return x * FRAME_W <= bx <= (x + w) * FRAME_W and by <= (y + h) * FRAME_H
 
 
+def shoe_like(
+    point: tuple[float, float],
+    players: Iterable[Box],
+    t: Thresholds | None = None,
+) -> bool:
+    """Is ``point`` (normalised centre) where a shoe is: at a player's foot and inside that player's box?"""
+    t = t or Thresholds()
+    ball = BallAt(0, (point[0], point[1], 0.0, 0.0), "detected")
+    return any(_on_foot(ball, p, t) and _inside(ball, p) for p in players)
+
+
 def _foot(ball, players, fps: float, t: Thresholds) -> list[Flag]:
     runs: dict[
         int, list[BallAt]

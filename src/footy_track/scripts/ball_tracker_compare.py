@@ -4,10 +4,12 @@
     python -m footy_track.scripts.ball_tracker_compare extract --out <data> --job <runs/web/ID> ... --mined <dir> ...
     # anywhere, CPU only
     python -m footy_track.scripts.ball_tracker_compare run --data <data> --gt <marks dir> ... \\
-        --config online --config viterbi --config viterbi:foot_penalty=2 [--json out.json]
+        --config online --config online:max_missed=25,despike_s=1.5 [--split train] [--json out.json]
 
 ``--job`` is a web inference job (``job.json``, ``clips/cNNN.mp4``, ``out/cNNN/``); ``--mined`` a folder of
 ``clips/<clip>.mp4`` and ``out/<clip>/`` named after its match. A ``--config`` is ``tracker[:key=value,...]``.
+``foot_penalty`` (viterbi only) is given the players of the clip; ``despike_s`` (any tracker) drops short
+excursions from the finished track (``ball_trackers/despike.py``). Tune with ``--split train`` only.
 Human marks are only read. See ``docs/ball-tracking-eval.md``.
 """
 
@@ -17,9 +19,11 @@ import argparse
 import json
 from pathlib import Path
 
+from footy_track import splits
 from footy_track.ball_eval import detection_replay as dr
 from footy_track.ball_eval import path_flags as pf
 from footy_track.ball_eval import tracker_compare as tc
+from footy_track.ball_trackers.despike import drop_excursions
 from footy_track.ball_trackers.factory import make_ball_tracker
 
 
@@ -156,9 +160,18 @@ def parse_config(text: str) -> tuple[str, dict[str, float]]:
 
 def tracker_fn(text: str):
     kind, params = parse_config(text)
+    despike_s = params.pop("despike_s", 0)
 
     def track(cache: dr.CandidateCache, players: dict):
-        return dr.replay(make_ball_tracker(kind, cache.frame_size, **params), cache)
+        tracker = make_ball_tracker(kind, cache.frame_size, **params)
+        if params.get("foot_penalty"):
+            tracker.set_players({f: list(b.values()) for f, b in players.items()})
+        points = dr.replay(tracker, cache)
+        if despike_s:
+            points = drop_excursions(
+                points, cache.frame_size, cache.meta["fps"], max_len_s=despike_s
+            )
+        return points
 
     return track
 
@@ -178,11 +191,15 @@ def load_marks(dirs: list[Path]) -> dict[str, dr.ClipGT]:
     return out
 
 
-def run(data: Path, gts: dict, configs: list[str], radius: float) -> dict:
+def run(
+    data: Path, gts: dict, configs: list[str], radius: float, split: str | None = None
+) -> dict:
     """``{config: {match: [ClipResult]}}``; one clip in memory at a time."""
     results: dict[str, dict[str, list[tc.ClipResult]]] = {c: {} for c in configs}
     trackers = {c: tracker_fn(c) for c in configs}
     for match, path in tc.clip_paths(data):
+        if split and splits.split_of_name(path.stem) != split:
+            continue
         cache = dr.read_cache(path)
         players = pf.load_players(tc.players_of(path))
         for config, track in trackers.items():
@@ -230,6 +247,7 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--data", type=Path, required=True)
     r.add_argument("--gt", type=Path, action="append", default=[])
     r.add_argument("--config", action="append", required=True)
+    r.add_argument("--split", help="only clips of this split of match_splits.json")
     r.add_argument("--radius", type=float, default=25.0)
     r.add_argument("--json", type=Path)
     args = ap.parse_args(argv)
@@ -244,7 +262,8 @@ def main(argv: list[str] | None = None) -> int:
             load_marks(args.gt), args.marked_clips, args.replayed_clips
         )
         return 0 if ok else 1
-    results = run(args.data, load_marks(args.gt), args.config, args.radius)
+    marks = load_marks(args.gt)
+    results = run(args.data, marks, args.config, args.radius, args.split)
     text, numbers = report(results, args.radius)
     print(text)
     if args.json:
