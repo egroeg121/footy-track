@@ -29,7 +29,7 @@ Done when (agreed with George 2026-12-26; do not weaken without them):
 - [ ] **T-52** (P1, M) Bad-path finder (jumps, out-and-back spikes, ball stuck on a foot) and a first labelling job to measure how often it is right. Status: in progress.
 - [ ] **T-53** (P1, M) Path benchmark: short labelled sequences on held-out matches; score position accuracy, coverage and bad events per minute. Reuse existing ball eval marks. Depends on T-52. Status: open.
 - [ ] **T-54** (P1, M) Tracker fix: compare `online` with `viterbi` on saved detections and add a penalty for tracks that stay on a player's foot (see T-34). Depends on T-52. Status: open.
-- [ ] **T-55** (P1, M) Run detection and tracking on about five `train` matches. Status: in progress.
+- [ ] **T-55** (P1, M) Run detection and tracking on about five `train` matches. Status: outputs made 2026-12-26 with `scripts/ball_mining_infer.py`: every 4th clip of five train matches, 255 clips, 172,456 frames, all frame counts checked, on the desktop under `~/ball_mining/<match>/out/<clip>/`. Script not yet reviewed or merged.
 - [ ] **T-56** (P1, M) Mine them: automatic labels from confident smooth stretches, hard negatives from rejected shoe or spare-ball boxes (see T-26), unclear moments as "Ball mining" labelling jobs. Depends on T-52, T-55. Status: open.
 - [ ] **T-57** (P1, M) Offline labeller: pre-fill a short sequence with the best detected path for correction, with some frames left blank to check for bias. Status: open.
 - [ ] **T-58** (P1, M) Retrain the ball detector with the mined data and compare on T-53. Repeat T-56 if it helps. Status: open.
