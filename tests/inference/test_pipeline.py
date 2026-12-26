@@ -12,11 +12,13 @@ import pytest
 from footy_track.inference.fake_detector import GAP, STRAY_FRAME, FakeDetector
 from footy_track.inference.pipeline import (
     InferenceConfig,
+    apply_kit_roles,
     detect_video,
     finish_video,
     iter_frames,
     load_detected,
     run_inference,
+    save_detected,
     select_device,
 )
 from footy_track.scripts.run_inference import main as run_inference_cli
@@ -197,12 +199,16 @@ def test_real_detector_smoke(video, tmp_path):
 
 
 def test_person_only_roles_survive_the_two_stages(video, tmp_path):
-    """The job runner detects, finishes without calibration, then reloads from disk and finishes again."""
+    """The job runner detects and saves, later reloads to give roles and finish, then reloads and finishes again."""
     out = tmp_path / "out"
     out.mkdir()
     cfg = InferenceConfig(person_only=True)
-    detected = detect_video(video, out, FakeDetector(), cfg)
+    save_detected(detect_video(video, out, FakeDetector(), cfg))
+    detected = load_detected(video, out)
+    assert {r["tags"][0] for r in detected.tracklets} == {"person"}
+    apply_kit_roles(detected, None, "why there is no model")
     first = finish_video(detected, calibrate=False)
-    assert first["kit_roles"] is not None
+    assert first["kit_roles"]["reason"] == "why there is no model"
     again = finish_video(load_detected(video, out), calibrate=False)
     assert again["kit_roles"] == first["kit_roles"]
+    assert {r["tags"][0] for r in _read(out / "tracklets.jsonl")} == {"player"}
