@@ -742,6 +742,15 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#72-inference-runs-model-output-outside-detection" class="md-nav__link">
+    <span class="md-ellipsis">
+      7.2 Inference runs (model output, outside detection)
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -1504,6 +1513,15 @@
   <a href="#71-keys-as-implemented-and-what-is-not-in-the-store" class="md-nav__link">
     <span class="md-ellipsis">
       7.1 Keys as implemented, and what is not in the store
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#72-inference-runs-model-output-outside-detection" class="md-nav__link">
+    <span class="md-ellipsis">
+      7.2 Inference runs (model output, outside detection)
     </span>
   </a>
   
@@ -2640,6 +2658,16 @@ intended behaviour.</p>
 </tbody>
 </table>
 <p>The newest copy is stale and local only. Refreshing it is <a href="../../todo/">T-07</a>.</p>
+<h3 id="72-inference-runs-model-output-outside-detection">7.2 Inference runs (model output, outside <code>detection</code>)<a class="headerlink" href="#72-inference-runs-model-output-outside-detection" title="Permanent link">&para;</a></h3>
+<p>Whole-match inference results (the inference web app's jobs and the batch match runs) are kept beside the store, not in <code>detection</code>, where they would enter the <code>canonical</code> ranking against labels. Code: <code>feature_store/inference_store.py</code>.</p>
+<ul>
+<li>One directory per run, <code>&lt;store dir&gt;/inference/&lt;run_id&gt;/</code>: zstd Parquet (<code>detections</code>, <code>tracklets</code>, <code>ball_track</code>, <code>calibration_frames</code>, <code>pitch_positions</code>, <code>match_calibration</code>, whichever the run has) and <code>manifest.json</code>. A run is copied to <code>.staging/</code> and renamed into place. Repeat runs of a match stay separate.</li>
+<li><code>ingest_all</code> (or <code>inference_store register</code>) rebuilds the tables <code>inference_run</code> (match, split, source <code>web_job</code>/<code>batch</code>, model, weights, code version, config, created time) and <code>inference_clip</code>, and the views <code>inference_detection</code>, <code>inference_tracklet</code>, <code>inference_ball_track</code>, <code>inference_calibration_frame</code>, <code>inference_pitch_position</code>, <code>inference_match_calibration</code>.</li>
+<li><code>game_id</code> is the canonical clip id of the match segment and <code>frame_index</code> the frame inside it, so the views join <code>detection</code> on <code>(game_id, frame_index)</code>. A job cut from an uploaded video has <code>game_id = &lt;job id&gt;_cNNN</code> and split <code>unknown</code>.</li>
+<li>Every view row has a <code>split</code>. <strong>Training queries must filter that per-row <code>split = 'train'</code>, not <code>inference_run.split</code></strong>: the run's split is the match's, and a train match still has <code>eval_in_match</code> clips. The current web jobs are all held-out matches. Splits are recomputed at each registration.</li>
+<li>With <code>FOOTY_INFERENCE_PUBLISH_DEST</code> set (a local path or <code>host:path</code>), the web app publishes every finished job the destination lacks, at service start and after each job. By hand: <code>python -m footy_track.feature_store.inference_store publish --jobs-dir runs/web --dest DEST</code>; batch runs use <code>publish-batch</code>, whose run id includes a hash of the inputs, so a re-solve or re-track is a new run.</li>
+<li><code>match_calibration.H</code> follows <code>calibration/match_calibration.py</code>; <code>calibration_frames.H</code> follows <code>inference/calibration.py</code>.</li>
+</ul>
 <hr />
 <h2 id="8-tracking-integration-forward-compatible">8. Tracking integration (forward-compatible)<a class="headerlink" href="#8-tracking-integration-forward-compatible" title="Permanent link">&para;</a></h2>
 <p>Tracking reuses the <code>detection</code> table rather than a parallel <code>tracks.parquet</code>:</p>
