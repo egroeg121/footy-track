@@ -48,13 +48,14 @@ from __future__ import annotations
 import collections
 import json
 import logging
+import os
 import subprocess
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import asdict, dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import Protocol
+from typing import TYPE_CHECKING, Protocol
 
 import cv2
 import numpy as np
@@ -77,6 +78,9 @@ from footy_track.scripts.track_detections import (
     track_clip,
 )
 from footy_track.utils import get_project_root
+
+if TYPE_CHECKING:
+    from footy_track.identity.match_kits import MatchKitModel
 
 BALL_LABELS = (IN_PLAY_BALL_TAG, BALL_TAG)
 logger = logging.getLogger(__name__)
@@ -102,7 +106,7 @@ class InferenceConfig:
     player_conf: float = 0.5
     #: collapse every person-like detector class (player, referee, goalkeeper, coach, linesman) into one ``person``, track
     #: that, then decide player / referee / goalkeeper per tracklet segment from kit colour alone
-    #: (``identity/kit_roles.py``). Teams still come from ``inference/teams.py`` (calibrated runs, or its backfill),
+    #: (``identity/kit_roles.py``), with one kit model per match (:func:`fit_match_kits`). Teams still come from ``inference/teams.py`` (calibrated runs, or its backfill),
     #: which looks at ``player`` rows only. Off: the detector's player / referee classes, as before.
     person_only: bool = False
     #: the detector classes collapsed to ``person``; coaches and subs (``coach``, ``player_sub``, ``person``) are left
@@ -354,19 +358,99 @@ def _calibrate_and_project(
 PERSON_TAG = "person"
 
 
-def _kit_roles(
-    video: Path, tracklets: list[dict], stride: int
-) -> tuple[list[dict], dict]:
-    """Person-only tracklets -> player / referee / goalkeeper rows from kit colour. Never raises: falls back to ``player``."""
+def _person_rows(out_dir: Path, config: InferenceConfig) -> list[dict]:
+    """The detections that are tracked as ``person``, still with the detector's class (``tags[0]``)."""
+    return [
+        r
+        for r in _read_rows(out_dir / "detections.jsonl")
+        if r["tags"][0] in config.person_labels
+        and r["confidence"] >= config.player_conf
+    ]
+
+
+def fit_match_kits(
+    clips: Sequence[tuple[Path, Path]], config: InferenceConfig
+) -> tuple[MatchKitModel | None, dict]:
+    """One kit model for a match: ``clips`` are ``(video, out_dir)`` of its detected clips (:func:`detect_video`), in
+    match order. A match of few clips is read more densely. Never raises: ``(None, info)`` when no model can be
+    fitted (too few people), and ``info`` says why."""
+    from footy_track.identity import match_kits as MK  # noqa: PLC0415
+
+    wanted = MK.N_CLIPS * MK.FRAMES_PER_CLIP
+    per_clip = max(MK.FRAMES_PER_CLIP, -(-wanted // max(len(clips), 1)))
+    info = {"clips": len(clips)}
+    try:
+        samples = MK.sample_match_frames(
+            {
+                f"{i:05d}": (video, _person_rows(out_dir, config))
+                for i, (video, out_dir) in enumerate(clips)
+            },
+            frames_per_clip=per_clip,
+        )
+        model = MK.fit_match_model(samples)
+    except Exception as exc:  # noqa: BLE001 - the detector's referee class stands in
+        logger.warning("no match kit model: %s", exc, exc_info=True)
+        return None, {**info, "status": "failed", "reason": str(exc)[:300]}
+    return model, {
+        **info,
+        "status": "done",
+        "reliable": model.reliable,
+        **model.summary,
+    }
+
+
+def _detector_referees(d: Detected) -> set[tuple[int, int]]:
+    """``(track id, frame)`` of the tracklet rows whose own detection the detector called referee."""
+    people: dict[int, list[dict]] = collections.defaultdict(list)
+    for r in d.rows:
+        if (
+            r["tags"][0] in d.config.person_labels
+            and r["confidence"] >= d.config.player_conf
+        ):
+            people[r["frame_index"]].append(r)
+    out = set()
+    for t in d.tracklets:
+        near = people.get(t["frame_index"])
+        if not near:
+            continue
+        best = max(
+            near, key=lambda r: (_iou(r["bbox"], t["bbox"]), r.get("confidence", 0))
+        )
+        if best["tags"][0] == "referee" and _iou(best["bbox"], t["bbox"]) > 0.9:
+            out.add((t["track_id"], t["frame_index"]))
+    return out
+
+
+def _iou(a: dict, b: dict) -> float:
+    w = min(a["x"] + a["w"], b["x"] + b["w"]) - max(a["x"], b["x"])
+    h = min(a["y"] + a["h"], b["y"] + b["h"]) - max(a["y"], b["y"])
+    inter = max(w, 0) * max(h, 0)
+    union = a["w"] * a["h"] + b["w"] * b["h"] - inter
+    return inter / union if union > 0 else 0.0
+
+
+def apply_kit_roles(
+    d: Detected, model: MatchKitModel | None, failure: str | None = None
+) -> None:
+    """Give a person-only clip's tracklets their roles from the match's ``model`` and rewrite ``tracklets.jsonl``.
+    ``model=None`` (``failure`` says why): the detector's referee class. Safe to repeat. Never raises for a clip that
+    cannot be read: that falls back the same way."""
     from footy_track.identity.kit_roles import assign_kit_roles  # noqa: PLC0415
 
+    referees = _detector_referees(d)
+    args = {"frame_step": d.config.stride, "detector_referees": referees}
     try:
-        return assign_kit_roles(video, tracklets, frame_step=stride)
+        d.tracklets, block = assign_kit_roles(d.video, d.tracklets, model=model, **args)
     except Exception:  # noqa: BLE001 - rows stay valid; the role is the weakest part
-        logger.exception("kit roles failed for %s", video.name)
-        for r in tracklets:
-            r["tags"] = ["player", *r["tags"][1:]]
-        return tracklets, {"status": "failed"}
+        logger.exception("kit roles failed for %s", d.video.name)
+        d.tracklets, block = assign_kit_roles(d.video, d.tracklets, model=None, **args)
+        block.update(status="failed", reason="the clip's kits could not be read")
+    if model is None and failure:
+        block["reason"] = failure
+    d.kit_roles = block
+    tmp = d.out_dir / "tracklets.jsonl.tmp"
+    _write_jsonl(tmp, d.tracklets)
+    os.replace(tmp, d.out_dir / "tracklets.jsonl")
 
 
 def assign_teams(video: Path, out_dir: Path, reference: dict | None) -> dict | None:
@@ -403,7 +487,8 @@ class Detected:
     ball: list[BallPoint]
     detect_seconds: float
     seconds: float  # the whole of detect_video
-    kit_roles: dict | None = None  # set when config.person_only
+    #: set by :func:`apply_kit_roles` (config.person_only); until then the tracklets are all ``person``
+    kit_roles: dict | None = None
 
 
 def run_inference(
@@ -418,12 +503,14 @@ def run_inference(
     rig=None,
     on_phase: Callable[[str], None] | None = None,
     team_reference: dict | None = None,
+    kit_model: MatchKitModel | None = None,
 ) -> dict:
     """Run the whole pipeline on ``video`` and write its outputs to ``out_dir``.
 
     ``rig``: a :class:`footy_track.inference.calibration.RigChoice` to calibrate with (the job runner passes the rig it
     estimated from the job's clips); default: resolved from ``config.rig_json`` / ``config.ground``.
     ``team_reference``: ``summary["teams"]`` of an earlier clip of the same match, so team A stays team A.
+    ``kit_model`` (``config.person_only``): the match's kit model; without one, the clip is the whole match.
     Returns the ``summary.json`` dict.
     """
     detected = detect_video(
@@ -435,6 +522,12 @@ def run_inference(
         device=device,
         source_tag=source_tag,
     )
+    if detected.config.person_only:
+        failure = None
+        if kit_model is None:
+            kit_model, info = fit_match_kits([(video, out_dir)], detected.config)
+            failure = info.get("reason")
+        apply_kit_roles(detected, kit_model, failure)
     return finish_video(
         detected, rig=rig, on_phase=on_phase, team_reference=team_reference
     )
@@ -450,7 +543,10 @@ def detect_video(
     device: str = "unknown",
     source_tag: str = "rtdetr",
 ) -> Detected:
-    """Detect and track (the part that needs the detector): writes detections, tracklets and the ball track."""
+    """Detect and track (the part that needs the detector): writes detections, tracklets and the ball track.
+
+    With ``config.person_only`` the tracklets are all ``person`` until :func:`apply_kit_roles`, which needs the
+    match's kit model."""
     config = config or InferenceConfig()
     out_dir.mkdir(parents=True, exist_ok=True)
     cap = cv2.VideoCapture(str(video))
@@ -537,9 +633,6 @@ def detect_video(
         width=width,
         height=height,
     )
-    kit_roles_block = None
-    if config.person_only:
-        tracklets, kit_roles_block = _kit_roles(video, tracklets, config.stride)
     _write_jsonl(out_dir / "tracklets.jsonl", tracklets)
 
     ball = ball_tracker.points()
@@ -561,8 +654,28 @@ def detect_video(
         ball=ball,
         detect_seconds=detect_s,
         seconds=time.time() - t0,
-        kit_roles=kit_roles_block,
     )
+
+
+def _run_keys(d: Detected) -> dict:
+    """The part of ``summary.json`` that only :func:`detect_video` knows."""
+    return {
+        "video_fps": d.fps,
+        "video_frames": d.total_frames,
+        "detect_seconds": round(d.detect_seconds, 2),
+        "total_seconds": round(d.seconds, 2),
+        "checkpoint": d.checkpoint,
+        "model_id": d.model_id,
+        "run_id": d.run_id,
+        "device": d.device,
+        "config": asdict(d.config),
+    }
+
+
+def save_detected(d: Detected) -> None:
+    """Write what :func:`load_detected` needs before the clip is finished (a partial ``summary.json``)."""
+    summary = {**_run_keys(d), "video": d.video.name}
+    (d.out_dir / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
 
 
 def finish_video(
@@ -613,23 +726,16 @@ def finish_video(
         )  # fmt: skip
 
     summary = {
+        **_run_keys(d),
         "video": str(video),
-        "video_fps": fps,
-        "video_frames": d.total_frames,
         "frames_processed": len(frame_indices),
         "detections": len(rows),
         "detections_by_label": dict(collections.Counter(r["tags"][0] for r in rows)),
         "players": summarise(tracklets),
         "ball": _ball_coverage(ball),
-        "detect_seconds": round(d.detect_seconds, 2),
         "detect_fps": round(len(frame_indices) / max(d.detect_seconds, 1e-6), 2),
         "total_seconds": round(d.seconds + time.time() - t0, 2),
-        "checkpoint": d.checkpoint,
-        "model_id": d.model_id,
-        "run_id": d.run_id,
-        "device": d.device,
         "git_sha": _git_sha(),
-        "config": asdict(config),
     }
     if d.kit_roles is not None:
         summary["kit_roles"] = d.kit_roles
@@ -647,8 +753,8 @@ def _read_rows(path: Path) -> list[dict]:
 
 
 def load_detected(video: Path, out_dir: Path) -> Detected:
-    """A :class:`Detected` rebuilt from the files of an earlier :func:`finish_video`, to calibrate without detecting
-    again (the job runner's second stage, also after a restart)."""
+    """A :class:`Detected` rebuilt from the files of an earlier :func:`finish_video` or :func:`save_detected`, to
+    carry on without detecting again (the job runner's later stages, also after a restart)."""
     summary = json.loads((out_dir / "summary.json").read_text())
     ball = [
         BallPoint(

@@ -44,6 +44,22 @@ All files are in `--out`. `frame_index` is the index in the source video.
 
 Bounding boxes are normalised `x, y, w, h` with `(x, y)` the top-left corner.
 
+## Person-only: roles from kit colour
+
+`--person-only` (web job option `person_only`, off by default) tracks every person as one class and then decides
+player, referee or goalkeeper from kit colour (`identity/kit_roles.py`). The kits are learnt **once per match**
+(`identity/match_kits.py`), from frames spread over all its clips, because one clip holds too few officials.
+
+- CLI: give all the clips of a match, in match order: `--person-only --video a.mp4 b.mp4 --out runs/match`. Each
+  clip gets `runs/match/<name>/`, and the model is saved as `runs/match/kit_model.json`.
+- One more clip of that match: `--person-only --kit-model runs/match/kit_model.json`. A lone clip without it is
+  treated as its own match.
+- Web jobs: every clip is detected first, then the model is fitted (`kit_model.json` in the job folder, outcome in
+  `job["kit_model"]`), then each clip gets its roles and overlay. No clip is viewable before the fit.
+- When the fit misses most of the people the detector calls referee, or there are too few people to fit at all,
+  the referee is taken from the detector. `summary.json` `kit_roles` says so (`referee_from`, `reliable`, `reason`).
+  A mildly poor fit can pass this check.
+
 ## Calibration and pitch positions
 
 Opt-in (`--calibrate`, default off; with it off nothing above changes and no extra file is written).

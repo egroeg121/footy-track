@@ -1,9 +1,8 @@
 """Person-only tracklets + video -> ``player`` / ``referee`` / ``goalkeeper`` rows from kit colour alone.
 
 The detector's person classes are collapsed to one ``person``; this stage reads the colour of each tracklet's torso,
-shorts and socks and gives every tracklet segment a role from the kit classes
-(:mod:`footy_track.identity.kit_classes`) of the match (:mod:`footy_track.identity.match_kits`) or, without a
-match model, of the clip alone. It does **not** name teams: ``inference/teams.py`` does, from the ``player`` rows.
+shorts and socks and gives every tracklet segment a role from the kit classes of the match
+(:mod:`footy_track.identity.match_kits`); kits are never learnt here, from one clip. It does **not** name teams: ``inference/teams.py`` does, from the ``player`` rows.
 Measured in ``reports/person_only_roles``.
 """
 
@@ -157,44 +156,33 @@ def assign_kit_roles(
     tracklets: list[dict],
     *,
     frame_step: int = 1,
-    model=None,
+    model,
     detector_referees: set[tuple[int, int]] | None = None,
 ) -> tuple[list[dict], dict]:
     """Give person-only tracklet rows a role from kit colour: ``player``, ``referee`` or ``goalkeeper``.
 
-    ``model``: the match's :class:`~footy_track.identity.match_kits.MatchKitModel`; without one the kits are
-    fitted on this clip alone. When the model failed its check (``reliable is False``) and ``detector_referees``
-    (``(track id, frame)`` the detector called referee) is given, the referee comes from the detector instead,
-    and the summary says so. ``frame_step``: the processing stride, so that skipped frames are not read as gaps in
-    a tracklet. Rows are modified in place (``tags[0]``); the summary says what was found.
+    ``model``: the match's :class:`~footy_track.identity.match_kits.MatchKitModel`. The referee comes from the
+    detector instead (``detector_referees``: ``(track id, frame)`` it called referee) when the model failed its
+    check (``reliable is False``) or there is none (``model=None``: the match has too few people to learn kits from;
+    everybody else is then a ``player``), and the summary says so. ``frame_step``: the processing stride, so that
+    skipped frames are not read as gaps in a tracklet. Rows are modified in place (``tags[0]``); the summary says
+    what was found.
     """
     min_gap = MIN_GAP + frame_step - 1
-    fallback = (
-        model is not None and model.reliable is False and detector_referees is not None
-    )
-    samples = sample_track_features(video, tracklets, min_gap=min_gap)
     if model is None:
-        if not samples or sum(len(v[1]) for v in samples.values()) < 50:
-            for r in (
-                tracklets
-            ):  # nothing to learn the kits from: every person stays a player
-                r["tags"] = ["player", *r["tags"][1:]]
-            return tracklets, {
-                "status": "skipped",
-                "reason": "too few people to find kits",
-            }
-        model = C.fit_auto(
-            np.concatenate([v[1] for v in samples.values()]),
-            np.concatenate([v[2] for v in samples.values()]),
-        )
-        found = {"kits": "clip", "mode_class": model.mode_class.tolist()}
+        fallback, samples = True, {}
+        detector_referees = detector_referees or set()
+        found = {"status": "skipped", "reason": "no match kit model"}
     else:
+        fallback = model.reliable is False and detector_referees is not None
+        samples = sample_track_features(video, tracklets, min_gap=min_gap)
         found = {
+            "status": "ok",
             "kits": "match",
             "reliable": model.reliable,
-            "referee_from": "detector" if fallback else "kit",
             "fit": model.summary,
         }
+    found["referee_from"] = "detector" if fallback else "kit"
     by_track: dict[int, list[dict]] = {}
     for r in tracklets:
         by_track.setdefault(r["track_id"], []).append(r)
@@ -208,13 +196,13 @@ def assign_kit_roles(
             )
         else:
             labels = np.zeros(len(rows), int)
-            counts["unread"] += 1
+            counts["unread"] += model is not None
         if fallback:
             det = _det_referee_frames(rows, detector_referees, min_gap)
             labels = np.where(det, C.REF, np.where(labels == C.REF, 0, labels))
         for r, v in zip(rows, labels, strict=True):
             r["tags"] = [C.role_of(int(v)), *r["tags"][1:]]
-        if tid in samples or (labels == C.REF).any():
+        if model is None or tid in samples or (labels == C.REF).any():
             vals, n = np.unique(labels, return_counts=True)
             counts[C.role_of(int(vals[n.argmax()]))] += 1
-    return tracklets, {"status": "ok", **found, "tracks": counts}
+    return tracklets, {**found, "tracks": counts}
