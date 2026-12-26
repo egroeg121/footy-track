@@ -165,11 +165,7 @@ def match_split(match_key: str | None, game_id: str | None = None) -> str:
     """The split authority's answer, ``unknown`` when the match is unknown (never silently ``train``)."""
     if not match_key or ms.split_for_match(match_key) == "unassigned":
         return UNKNOWN
-    try:
-        return splits.split_of(match_key, game_id)
-    except ms.RegisterError:
-        # no clip register on this machine (the desktop): a match-level answer is still right
-        return splits.split_of(match_key)
+    return splits.split_of(match_key, game_id)
 
 
 # --------------------------------------------------------------------------------------------
@@ -192,13 +188,15 @@ def _scan_jsonl(path: Path, keys: Iterable[str]) -> int:
 
 def _connect(work: Path) -> duckdb.DuckDBPyConnection:
     # small on purpose: this runs beside live inference on the GPU box
-    return duckdb.connect(
+    con = duckdb.connect(
         config={
             "threads": 2,
             "memory_limit": "2GB",
             "temp_directory": str(work / ".duckdb"),
         }
     )
+    con.execute("SET enable_progress_bar = false")  # would flood the service log
+    return con
 
 
 def _write_jsonl_table(
@@ -210,6 +208,10 @@ def _write_jsonl_table(
 ) -> int:
     """``files`` = ``[(jsonl, game_id, clip_id)]`` -> ``out/<table>.parquet``; returns the rows written."""
     keys, select = JSONL_TABLES[table]
+    if len({g for _, g, _ in files}) != len(files):
+        raise ExportError(
+            f"{table}: two clip files share a game_id: {[str(f[0]) for f in files]}"
+        )
     expected = sum(_scan_jsonl(p, keys) for p, _, _ in files)
     con.execute(
         "CREATE OR REPLACE TEMP TABLE clip_file (filename VARCHAR, game_id VARCHAR, clip_id VARCHAR)"
@@ -703,6 +705,7 @@ def register(store: FeatureStore, root: Path) -> tuple[int, list[str]]:
     the store's write lock. Nothing else in the store is touched.
     """
     root = Path(root).resolve()
+    con = store._conn  # noqa: SLF001
     runs, clips, warnings = [], [], []
     files: dict[str, list[str]] = {t: [] for t in VIEWS}
     for path in sorted(root.glob(f"*/{MANIFEST}")):
@@ -715,6 +718,11 @@ def register(store: FeatureStore, root: Path) -> tuple[int, list[str]]:
             ]
             if missing:
                 raise ExportError(f"missing parquet for {missing}")
+            for table in m[
+                "tables"
+            ]:  # an unreadable file must not break the others' views
+                parquet = path.parent / f"{table}.parquet"
+                con.execute(f"DESCRIBE SELECT * FROM read_parquet({_q(parquet)})")
             run = (
                 m["run_id"],
                 m.get("match_key"),
@@ -748,6 +756,7 @@ def register(store: FeatureStore, root: Path) -> tuple[int, list[str]]:
             TypeError,
             ExportError,
             ms.RegisterError,
+            duckdb.Error,
         ) as e:
             warnings.append(f"inference run {path.parent.name} not registered: {e}")
             continue
@@ -756,7 +765,6 @@ def register(store: FeatureStore, root: Path) -> tuple[int, list[str]]:
         for table in m["tables"]:
             files[table].append(str(path.parent / f"{table}.parquet"))
 
-    con = store._conn  # noqa: SLF001
     for stmt in DDL:
         con.execute(stmt)
     with store.transaction():

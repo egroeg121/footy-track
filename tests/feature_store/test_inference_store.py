@@ -262,6 +262,23 @@ def test_ingest_all_registers_published_runs_and_keeps_duplicates(tmp_path, data
     assert ingest_all.run(db, data_root=data_root).inference_runs == 2  # idempotent
 
 
+def test_a_broken_run_is_reported_and_the_others_still_register(tmp_path, data_root):
+    dest = tmp_path / "store" / "inference"
+    for job_id in ("0123456789ab", "ba9876543210"):
+        inference_store.publish_job(
+            _job(tmp_path, job_id), str(dest), data_root=data_root
+        )
+    (dest / "web_ba9876543210" / "detections.parquet").write_bytes(b"not parquet")
+    with FeatureStore.open(tmp_path / "store" / "feature_store.duckdb") as store:
+        n, warnings = inference_store.register(store, dest)
+        assert n == 1
+        assert "web_ba9876543210" in warnings[0]
+        count = store._conn.execute(
+            "SELECT count(*) FROM inference_detection"
+        ).fetchone()  # noqa: SLF001
+        assert count == (3,)
+
+
 def test_unmapped_heldout_clip_fails_and_leaves_nothing(tmp_path, data_root):
     dest = tmp_path / "inference"
     with pytest.raises(inference_store.ExportError, match="matches no segment"):
