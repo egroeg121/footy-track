@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import json
 
-from footy_track.labeller import matches_status
+from footy_track.inference.run_match import RunError
+from footy_track.labeller import matches_routes, matches_status
 
 
 def _build(root):
@@ -53,7 +54,8 @@ def _build(root):
 def test_matches_page_and_api(client, tmp_path, monkeypatch):
     _build(tmp_path)
     monkeypatch.setenv("FOOTY_DATA_DIR", str(tmp_path))
-    monkeypatch.setenv("FOOTY_RUNS_DIR", str(tmp_path / "no_runs"))
+    monkeypatch.setenv("FOOTY_INFER_UPSTREAM", "http://127.0.0.1:9")
+    monkeypatch.setenv("FOOTY_INFER_FALLBACK", "off")
     monkeypatch.setenv(
         "MATCHES_PREFECT_API", "http://127.0.0.1:9/api"
     )  # unreachable -> no links
@@ -91,8 +93,8 @@ def test_matches_page_and_api(client, tmp_path, monkeypatch):
     x = by["arsenal_x"]["stages"]
     assert x["download"]["state"] == "done"
     assert x["segments"]["text"] == "3 segments"
-    assert x["detection"]["text"].startswith("1/3")
-    assert x["projection"]["state"] == "na"
+    assert x["detection"]["state"] == "none"  # only the store counts, not loose files
+    assert x["projection"]["state"] == "none"
     assert by["arsenal_x"]["split"] == "train"
     assert by["chelsea-vs-manchester-united-2026-27"]["split"] == "heldout"
     assert by["arsenal-vs-chelsea-2026-27"]["split"] == "unassigned"
@@ -104,7 +106,8 @@ def test_matches_page_and_api(client, tmp_path, monkeypatch):
 def test_matches_api_split_unknown_when_register_missing(client, tmp_path, monkeypatch):
     _build(tmp_path)
     monkeypatch.setenv("FOOTY_DATA_DIR", str(tmp_path))
-    monkeypatch.setenv("FOOTY_RUNS_DIR", str(tmp_path / "no_runs"))
+    monkeypatch.setenv("FOOTY_INFER_UPSTREAM", "http://127.0.0.1:9")
+    monkeypatch.setenv("FOOTY_INFER_FALLBACK", "off")
     monkeypatch.setenv("MATCHES_PREFECT_API", "http://127.0.0.1:9/api")
     monkeypatch.setattr(matches_status, "_api_cache", {"t": 0.0, "runs": []})
     monkeypatch.setenv("FOOTY_MATCH_SPLITS", str(tmp_path / "absent.json"))
@@ -135,7 +138,8 @@ def _seg_cells(tmp_path, monkeypatch, runs):
     tmp_path.mkdir()
     _build(tmp_path)
     monkeypatch.setenv("FOOTY_DATA_DIR", str(tmp_path))
-    monkeypatch.setenv("FOOTY_RUNS_DIR", str(tmp_path / "no_runs"))
+    monkeypatch.setenv("FOOTY_INFER_UPSTREAM", "http://127.0.0.1:9")
+    monkeypatch.setenv("FOOTY_INFER_FALLBACK", "off")
     monkeypatch.setenv("MATCHES_PREFECT_API", "http://127.0.0.1:9/api")
     monkeypatch.setattr(
         matches_status, "_api_cache", {"t": 9e12, "runs": runs}
@@ -198,3 +202,77 @@ def test_find_run_ignores_segment_runs():
         {"id": "d", "state": "COMPLETED", "params": {"match": "k"}},
     ]
     assert matches_status._find_run(runs, match="k") == "d"
+
+
+def _store_run(root, run_id, key, tables, n_clips, **extra):
+    d = root / "feature_store" / "inference" / run_id
+    d.mkdir(parents=True)
+    (d / "manifest.json").write_text(
+        json.dumps(
+            {
+                "run_id": run_id,
+                "match_key": key,
+                "tables": dict.fromkeys(tables, 1),
+                "clips": [{}] * n_clips,
+                **extra,
+            }
+        )
+    )
+
+
+def _cells(tmp_path, monkeypatch, jobs=None):
+    monkeypatch.setenv("FOOTY_DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("MATCHES_PREFECT_API", "http://127.0.0.1:9/api")
+    monkeypatch.setattr(matches_status, "_api_cache", {"t": 9e12, "runs": []})
+    monkeypatch.setattr(matches_status, "_live_jobs", lambda: (jobs or {}, True))
+    monkeypatch.setattr(matches_status, "_cache", {"t": 0.0, "data": None})
+    return {m["key"]: m for m in matches_status.get_status(force=True)["matches"]}
+
+
+def test_stages_come_from_the_store_and_live_jobs(tmp_path, monkeypatch):
+    _build(tmp_path)  # arsenal_x: 3 segments, one loose machine_labels file
+    _store_run(tmp_path, "web_abc", "arsenal_x", ["detections", "tracklets"], 3,
+               source="web_job", model_id="m1")
+    _store_run(tmp_path, "batch_old", "arsenal_x", ["match_calibration"], 2)
+    (tmp_path / "only_store").mkdir()
+    _store_run(tmp_path, "batch_s", "only_store", ["detections"], 1)
+
+    by = _cells(tmp_path, monkeypatch)
+    x = by["arsenal_x"]["stages"]
+    assert x["detection"]["state"] == "done" and x["detection"]["text"] == "3/3 clips - m1"
+    assert x["detection"]["job"] == "/infer/jobs/abc"
+    assert x["tracking"]["state"] == "done"
+    assert x["calibration"]["state"] == "partial"
+    assert x["projection"]["state"] == "none"
+    # no segments here, so the total is unknown: shown as a count
+    assert by["only_store"]["stages"]["detection"]["text"].startswith("1 clips")
+
+    job = {
+        "id": "j1",
+        "status": "running",
+        "stages": {
+            "track": {"clips_done": 1, "clips_total": 3},
+            "calibrate": {"clips_done": 0, "clips_total": 3},
+        },
+    }
+    m = _cells(tmp_path, monkeypatch, {"arsenal_x": job})["arsenal_x"]
+    assert m["busy"]
+    assert m["stages"]["detection"]["state"] == "running"
+    assert m["stages"]["detection"]["text"] == "1/3 clips"
+    assert m["stages"]["calibration"]["state"] == "queued"
+
+
+def test_run_button_endpoint(client, monkeypatch):
+    asked = []
+    monkeypatch.setattr(
+        matches_routes, "run_match", lambda key, **kw: asked.append(key) or {"id": "j9"}
+    )
+    r = client.post("/api/matches/some-match/run")
+    assert r.json() == {"job_id": "j9", "reused": False} and asked == ["some-match"]
+
+    def refuse(key, **kw):
+        raise RunError("no cut segments")
+
+    monkeypatch.setattr(matches_routes, "run_match", refuse)
+    r = client.post("/api/matches/some-match/run")
+    assert r.status_code == 409 and r.json()["detail"] == "no cut segments"

@@ -33,7 +33,7 @@ from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Resp
 from fastapi.staticfiles import StaticFiles
 
 from footy_track.inference.calibration import known_grounds
-from footy_track.inference.heldout import clip_times, list_heldout
+from footy_track.inference.heldout import clip_times, list_heldout, match_source
 from footy_track.inference.jobs import (
     ALLOWED_EXTENSIONS,
     BadVideo,
@@ -346,8 +346,10 @@ def create_router(  # noqa: PLR0915 - one flat list of routes
             options["max_clips"] = p["max_clips"]
         return options
 
-    def _start_heldout(source, options: dict, rerun_of: str | None = None) -> dict:
-        src = {"kind": "heldout", "key": source.key, "input_kind": source.kind}
+    def _start_heldout(
+        source, options: dict, rerun_of: str | None = None, kind: str = "heldout"
+    ) -> dict:
+        src = {"kind": kind, "key": source.key, "input_kind": source.kind}
         if source.kind == "clips":
             job_id = runner.allocate_clips(
                 _clean_name(source.key),
@@ -455,6 +457,52 @@ def create_router(  # noqa: PLR0915 - one flat list of routes
             }
         return {"job": job, "reuse_enabled": runner.reuse_enabled()}
 
+    def _match(key: str):
+        source = match_source(key)
+        if source is None:
+            raise HTTPException(404, "This server has no cut segments for that match.")
+        return source
+
+    @router.post("/api/matches/{key}", dependencies=auth)
+    async def create_match_job(
+        key: str,
+        response: Response,
+        max_clips: int | None = Query(None, ge=1, le=100_000),
+        calibrate: bool = Query(True),
+        fresh: bool = Query(False),
+    ) -> dict:
+        """Start a job on any match whose segments this server holds (``inference/run_match.py``)."""
+        source = _match(key)
+        busy = next(
+            (
+                j
+                for j in runner.list()
+                if j.get("source_kind") in ("heldout", "match")
+                and j["name"] == _clean_name(key)
+                and j["status"] in ("queued", "running")
+            ),
+            None,
+        )
+        if busy:
+            raise HTTPException(409, f"Job {busy['id']} is already running this match.")
+        options = _heldout_options(
+            source,
+            {
+                "max_frames": None,
+                "stride": 1,
+                "max_clips": max_clips,
+                "calibrate": calibrate,
+                "ground": None,
+                "estimate_rig": True,
+            },
+        )
+        if not fresh:
+            hit = runner.find_reusable(key, normalize_params(options))
+            if hit is not None:
+                return {**hit, "reused": True}
+        response.status_code = 201
+        return {**_start_heldout(source, options, kind="match"), "reused": False}
+
     @router.get("/api/jobs", dependencies=auth)
     async def list_jobs() -> list[dict]:
         return runner.list()
@@ -501,8 +549,8 @@ def create_router(  # noqa: PLR0915 - one flat list of routes
             raw.update(body)
         p = {**prov["params"], **_coerce_overrides(raw)}
         kind, key = prov["source"]["kind"], prov["source"].get("key")
-        if kind == "heldout":
-            source = _heldout_source(key)
+        if kind in ("heldout", "match"):
+            source = _heldout_source(key) if kind == "heldout" else _match(key)
             options = _heldout_options(
                 source,
                 {
@@ -511,7 +559,7 @@ def create_router(  # noqa: PLR0915 - one flat list of routes
                     or ("unknown" if prov["params"]["calibrate"] else "auto"),
                 },
             )
-            return {**_start_heldout(source, options, job_id), "reused": False}
+            return {**_start_heldout(source, options, job_id, kind), "reused": False}
         old = runner.input_file(job_id)
         if old is None:
             raise HTTPException(

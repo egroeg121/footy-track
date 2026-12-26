@@ -57,6 +57,7 @@ from typing import Protocol
 import cv2
 import numpy as np
 
+from footy_track.inference.heldout import ALLOWED_EXTENSIONS
 from footy_track.inference.parallel import (
     DIED,
     Cancelled,
@@ -91,7 +92,6 @@ MAX_RESUMES = 3
 
 JOB_ID_RE = re.compile(r"^[0-9a-f]{12}$")
 CLIP_ID_RE = re.compile(r"^c\d{3,5}$")
-ALLOWED_EXTENSIONS = (".mp4", ".mov", ".mkv", ".ts", ".avi", ".webm", ".m4v")
 # Downloadable per-clip files: URL name -> (folder under the job dir, file name).
 CLIP_FILES = {
     "clip.mp4": ("clips", None),  # file name is the clip id + .mp4
@@ -995,7 +995,7 @@ class JobRunner:
                 src = prov.get("source") or {}
                 if (
                     j["status"] == DONE
-                    and src.get("kind") == "heldout"
+                    and src.get("kind") in ("heldout", "match")
                     and src.get("key") == key
                     # records from before a parameter existed ran with its default
                     and {"person_only": False, **(prov.get("params") or {})} == params

@@ -368,7 +368,7 @@ function renderProvenance() {
   if (!pv) { box.textContent = "Created before re-runs were recorded: it cannot be re-run."; $("rerunBtn").disabled = true; return; }
   $("rerunBtn").disabled = false;
   const p = pv.params || {}, bits = [];
-  bits.push(pv.source.kind === "heldout" ? "held-out match " + pv.source.key : pv.source.kind);
+  bits.push(pv.source.kind === "heldout" ? "held-out match " + pv.source.key : pv.source.kind === "match" ? "match " + pv.source.key : pv.source.kind);
   if (p.max_clips) bits.push(p.max_clips + " clips max");
   if (p.max_frames) bits.push(p.max_frames + " frames/clip max");
   if (p.stride > 1) bits.push("every " + p.stride + "th frame");
@@ -386,7 +386,7 @@ $("rerunBtn").addEventListener("click", () => {
   $("rrCal").checked = !!p.calibrate;
   $("rrGround").value = p.ground || "";
   $("rrRig").checked = p.estimate_rig !== false;
-  $("rrClipsL").classList.toggle("hidden", job.provenance.source.kind !== "heldout");
+  $("rrClipsL").classList.toggle("hidden", !["heldout", "match"].includes(job.provenance.source.kind));
   $("rerunErr").textContent = "";
   $("rerunForm").classList.remove("hidden");
 });

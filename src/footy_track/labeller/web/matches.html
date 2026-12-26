@@ -33,6 +33,8 @@
   td.split { font-size:12px; font-weight:600; color:var(--muted); }
   td.split.heldout { color:var(--red); } td.split.train { color:var(--green); }
   label { font-size:12px; color:var(--muted); }
+  button.go { margin-top:6px; background:none; border:1px solid var(--accent); color:var(--accent); border-radius:6px; padding:3px 9px; font:inherit; font-size:12px; cursor:pointer; }
+  button.go:disabled { opacity:.5; cursor:default; }
 </style>
 </head>
 <body>
@@ -67,11 +69,37 @@ function cell(c) {
   const pct = c.pct != null && (c.state === "running" || c.state === "partial" || c.state === "done")
     ? `<div class="bar"><i style="width:${Math.round(c.pct * 100)}%"></i></div>` : "";
   const link = c.link ? ` <a class="run" href="${esc(c.link)}" target="_blank" rel="noopener">flow run</a>` : "";
+  const job = c.job ? ` <a class="run" href="${esc(c.job)}">view</a>` : "";
   const when = c.when ? ` <span class="muted">${esc(ago(c.when))}</span>` : "";
   const label = c.state === "running" ? (c.pct != null ? Math.round(c.pct * 100) + "%" : "running") : "";
   return `<td class="cell ${esc(c.state)}"><span class="g">${GLYPH[c.state] || "—"}</span> ${esc(label)}${when}` +
-         `<div class="txt">${esc(c.text)}${link}</div>${pct}</td>`;
+         `<div class="txt">${esc(c.text)}${job}${link}</div>${pct}</td>`;
 }
+const starting = new Set();  // survives the 30 s re-render while a match is being copied
+function runButton(m) {
+  if (!m.runnable || m.busy) return "";
+  const wait = starting.has(m.key);
+  return `<button class="go" data-key="${esc(m.key)}" data-clips="${m.runnable}"${wait ? " disabled" : ""}>` +
+         (wait ? "Starting..." : "Run inference") + "</button>";
+}
+document.getElementById("rows").addEventListener("click", async (e) => {
+  const b = e.target.closest("button.go");
+  if (!b) return;
+  const key = b.dataset.key;
+  if (!confirm(`Run detection, tracking and calibration over ${b.dataset.clips} clips of ${key} on the desktop GPU? ` +
+               "A full match takes several hours.")) return;
+  starting.add(key); b.disabled = true; b.textContent = "Starting...";
+  try {
+    const r = await fetch(`/api/matches/${encodeURIComponent(key)}/run`, {method: "POST"});
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) alert(d.detail || `Could not start (${r.status})`);
+    else if (d.reused) alert("This match already has a result with the same code and settings.");
+  } catch (err) {
+    alert("Could not start: " + err);
+  }
+  starting.delete(key);
+  load();
+});
 async function load() {
   try {
     const d = await (await fetch("/api/matches")).json();
@@ -80,10 +108,11 @@ async function load() {
     document.getElementById("rows").innerHTML = d.matches
       .filter(m => showQ || m.stages.download.state !== "queued")
       .map(m => `<tr class="${esc(m.stages.download.state)}"><td class="match"><b>${esc(m.title)}</b>` +
-        `<div class="src">${esc(m.source)}</div></td>` +
+        `<div class="src">${esc(m.source)}</div>${runButton(m)}</td>` +
         `<td class="split ${esc(m.split)}">${esc(m.split)}</td>` + d.stages.map(s => cell(m.stages[s])).join("") + "</tr>").join("");
     document.getElementById("stamp").textContent = "updated " + new Date().toLocaleTimeString() + " (auto-refresh 30s)";
-    document.getElementById("note").textContent = d.links_available ? "" : "Prefect API unreachable: flow-run links omitted.";
+    document.getElementById("note").textContent = [d.links_available ? "" : "Prefect API unreachable: flow-run links omitted.",
+      d.inference_up ? "" : "Inference service unreachable: running jobs not shown."].filter(Boolean).join(" ");
   } catch (e) {
     document.getElementById("stamp").textContent = "load failed: " + e;
   }

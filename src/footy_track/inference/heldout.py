@@ -21,12 +21,14 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from footy_track import match_splits as ms
-from footy_track.inference.jobs import ALLOWED_EXTENSIONS
 from footy_track.splits import data_root
 
+#: Video file types the inference app accepts.
+ALLOWED_EXTENSIONS = (".mp4", ".mov", ".mkv", ".ts", ".avi", ".webm", ".m4v")
 CLIPS_DIR = "split_video_broadcast_frames"
 VIDEO_DIRS = ("proxy_1080p25", "original_video")
 _SEG_RE = re.compile(r"_seg(\d+)\.mp4$")
+_KEY_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")  # a match key is a bare folder name
 
 
 @dataclass
@@ -85,6 +87,18 @@ def resolve_source(key: str, root: Path | None = None) -> HeldoutSource:
         if vids:
             return HeldoutSource(key, "video", [], vids[0])
     return HeldoutSource(key, None, [], None)
+
+
+def match_source(key: str, root: Path | None = None) -> HeldoutSource | None:
+    """Any match (held-out or not) that can be run: cut segments that ``segments.json`` places
+    in the match, so the results keep their match identity. ``None`` otherwise."""
+    if not _KEY_RE.match(key):
+        return None
+    source = resolve_source(key, root)
+    if source.kind != "clips":
+        return None
+    times = clip_times(source)
+    return source if all(c.name in times for c in source.clips) else None
 
 
 def list_heldout(root: Path | None = None) -> list[HeldoutSource]:
