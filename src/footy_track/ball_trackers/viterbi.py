@@ -14,6 +14,9 @@ score is the sum of
   0.1-0.2, 0.42 at 0.5-0.6, 0.79 at 0.6-0.7, 0.96 at 0.7-0.8, ~1 above)
   interpolated in log-odds, plus ``emission_bias``. A candidate under
   ``top_y`` (the stands, normalised y) loses ``top_penalty`` more.
+  With ``foot_penalty`` set and the players of the clip given (:meth:`~ViterbiBallTracker.set_players`), a
+  candidate where a shoe is (at a player's foot and inside their box) loses that much too, so a path that *stays*
+  on a foot pays on every frame and a passing touch pays little.
 * minus a transition cost between two consecutive chosen candidates ``g`` frames
   apart and ``d`` px apart: ``move_weight * (d / allowed)^2`` where ``allowed =
   base_px + speed_px * g`` (so a longer gap allows a larger jump), capped at
@@ -34,10 +37,12 @@ is off (0) by default.
 from __future__ import annotations
 
 import math
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 
 import numpy as np
 
+from footy_track.ball_eval.path_flags import shoe_like
 from footy_track.ball_trackers.detection_tracker import (
     DETECTED,
     INTERPOLATED,
@@ -126,6 +131,7 @@ class ViterbiBallTracker:
         max_gap: int = 12,
         top_y: float = 0.12,
         top_penalty: float = 0.0,
+        foot_penalty: float = 0.0,
     ) -> None:
         self._w, self._h = frame_size
         self._p = {
@@ -143,12 +149,18 @@ class ViterbiBallTracker:
             "max_gap": int(max_gap),
             "top_y": top_y,
             "top_penalty": top_penalty,
+            "foot_penalty": foot_penalty,
         }
+        self._players: Mapping[int, Iterable] = {}
         self._frames: list[tuple[int, list[BallCandidate]]] = []
 
     def update(self, frame_index: int, candidates: list[BallCandidate]) -> BallPoint:
         self._frames.append((frame_index, list(candidates)))
         return BallPoint(frame_index)  # the real answer needs the future: see points()
+
+    def set_players(self, players: Mapping[int, Iterable]) -> None:
+        """``{frame: player boxes}`` (normalised, top-left), read only when ``foot_penalty`` is set."""
+        self._players = players
 
     # ------------------------------------------------------------------
 
@@ -161,7 +173,7 @@ class ViterbiBallTracker:
             kept.append(good[: p["top_k"]])
         return kept
 
-    def _emission(self, c: BallCandidate) -> float:
+    def _emission(self, c: BallCandidate, players: Iterable = ()) -> float:
         p = self._p
         e = (
             p["emission_scale"] * float(confidence_logodds(c.confidence))
@@ -169,6 +181,8 @@ class ViterbiBallTracker:
         )
         if c.center[1] < p["top_y"]:
             e -= p["top_penalty"]
+        if p["foot_penalty"] and shoe_like(c.center, players):
+            e -= p["foot_penalty"]
         return e
 
     def _dp(
@@ -226,7 +240,10 @@ class ViterbiBallTracker:
         return score, back, run_best, run_node
 
     def _arrays(self, cands: list[list[BallCandidate]]):
-        emis = [np.array([self._emission(c) for c in cs]) for cs in cands]
+        emis = [
+            np.array([self._emission(c, self._players.get(f, ())) for c in cs])
+            for (f, _), cs in zip(self._frames, cands, strict=True)
+        ]
         pos = [
             np.array(
                 [[c.center[0] * self._w, c.center[1] * self._h] for c in cs]
