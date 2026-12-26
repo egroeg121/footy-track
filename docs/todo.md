@@ -67,7 +67,7 @@ All the code PRs in flight on 2026-11-08 are now merged to `main`: #22 (lint), #
   5. Runs with the real detector on at least 20 held-out clips, crops checked.
   6. Fresh-agent review, merge, deploy to the running site, run on the match there. Mode stays off by default.
 - [ ] **T-51** (P2, S, Identity) `inference/teams.py` can split sunlit from shaded players instead of the two clubs on a short window (seen with real weights on one Arsenal v City clip, 120 frames at stride 5, in default mode too). Fit team colours over more of the match, or make the features less sensitive to lighting.
-- [ ] **T-62** (P2, S, Identity) `inference/teams.py` reads the torso of boxes cut off by the top or bottom of the frame, where that band is a head or legs. The kit-role reader skips them (`identity/kit_roles.py::cut_off`); check whether teams should too. Status: open.
+- [ ] **T-63** (P2, S, Identity) `inference/teams.py` reads the torso of boxes cut off by the top or bottom of the frame, where that band is a head or legs. The kit-role reader skips them (`identity/kit_roles.py::cut_off`); check whether teams should too. Status: open.
 
 ## P3
 
