@@ -1,6 +1,7 @@
 """Synthetic tracks for the ball path flags: what must be flagged, and what normal play must not be."""
 
 import json
+import random
 
 import pytest
 
@@ -300,3 +301,91 @@ def test_train_cards_refuse_held_out_matches(tmp_path, monkeypatch):
     monkeypatch.setattr(splits, "split_of_name", lambda c: splits.EVAL_HELDOUT)
     with pytest.raises(ValueError, match="held out"):
         script.train_cards(_train_run(tmp_path, ["m_seg000"]))
+
+
+@pytest.mark.parametrize("fps", [25, 60])
+def test_speed_is_judged_per_second_of_the_clips_own_frame_rate(fps):
+    gap = round(0.1 * fps)  # 300 px = 3 heights in 0.1 s: a jump
+    ball = [_ball(0, 300, 300), _ball(gap, 600, 300)]
+    assert _types(pf.find_flags(ball, _players(gap + 1), fps)) == ["jump"]
+
+
+@pytest.mark.parametrize("fps", [25, 60])
+def test_slow_ball_reappearing_far_away_is_not_a_jump(fps):
+    gap = round(0.2 * fps)  # 300 px = 3 heights in 0.2 s: 15 heights/s, a hard shot
+    ball = [_ball(0, 300, 300), _ball(gap, 600, 300)]
+    assert pf.find_flags(ball, _players(gap + 1), fps) == []
+
+
+def test_foot_run_bridges_short_drop_outs():
+    ball = [_ball(f, 412 + 4 * f, 594) for f in range(75) if f % 20 < 15]
+    (flag,) = pf.find_flags(ball, _walking(75), 25)
+    assert (flag.type, flag.start, flag.end) == ("foot", 0, 74)
+
+
+def test_two_players_together_give_one_foot_flag():
+    players = _walking(60)
+    for boxes in players.values():
+        x, y, w, h = boxes[0]
+        boxes[99] = (x + 4 / pf.FRAME_W, y, w, h)
+    ball = [_ball(f, 412 + 4 * f, 594) for f in range(60)]
+    assert _types(pf.find_flags(ball, players, 25)) == ["foot"]
+
+
+def test_cards_take_one_moment_per_clip_and_type():
+    flags = [
+        {"clip": "a", "match": "m", "type": "jump", "frames": [f, f + 1]}
+        for f in (10, 50, 90)
+    ]
+    assert len(script.pick_flagged(flags, 20, random.Random(0))) == 2
+
+
+@pytest.mark.parametrize("layout", ["c004", "out/m_seg004"])
+def test_find_reads_both_run_layouts(tmp_path, layout):
+    d = tmp_path / "job" / layout
+    d.mkdir(parents=True)
+    (d / "ball_track.jsonl").write_text("")
+    (d / "tracklets.jsonl").write_text("")
+    (d / "summary.json").write_text('{"video_fps": 50, "frames_processed": 100}')
+    if layout.startswith("out"):
+        (d.parent / "m_seg008.tmp").mkdir()
+        (d.parent / "m_seg008.tmp" / "ball_track.jsonl").write_text("")
+    assert list(script.find(tmp_path, {"job": "m"})["clips"]) == ["m_seg004"]
+
+
+def test_score_judges_moments_and_weights_by_the_real_strata():
+    box = {"x": 0.1, "y": 0.1, "w": 0.01, "h": 0.01}
+    far = {**box, "x": 0.5}
+    nudged = {**box, "x": 0.102}
+    cards = [  # flag id, type, verdict, corrected box
+        (0, "jump", "ball", None), (0, "jump", "not_ball", None),  # right
+        (1, "jump", "box_off", None), (1, "jump", "corrected", nudged),  # wrong
+        (2, "jump", "unsure", None), (2, "jump", "ball", None),  # undecided
+        (3, "foot", "corrected", far),  # right
+        (None, "control", "ball", None), (None, "control", "not_ball", None),
+        (None, "control", None, None),
+    ]  # fmt: skip
+    items, labels = [], []
+    for n, (flag_id, kind, verdict, fixed) in enumerate(cards):
+        it = {
+            "clip": "a",
+            "frame_index": n,
+            "box_index": n,
+            "match": "m",
+            "flag_type": kind,
+        }
+        items.append({"item": {**it, "flag_id": flag_id}})
+        if verdict:
+            labels.append(
+                {**it, "verdict": verdict, "bbox": box, "corrected_bbox": fixed}
+            )
+    found = {
+        "flags": [{"match": "m", "type": "jump"}] * 9 + [{"match": "m", "type": "foot"}]
+    }
+    got = script.score(found, {"items": items, "labels": labels})
+    assert got["types"]["jump"] == {
+        "right": 1, "decided": 2, "undecided": 1, "pooled": 0.5, "weighted": 0.5,
+    }  # fmt: skip
+    assert got["all"]["pooled"] == pytest.approx(2 / 3)
+    assert got["all"]["weighted"] == pytest.approx(0.55)
+    assert got["controls"] == {"cards": 3, "judged": 2, "not_ball": 1}

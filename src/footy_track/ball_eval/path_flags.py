@@ -11,8 +11,9 @@ Three kinds of :class:`Flag`:
     The track stays at one player's foot for a long time (a shoe taken for the ball, or a real dribble:
     only a person can tell, which is what the labelling job is for).
 
-Distances are in **player heights** (about 1.8 m), so thresholds do not depend on resolution or zoom, and speeds
-are per second, so they do not depend on the frame rate. Camera pan and zoom are estimated from the players
+Distances are in **player heights** (about 1.8 m), so thresholds do not depend on resolution or zoom. Speeds are per
+second, but between consecutive frames the threshold still depends on the frame rate: a jump also has to cover
+``jump_dist`` in one frame (about 37 heights/s at 25 fps, 90 at 60). Camera pan and zoom are estimated from the players
 tracked in both frames and removed before a distance is measured.
 """
 
@@ -212,7 +213,8 @@ def _leg(
     d = math.dist(compensate(a.point, a.frame, b.frame, players), b.point) / (
         (heights(a) + heights(b)) / 2
     )
-    # One frame at 60 fps is too short to divide by: box jitter would read as speed.
+    # Under 0.04 s is too short to divide by: box jitter would read as speed. So between consecutive frames above
+    # 25 fps the speed is overstated, and ``jump_dist`` per frame is what really limits a jump.
     return d, d / max((b.frame - a.frame) / fps, 0.04)
 
 

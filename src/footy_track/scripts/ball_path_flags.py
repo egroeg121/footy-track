@@ -3,14 +3,21 @@
     python -m footy_track.scripts.ball_path_flags find --runs <dir> --match <job>=<match> ... -o flags.json
     python -m footy_track.scripts.ball_path_flags cards --flags flags.json -o items.json
 
-``<dir>/<job>/<cNNN>/`` holds one clip's ``ball_track.jsonl``, ``tracklets.jsonl`` and ``summary.json``; ``cNNN``
-is segment ``NNN`` of the match (a folder may also carry the clip name ``<match>_segNNN`` itself). ``cards`` writes the items of a blind, evaluation-only ``ball_check`` job (submit
+``<dir>/<job>/`` holds one folder per clip with its ``ball_track.jsonl``, ``tracklets.jsonl`` and ``summary.json``:
+either ``<cNNN>/`` (segment ``NNN`` of the match) or ``out/<clip stem>/`` (``scripts/ball_mining_infer.py``, where
+``<job>`` is the match folder). ``cards`` writes the items of a blind, evaluation-only ``ball_check`` job (submit
 them with ``scripts.labelling_jobs``): about ``--n`` cards spread over (match, flag type) strata, plus unflagged
 random controls. It refuses clips that are not held out, so these verdicts cannot become training data.
 
 ``train-cards`` is the opposite (todo T-56): cards whose verdicts *are* training data, so it only takes clips of split
-``train``. Flagged jumps and spikes (both sides), some foot runs and some low-confidence boxes, spread over matches and
+``train`` (checked per clip: about 1 clip in 5 of a train match is kept for evaluation). Flagged jumps and spikes (both sides), some foot runs and some low-confidence boxes, spread over matches and
 clips without near-duplicates. ``--register`` adds the labeller dataset and links the card clips into it.
+
+``score`` says how often the finder was right, from the results of a ``cards`` job
+(``scripts.labelling_jobs results <job> -o results.json``). A flagged moment is right if any of its cards is not the
+ball and wrong if all of them are. ``box_off`` and a ``corrected`` box that still overlaps the original count as the
+ball; a box dragged somewhere else counts as not the ball; ``unsure`` and unanswered cards count as neither, so a
+moment with one and no "not ball" is undecided and left out.
 """
 
 from __future__ import annotations
@@ -19,6 +26,7 @@ import argparse
 import json
 import math
 import random
+import re
 from collections import Counter, defaultdict
 from pathlib import Path
 
@@ -41,13 +49,14 @@ def find(
     """``{"clips": {clip: {...}}, "flags": [...]}`` for every clip of the given runs."""
     clips, flags = {}, []
     for job, match in matches.items():
+        root = runs / job / "out" if (runs / job / "out").is_dir() else runs / job
         for d in sorted(
-            p for p in (runs / job).iterdir() if (p / "ball_track.jsonl").exists()
+            p
+            for p in root.iterdir()
+            if (p / "ball_track.jsonl").exists() and p.suffix != ".tmp"  # unfinished
         ):
             clip = (
-                d.name
-                if d.name.startswith(f"{match}_seg")
-                else f"{match}_seg{d.name.removeprefix('c')}"
+                f"{match}_seg{d.name[1:]}" if re.fullmatch(r"c\d+", d.name) else d.name
             )
             summary = json.loads((d / "summary.json").read_text())
             fps = summary["video_fps"]
@@ -349,6 +358,83 @@ def cards(
     return out
 
 
+def _not_ball(label: dict | None) -> bool | None:
+    """True: the card's box is not on the ball. False: it is. None: no answer."""
+    verdict = label["verdict"] if label else None
+    if verdict == "corrected":
+        a, b = label["bbox"], label.get("corrected_bbox")
+        if not b:
+            return None
+        return not all(
+            a[k] < b[k] + b[s] and b[k] < a[k] + a[s]
+            for k, s in (("x", "w"), ("y", "h"))
+        )
+    return {"not_ball": True, "ball": False, "box_off": False}.get(verdict)
+
+
+def score(found: dict, results: dict) -> dict:
+    """Precision of the flags from a ``cards`` job's results (rules in the module docstring).
+
+    ``weighted`` weighs each (match, type) stratum by its number of flags in ``found``, because the cards were
+    drawn evenly over strata, not in proportion."""
+
+    def key(d: dict) -> tuple:
+        return d["clip"], d["frame_index"], d["box_index"]
+
+    answers = {key(x): x for x in results["labels"]}
+    moments: dict[int, list] = defaultdict(list)
+    stratum: dict[int, tuple] = {}
+    controls = []
+    for row in results["items"]:
+        it = row["item"]
+        call = _not_ball(answers.get(key(it)))
+        if it["flag_type"] == "control":
+            controls.append(call)
+        else:
+            moments[it["flag_id"]].append(call)
+            stratum[it["flag_id"]] = it["match"], it["flag_type"]
+    tally: dict[tuple, list[int]] = defaultdict(
+        lambda: [0, 0, 0]
+    )  # right, wrong, undecided
+    for i, calls in moments.items():
+        col = 0 if True in calls else 2 if None in calls else 1
+        tally[stratum[i]][col] += 1
+    real = Counter((f["match"], f["type"]) for f in found["flags"])
+
+    def summary(keys: list[tuple]) -> dict:
+        right = sum(tally[k][0] for k in keys)
+        decided = right + sum(tally[k][1] for k in keys)
+        covered = [k for k in keys if sum(tally[k][:2])]
+        flags = sum(real[k] for k in covered)
+        return {
+            "right": right,
+            "decided": decided,
+            "undecided": sum(tally[k][2] for k in keys),
+            "pooled": right / decided if decided else None,
+            "weighted": sum(real[k] * tally[k][0] / sum(tally[k][:2]) for k in covered)
+            / flags
+            if flags
+            else None,
+        }
+
+    judged = [c for c in controls if c is not None]
+    return {
+        "types": {
+            t: summary([k for k in tally if k[1] == t])
+            for t in sorted({k[1] for k in tally})
+        },
+        "all": summary(list(tally)),
+        "strata_without_answers": sorted(
+            f"{m}/{t}" for m, t in real if not sum(tally.get((m, t), [0])[:2])
+        ),
+        "controls": {
+            "cards": len(controls),
+            "judged": len(judged),
+            "not_ball": sum(judged),
+        },
+    }
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
@@ -380,8 +466,14 @@ def main(argv: list[str] | None = None) -> int:
         metavar="DATA_ROOT",
         help=f"add the {TRAIN_DATASET} labeller dataset and link the card clips into it",
     )
+    sc = sub.add_parser("score")
+    sc.add_argument("--flags", type=Path, required=True)
+    sc.add_argument("--results", type=Path, required=True)
     args = ap.parse_args(argv)
-    if args.cmd == "find":
+    if args.cmd == "score":
+        flags, results = (json.loads(p.read_text()) for p in (args.flags, args.results))
+        print(json.dumps(score(flags, results), indent=1))
+    elif args.cmd == "find":
         found = find(
             args.runs,
             dict(m.split("=", 1) for m in args.match),
