@@ -37,6 +37,7 @@ Done when (agreed with George 2026-12-26; do not weaken without them):
   - **Box off**, **unsure**: reach nothing.
   - **Follow-up needed for "not ball"**: the card does not ask where the real ball is. Dragging the box onto the real ball (the job text suggests it) makes the frame a positive with the wrong spot as background, but only for balls inside the card's view. For the rest, submit a `ball_place` job on the same dataset for the `not_ball` frames (mark the ball, or "no ball"); its sidecars go through `ingest_all` and complete those frames. Check that "no ball" frames export as empty label files. Status: open.
   - Not built: automatic labels from smooth stretches.
+- [ ] **T-63** (P2, S) Before judging done checks 1 and 2: agree with George which figure decides check 1 (pooled, weighted, or every type); not passed while foot flags fail. The weighted figure ignores the one-moment-per-clip sampling. Re-measure the flag fall with a larger `max_gap_s`. `despike` can leave interpolated ramps into a dropped run. Status: open.
 - [ ] **T-57** (P1, M) Offline labeller: pre-fill a short sequence with the best detected path for correction, with some frames left blank to check for bias. Status: open.
 - [ ] **T-58** (P1, M) Retrain the ball detector with the mined data and compare on T-53. Repeat T-56 if it helps. Status: open.
 

@@ -424,6 +424,10 @@ def score(found: dict, results: dict) -> dict:
             for t in sorted({k[1] for k in tally})
         },
         "all": summary(list(tally)),
+        "matches": {
+            m: summary([k for k in tally if k[0] == m])
+            for m in sorted({k[0] for k in tally})
+        },
         "strata_without_answers": sorted(
             f"{m}/{t}" for m, t in real if not sum(tally.get((m, t), [0])[:2])
         ),

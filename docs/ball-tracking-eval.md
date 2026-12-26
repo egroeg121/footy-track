@@ -351,7 +351,11 @@ matches and is cheap, but:
 
 - the flag finder is not yet validated (done check 1, labelling job `j-bf43e0c118f9`), and `despike` removes by much
   the same speed rule the finder uses, so the fall in jumps is partly by construction;
-- its coverage gain is interpolation of doubtful worth, and two matches get worse on some measure;
+- its coverage gain is interpolation of doubtful worth, and four of the five matches get worse on some measure
+  (Brentford coverage and recall, Everton precision and detected coverage, Manchester United precision, Marseille
+  false positives on no-ball frames); on the train marks, false positives on no-ball frames rise from 21 to 27 of 34;
+- the finder does not judge detections more than 1 s apart and `despike` drops runs of up to 1.5 s, so a jump across
+  a removed run can go uncounted (not measured how much of the fall this explains);
 - it is offline, so the pipeline would have to run it after tracking.
 
 It is worth adopting as a cleanup step once the finder is validated and a path benchmark (T-53) can score the
