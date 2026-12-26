@@ -10,11 +10,13 @@ from footy_track.ball_trackers.bidirectional import (
     BidirectionalBallTracker,
     run_reversed,
 )
+from footy_track.ball_trackers.despike import drop_excursions
 from footy_track.ball_trackers.detection_tracker import (
     DETECTED,
     INTERPOLATED,
     NONE,
     BallCandidate,
+    BallPoint,
     DetectionBallTracker,
 )
 from footy_track.ball_trackers.factory import TRACKER_KINDS, make_ball_tracker
@@ -321,3 +323,39 @@ def test_margin_is_small_for_ambiguous_and_large_for_clear_frames():
 def test_anchor_on_unknown_frame_raises():
     with pytest.raises(ValueError):
         _tracker({}, 3).constrained_points([Anchor(99, (0.5, 0.5))])
+
+
+def test_viterbi_foot_penalty_leaves_a_shoe_and_is_off_by_default():
+    player = (0.40, 0.40, 0.02, 0.10)  # its foot is at (0.41, 0.50)
+    shoe = BallCandidate(0.407, 0.491, 0.006, 0.010, 0.75)
+    ball = BallCandidate(0.60, 0.30, 0.006, 0.010, 0.70)
+    frames = {f: [shoe, ball] for f in range(30)}
+
+    def followed(**params):
+        tracker = ViterbiBallTracker((1920, 1080), **params)
+        tracker.set_players({f: [player] for f in frames})
+        for f, cands in frames.items():
+            tracker.update(f, cands)
+        return tracker.points()[15].x
+
+    assert followed() == shoe.x  # the stronger candidate
+    assert followed(foot_penalty=3.0) == ball.x
+
+
+def _detected(frame, px):
+    return BallPoint(frame, "detected", 1, px / 1920, 0.5, 0.006, 0.010, 0.8)
+
+
+def test_drop_excursions_removes_a_short_teleport_and_keeps_play():
+    # the ball rolls right; for 10 frames the track sits on something 900 px away
+    points = [_detected(f, 400 + 4 * f + (900 if 40 <= f < 50 else 0)) for f in range(100)]
+    out = drop_excursions(points, (1920, 1080), 50.0)
+    assert [p.frame_index for p in out if p.source == "none"] == list(range(40, 50))
+    assert [p for p in out if p.source != "none"] == points[:40] + points[50:]
+
+
+def test_drop_excursions_keeps_a_long_run_and_a_fast_pass():
+    shot = [_detected(f, 100 + 30 * f) for f in range(40)]  # 0.8 widths a second
+    assert drop_excursions(shot, (1920, 1080), 50.0) == shot
+    two_long = [_detected(f, 300 if f < 100 else 1500) for f in range(200)]
+    assert drop_excursions(two_long, (1920, 1080), 50.0) == two_long

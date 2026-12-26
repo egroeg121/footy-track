@@ -220,3 +220,151 @@ bidirectional's early WRONG predictions.
 Related: [Inference](inference.md), the research note on
 [bidirectional tracking for autolabelling](design/bidirectional_tracking_research.md)
 (a different problem: pixel trackers seeded from human marks), [TODO](todo.md) T-10, T-20, T-34.
+
+## Path quality on whole inference runs (T-54, 2026-12-26)
+
+The goal is a ball track that does not jump, stick to shoes or take impossible paths. This section replays trackers
+over the saved detections of full inference runs and measures three things together, because each one alone can be
+gamed: the bad-path flags per minute (`ball_eval/path_flags.py`), coverage, and accuracy against human marks.
+
+```bash
+S=footy_track.scripts.ball_tracker_compare
+python -m $S extract --out <data> --job <runs/web/JOB> ... --mined <ball_mining/MATCH> ...   # where the runs are
+python -m $S detect --clips <marked clips> --out <data>   # GPU: replay data for clips that only have marks
+python -m $S run --data <data> --gt <marks> --config online --config online:max_missed=25,despike_s=1.5
+python -m $S check-frames --gt <marks> --marked-clips <dir> --replayed-clips <dir>
+```
+
+### Data
+
+- **Held-out (reported):** the five matches in `match_splits.json` that were run on 2026-12-26, 965 clips (web
+  inference jobs `7d9f720afd64`, `c7a95f33ff57`, `2b447dc54fea`, `a7df78b594da`, `48b9f0465d9b`). Marks:
+  `ball_gt_marks_ball_eval_v1` (a blind random panel, repeat clips left out) and `ball_gt_marks_nottinghamforest`.
+- **Tuning:** only clips of the `train` split. Flags and coverage on 192 clips of five train matches (no marks);
+  accuracy on 26 marked clips (537 ball frames), detected again with the same weights. The detector was trained on
+  much of the latter, so it flatters every tracker.
+
+### The options tried
+
+- **`despike_s`** (`ball_trackers/despike.py`): after tracking, drop a run of at most this many seconds that borders
+  an impossible move. Offline; it can only remove positions.
+- **`max_missed=25`** (online default 12): bridge longer gaps, to give back the coverage the drop takes.
+- **`foot_penalty`** (Viterbi): a candidate at a player's foot and inside their box loses this much log-odds.
+
+Both new options are off by default, and the inference pipeline does not call `despike`.
+
+What did not work, on the tuning data:
+
+- **Refusing to restart the online track** (`jump_conf=0.9`, `max_missed=25`) cuts flags by two thirds and *raises*
+  coverage, but on marked frames wrong positions go from 47 to 81 and recall from 0.85 to 0.78: the track stays on the
+  wrong object instead of jumping back. **The flag rate alone rewards a worse tracker.**
+- **Viterbi** is the most precise on marked clips, but on unseen train matches it has 14 flags a minute against
+  online's 5.6, and coverage 0.76 against 0.89: it ends a track and starts another elsewhere, which costs less than
+  one large move. A minimum gap before a restart took the jumps from 9.0 to 5.9 a minute; not enough, so not kept.
+- **The foot penalty** barely matters: foot flags are 0.3 of 5.6 a minute for the online tracker. For Viterbi it
+  trades a little coverage for a few spikes. Higher confidence floors (`min_conf`) lose coverage and recall.
+
+### Held-out results
+
+Radius 25 px at native resolution. `coverage` is the share of frames with a position; `detected` counts only
+positions that are detections (the rest are interpolated). `online` is the inference default;
+`online:max_missed=25,despike_s=1.5` is the option picked on the tuning data before this run.
+
+| scope | tracker | min | jump/min | spike/min | foot/min | all/min | coverage | detected | marked | HIT | WRONG | MISS | FALSE | precision | recall | median err px |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| all five | online | 250.7 | 8.63 | 0.86 | 0.47 | 9.96 | 0.868 | 0.768 | 718 | 532 | 102 | 84 | 30/51 | 0.801 | 0.741 | 1.0 |
+| all five | bidirectional | 250.7 | 10.16 | 2.35 | 0.50 | 13.01 | 0.849 | 0.808 | 718 | 545 | 87 | 86 | 21/51 | 0.835 | 0.759 | 0.9 |
+| all five | viterbi | 250.7 | 15.29 | 14.65 | 0.16 | 30.11 | 0.781 | 0.709 | 718 | 513 | 75 | 130 | 10/51 | 0.858 | 0.714 | 0.9 |
+| all five | viterbi:foot_penalty=2 | 250.7 | 14.58 | 12.55 | 0.04 | 27.17 | 0.760 | 0.681 | 718 | 508 | 71 | 139 | 10/51 | 0.862 | 0.708 | 0.9 |
+| all five | online:despike_s=1.5 | 250.7 | 4.14 | 0.29 | 0.47 | 4.90 | 0.829 | 0.735 | 718 | 524 | 83 | 111 | 26/51 | 0.828 | 0.730 | 0.9 |
+| all five | online:max_missed=25,despike_s=1.5 | 250.7 | 3.86 | 0.30 | 0.49 | 4.65 | 0.894 | 0.748 | 718 | 552 | 103 | 63 | 30/51 | 0.806 | 0.769 | 1.0 |
+| all five | online:max_missed=25,jump_conf=0.9 | 250.7 | 2.19 | 0.33 | 0.70 | 3.21 | 0.926 | 0.738 | 718 | 473 | 207 | 38 | 37/51 | 0.660 | 0.659 | 1.4 |
+
+Per match, default against the pick:
+
+| scope | tracker | min | jump/min | spike/min | foot/min | all/min | coverage | detected | marked | HIT | WRONG | MISS | FALSE | precision | recall | median err px |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| arsenal_nottinghamforest | online | 17.1 | 1.11 | 0.00 | 0.12 | 1.23 | 0.919 | 0.841 | 275 | 228 | 21 | 26 | 13/21 | 0.870 | 0.829 | 1.3 |
+| arsenal_nottinghamforest | online:max_missed=25,despike_s=1.5 | 17.1 | 0.53 | 0.00 | 0.12 | 0.64 | 0.941 | 0.839 | 275 | 237 | 23 | 15 | 11/21 | 0.875 | 0.862 | 1.4 |
+| brentford-vs-chelsea-2026-27 | online | 55.1 | 21.05 | 2.54 | 1.14 | 24.74 | 0.979 | 0.885 | 117 | 71 | 43 | 3 | 3/3 | 0.607 | 0.607 | 1.2 |
+| brentford-vs-chelsea-2026-27 | online:max_missed=25,despike_s=1.5 | 55.1 | 8.64 | 0.62 | 1.20 | 10.45 | 0.900 | 0.803 | 117 | 69 | 32 | 16 | 3/3 | 0.663 | 0.590 | 0.9 |
+| everton-vs-crystal-palace-2026-27 | online | 59.0 | 8.32 | 0.70 | 0.66 | 9.68 | 0.945 | 0.837 | 107 | 69 | 21 | 17 | 13/17 | 0.670 | 0.645 | 0.4 |
+| everton-vs-crystal-palace-2026-27 | online:max_missed=25,despike_s=1.5 | 59.0 | 4.66 | 0.44 | 0.61 | 5.71 | 0.947 | 0.815 | 107 | 75 | 30 | 2 | 13/17 | 0.636 | 0.701 | 0.6 |
+| manchester-united-vs-manchester-city-2026-27 | online | 56.9 | 3.92 | 0.14 | 0.16 | 4.22 | 0.849 | 0.745 | 113 | 89 | 13 | 11 | 0/2 | 0.873 | 0.788 | 0.8 |
+| manchester-united-vs-manchester-city-2026-27 | online:max_missed=25,despike_s=1.5 | 56.9 | 1.65 | 0.04 | 0.19 | 1.88 | 0.928 | 0.753 | 113 | 89 | 16 | 8 | 0/2 | 0.848 | 0.788 | 0.9 |
+| marseille-vs-psg-2026-27 | online | 62.6 | 4.31 | 0.43 | 0.08 | 4.82 | 0.690 | 0.592 | 106 | 75 | 4 | 27 | 1/8 | 0.938 | 0.708 | 0.5 |
+| marseille-vs-psg-2026-27 | online:max_missed=25,despike_s=1.5 | 62.6 | 1.80 | 0.22 | 0.13 | 2.16 | 0.801 | 0.608 | 106 | 82 | 2 | 22 | 3/8 | 0.943 | 0.774 | 0.5 |
+
+The pick, against the default, on all five matches together:
+
+- Flags per minute 9.96 to 4.65 (-53%): jumps 8.63 to 3.86, spikes 0.86 to 0.30, foot unchanged.
+- Coverage 0.868 to 0.894, but **detected coverage 0.768 to 0.748**: the gain is all interpolation.
+- Marked frames: HIT 532 to 552, WRONG 102 to 103, FALSE 30 to 30 of 51, recall 0.741 to 0.769, precision 0.801 to
+  0.806. These differences in accuracy are small for 718 marked frames: read them as "not worse".
+- It is **not** true of every match: Brentford loses coverage (0.979 to 0.900) and a little recall; Everton gains
+  recall but loses precision (WRONG 21 to 30); Manchester United loses some precision.
+- Without `max_missed=25` the flags fall as much (-51%) but coverage and recall drop (0.829, 0.730): that would be
+  winning by dropping the ball.
+
+### Tuning data
+
+Flags and coverage, 192 `train` clips of the train matches (no marks):
+
+| tracker | jump/min | spike/min | foot/min | all/min | coverage |
+|---|---|---|---|---|---|
+| online | 5.08 | 0.27 | 0.27 | 5.63 | 0.889 |
+| online:despike_s=1.5 | 2.70 | 0.09 | 0.27 | 3.07 | 0.869 |
+| online:despike_s=3 | 1.95 | 0.09 | 0.27 | 2.31 | 0.846 |
+| online:max_missed=25,despike_s=1.5 | 2.43 | 0.11 | 0.30 | 2.84 | 0.932 |
+| online:max_missed=25,despike_s=3 | 1.85 | 0.09 | 0.30 | 2.24 | 0.914 |
+| online:max_missed=25,jump_conf=0.9 | 1.40 | 0.11 | 0.30 | 1.81 | 0.947 |
+| viterbi | 9.04 | 4.90 | 0.16 | 14.10 | 0.761 |
+| viterbi:foot_penalty=2 | 8.15 | 4.42 | 0.09 | 12.66 | 0.740 |
+
+Accuracy, the 26 marked `train` clips:
+
+| scope | tracker | min | jump/min | spike/min | foot/min | all/min | coverage | detected | marked | HIT | WRONG | MISS | FALSE | precision | recall | median err px |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| train marks | online | 8.6 | 1.17 | 0.00 | 0.12 | 1.28 | 0.944 | 0.868 | 537 | 455 | 47 | 35 | 21/34 | 0.870 | 0.847 | 1.4 |
+| train marks | online:despike_s=1.5 | 8.6 | 0.70 | 0.00 | 0.12 | 0.82 | 0.938 | 0.864 | 537 | 447 | 45 | 45 | 18/34 | 0.876 | 0.832 | 1.4 |
+| train marks | online:despike_s=3 | 8.6 | 0.58 | 0.00 | 0.12 | 0.70 | 0.934 | 0.859 | 537 | 440 | 45 | 52 | 16/34 | 0.878 | 0.819 | 1.5 |
+| train marks | online:max_missed=25,despike_s=1.5 | 8.6 | 0.70 | 0.00 | 0.12 | 0.82 | 0.953 | 0.860 | 537 | 461 | 36 | 40 | 27/34 | 0.880 | 0.858 | 1.4 |
+| train marks | online:max_missed=25,despike_s=3 | 8.6 | 0.47 | 0.00 | 0.12 | 0.58 | 0.943 | 0.854 | 537 | 447 | 36 | 54 | 21/34 | 0.887 | 0.832 | 1.4 |
+| train marks | online:max_missed=25,jump_conf=0.9 | 8.6 | 0.00 | 0.00 | 0.35 | 0.35 | 0.948 | 0.820 | 537 | 419 | 81 | 37 | 28/34 | 0.794 | 0.780 | 1.5 |
+| train marks | viterbi | 8.6 | 1.28 | 0.58 | 0.00 | 1.87 | 0.898 | 0.813 | 537 | 451 | 22 | 64 | 10/34 | 0.934 | 0.840 | 1.4 |
+| train marks | viterbi:foot_penalty=2 | 8.6 | 1.28 | 0.23 | 0.00 | 1.52 | 0.889 | 0.796 | 537 | 450 | 20 | 67 | 10/34 | 0.938 | 0.838 | 1.4 |
+
+### Looking at the disagreements
+
+Twelve sampled stretches of each kind, from the 99 held-out clips with video on the CPU host (one frame each, judged
+by eye, not a labelled measurement):
+
+- **Removed by the pick:** almost all visibly not the ball (boots, a yellow item on the referee, the crowd).
+- **Added by the pick** (mostly interpolation over the longer gaps): often wrong too (empty grass, crowd). The added
+  coverage should not be read as added ball positions.
+- **Moved:** mixed. Several are better, several are still on boards or in the crowd.
+
+### Recommendation
+
+Keep `online` as the inference default for now. `max_missed=25` plus `despike` meets the pooled numbers on held-out
+matches and is cheap, but:
+
+- the flag finder is not yet validated (done check 1, labelling job `j-bf43e0c118f9`), and `despike` removes by much
+  the same speed rule the finder uses, so the fall in jumps is partly by construction;
+- its coverage gain is interpolation of doubtful worth, and four of the five matches get worse on some measure
+  (Brentford coverage and recall, Everton precision and detected coverage, Manchester United precision, Marseille
+  false positives on no-ball frames); on the train marks, false positives on no-ball frames rise from 21 to 27 of 34;
+- the finder does not judge detections more than 1 s apart and `despike` drops runs of up to 1.5 s, so a jump across
+  a removed run can go uncounted (not measured how much of the fall this explains);
+- it is offline, so the pipeline would have to run it after tracking.
+
+It is worth adopting as a cleanup step once the finder is validated and a path benchmark (T-53) can score the
+interpolated frames. No tracker change fixes the source of most flags: Brentford stays at 10 a minute and only 60%
+of its marked balls are found, because the detector proposes yellow boots. That needs the detector work (T-56, T-58).
+
+### Limits
+
+- The marks are sparse, isolated frames: they cannot tell whether the path between them is right.
+- The marks were placed with detector suggestions on screen, so recall is optimistic for every tracker.
+- Frames correspond: `check-frames` on 22 marked clips found the same picture at all 203 marked frames, closer
+  than either neighbouring frame; over all marks the median error of hits is about 1 px.
