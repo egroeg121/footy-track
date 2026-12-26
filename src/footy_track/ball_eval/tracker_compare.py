@@ -86,7 +86,8 @@ class ClipResult:
     match: str
     frames: int = 0
     minutes: float = 0.0
-    covered: int = 0
+    covered: int = 0  # frames with a position
+    seen: int = 0  # of those, frames where it is a detection, not an interpolation
     flags: list[pf.Flag] = field(default_factory=list)
     counts: dict[float, dr.Counts] = field(default_factory=dict)
     errors: list[float] = field(default_factory=list)  # px, every predicted marked frame
@@ -110,6 +111,7 @@ def run_clip(
         frames=len(cache.frames),
         minutes=len(cache.frames) / fps / 60,
         covered=len(path),
+        seen=sum(b.source == "detected" for b in path),
         flags=pf.find_flags(path, players, fps),
     )
     if gt is None:
@@ -147,6 +149,8 @@ def summarise(results: list[ClipResult], radius: float = 25.0) -> dict:
         "flags": sum(n.values()) / minutes if minutes else 0.0,
         "coverage": sum(r.covered for r in results)
         / max(sum(r.frames for r in results), 1),
+        "detected": sum(r.seen for r in results)
+        / max(sum(r.frames for r in results), 1),
         "ball_frames": c.ball_frames,
         "hit": c.hit,
         "wrong": c.wrong,
@@ -162,9 +166,9 @@ def summarise(results: list[ClipResult], radius: float = 25.0) -> dict:
 def table(rows: list[tuple[str, str, dict]]) -> str:
     """Markdown table of ``(scope, tracker, summary)`` rows."""
     out = [
-        "| scope | tracker | min | jump/min | spike/min | foot/min | all/min | coverage "
+        "| scope | tracker | min | jump/min | spike/min | foot/min | all/min | coverage | detected "
         "| marked | HIT | WRONG | MISS | FALSE | precision | recall | median err px |",
-        "|---" * 16 + "|",
+        "|---" * 17 + "|",
     ]
 
     def f(v, spec: str) -> str:
@@ -173,7 +177,7 @@ def table(rows: list[tuple[str, str, dict]]) -> str:
     for scope, tracker, s in rows:
         out.append(
             f"| {scope} | {tracker} | {s['minutes']:.1f} | {s['jump']:.2f} | {s['spike']:.2f} | {s['foot']:.2f} "
-            f"| {s['flags']:.2f} | {s['coverage']:.3f} | {s['ball_frames']} | {s['hit']} | {s['wrong']} "
+            f"| {s['flags']:.2f} | {s['coverage']:.3f} | {s['detected']:.3f} | {s['ball_frames']} | {s['hit']} | {s['wrong']} "
             f"| {s['miss']} | {s['false']}/{s['no_ball_frames']} | {f(s['precision'], '.3f')} "
             f"| {f(s['recall'], '.3f')} | {f(s['median_err_px'], '.1f')} |"
         )
