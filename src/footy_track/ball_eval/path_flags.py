@@ -62,6 +62,7 @@ class BallAt:
     frame: int
     box: Box
     source: str  # detected | interpolated
+    confidence: float | None = None  # of the detector box
 
     @property
     def point(self) -> tuple[float, float]:
@@ -99,7 +100,7 @@ def _box(b: Mapping) -> Box:
 def load_ball(path: Path) -> list[BallAt]:
     """The frames of ``ball_track.jsonl`` that have a box, in frame order."""
     out = [
-        BallAt(r["frame_index"], _box(r["bbox"]), r["source"])
+        BallAt(r["frame_index"], _box(r["bbox"]), r["source"], r.get("confidence"))
         for r in _rows(path)
         if r.get("bbox")
     ]

@@ -237,3 +237,66 @@ def test_cards_refuse_clips_that_are_not_held_out(monkeypatch):
     monkeypatch.setattr(splits, "split_of_name", lambda _: splits.TRAIN)
     with pytest.raises(ValueError, match="held-out"):
         script.cards({"clips": {"a_seg000": {}}, "flags": []})
+
+
+def _train_run(tmp_path, clips, match="m"):
+    """A found-dict of clips that each have flagged moments at the same spot and low-confidence boxes."""
+    found = {"clips": {}, "flags": []}
+    for name in clips:
+        d = tmp_path / name
+        d.mkdir()
+        rows = [
+            {
+                "frame_index": f,
+                "source": "detected",
+                "confidence": 0.3,
+                # moves along, so different frames are different spots
+                "bbox": {"x": 0.001 * f, "y": 0.2, "w": 0.006, "h": 0.011},
+            }
+            for f in range(600)
+        ]
+        (d / "ball_track.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+        (d / "tracklets.jsonl").write_text("")
+        found["clips"][name] = {"match": match, "dir": str(d), "fps": 25.0}
+        found["flags"] += [
+            {"clip": name, "match": match, "type": "jump", "start": f, "end": f + 1,
+             "frames": [f, f + 1], "score": 30.0}
+            for f in (100, 105, 300)
+        ]  # fmt: skip
+    return found
+
+
+def test_train_cards_only_take_train_clips_without_near_duplicates(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setattr(
+        splits,
+        "split_of_name",
+        lambda c: splits.EVAL_IN_MATCH if c == "m_seg001" else splits.TRAIN,
+    )
+    found = _train_run(tmp_path, ["m_seg000", "m_seg001"])
+    items = script.train_cards(found, n=40)
+    assert {i["clip"] for i in items} == {"m_seg000"}
+    assert len(items) == 5  # the per-clip cap
+    jumps = sorted(i["frame_index"] for i in items if i["flag_type"] == "jump")
+    # both sides of a moment; 105 is within a second of 100, so only one of them
+    assert jumps in ([100, 101, 300, 301], [105, 106, 300, 301])
+    assert all("confidence" not in i and i["det_conf"] == 0.3 for i in items)
+
+
+def test_train_cards_drop_a_static_false_positive(tmp_path, monkeypatch):
+    monkeypatch.setattr(splits, "split_of_name", lambda c: splits.TRAIN)
+    found = _train_run(tmp_path, ["m_seg000"])
+    track = tmp_path / "m_seg000" / "ball_track.jsonl"
+    rows = [json.loads(line) for line in track.read_text().splitlines()]
+    for r in rows:
+        r["bbox"]["x"] = 0.5
+    track.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    found["flags"] = []
+    assert len(script.train_cards(found, n=40)) == 1
+
+
+def test_train_cards_refuse_held_out_matches(tmp_path, monkeypatch):
+    monkeypatch.setattr(splits, "split_of_name", lambda c: splits.EVAL_HELDOUT)
+    with pytest.raises(ValueError, match="held out"):
+        script.train_cards(_train_run(tmp_path, ["m_seg000"]))

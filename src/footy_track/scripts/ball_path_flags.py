@@ -4,40 +4,58 @@
     python -m footy_track.scripts.ball_path_flags cards --flags flags.json -o items.json
 
 ``<dir>/<job>/<cNNN>/`` holds one clip's ``ball_track.jsonl``, ``tracklets.jsonl`` and ``summary.json``; ``cNNN``
-is segment ``NNN`` of the match. ``cards`` writes the items of a blind, evaluation-only ``ball_check`` job (submit
+is segment ``NNN`` of the match (a folder may also carry the clip name ``<match>_segNNN`` itself). ``cards`` writes the items of a blind, evaluation-only ``ball_check`` job (submit
 them with ``scripts.labelling_jobs``): about ``--n`` cards spread over (match, flag type) strata, plus unflagged
 random controls. It refuses clips that are not held out, so these verdicts cannot become training data.
+
+``train-cards`` is the opposite (todo T-56): cards whose verdicts *are* training data, so it only takes clips of split
+``train``. Flagged jumps and spikes (both sides), some foot runs and some low-confidence boxes, spread over matches and
+clips without near-duplicates. ``--register`` adds the labeller dataset and links the card clips into it.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import math
 import random
 from collections import Counter, defaultdict
 from pathlib import Path
 
 from footy_track import splits
 from footy_track.ball_eval import path_flags as pf
+from footy_track.ball_mining import traindata
 
 #: A control frame is at least this many seconds from any flag of its clip.
 CONTROL_CLEARANCE_S = 2.0
 
+#: The labeller dataset of the training cards (ingested by ``feature_store.ingest_all``).
+TRAIN_DATASET = "ball_mining_train"
+#: Low-confidence cards: detected boxes in ``[lo, hi)`` (the run kept boxes from 0.1).
+LOW_CONF = (0.15, 0.5)
 
-def find(runs: Path, matches: dict[str, str]) -> dict:
+
+def find(
+    runs: Path, matches: dict[str, str], thresholds: pf.Thresholds | None = None
+) -> dict:
     """``{"clips": {clip: {...}}, "flags": [...]}`` for every clip of the given runs."""
     clips, flags = {}, []
     for job, match in matches.items():
         for d in sorted(
             p for p in (runs / job).iterdir() if (p / "ball_track.jsonl").exists()
         ):
-            clip = f"{match}_seg{d.name.removeprefix('c')}"
+            clip = (
+                d.name
+                if d.name.startswith(f"{match}_seg")
+                else f"{match}_seg{d.name.removeprefix('c')}"
+            )
             summary = json.loads((d / "summary.json").read_text())
             fps = summary["video_fps"]
             found = pf.find_flags(
                 pf.load_ball(d / "ball_track.jsonl"),
                 pf.load_players(d / "tracklets.jsonl"),
                 fps,
+                thresholds,
             )
             clips[clip] = {
                 "match": match,
@@ -70,14 +88,17 @@ def counts_table(found: dict) -> str:
 
 
 def pick_flagged(
-    flags: list[dict], budget: int, rng: random.Random
+    flags: list[dict], budget: int, rng: random.Random, accept=None, types=None
 ) -> list[tuple[int, dict, int]]:
     """``(flag number, flag, frame)`` cards, about ``budget``: each moment goes to the (match, type) stratum that
     has the fewest cards, so rare strata are used up before common ones grow. One moment per clip and type, and
-    all the frames of a moment stay together."""
+    all the frames of a moment stay together.
+
+    ``types`` limits the flag types. ``accept(clip, frames)`` replaces the one-per-clip-and-type rule."""
     strata: dict[tuple, list[tuple[int, dict]]] = defaultdict(list)
     for i, f in enumerate(flags):
-        strata[f["match"], f["type"]].append((i, f))
+        if types is None or f["type"] in types:
+            strata[f["match"], f["type"]].append((i, f))
     for rows in strata.values():
         rng.shuffle(rows)
     cards: list[tuple[int, dict, int]] = []
@@ -88,7 +109,12 @@ def pick_flagged(
         key = min((k for k in sorted(strata) if strata[k]), key=lambda k: n[k])
         i, f = strata[key].pop()
         frames = [(f["clip"], fr) for fr in f["frames"]]
-        if (f["clip"], f["type"]) in used_clips or used_frames.intersection(frames):
+        if used_frames.intersection(frames):
+            continue
+        if accept is None:
+            if (f["clip"], f["type"]) in used_clips:
+                continue
+        elif not accept(f["clip"], f["frames"]):
             continue
         used_clips.add((f["clip"], f["type"]))
         used_frames.update(frames)
@@ -127,6 +153,152 @@ def pick_controls(
             if free:
                 out.append((clip, rng.choice(free)))
                 want -= 1
+    return out
+
+
+class Spread:
+    """Keeps a card set free of near-duplicates: at most ``per_clip`` cards of a clip, none within ``gap_s`` seconds of
+    another, and none on a spot already taken in that clip (camera motion removed), which is how a static false
+    positive comes back again and again. The frames of one moment are judged and taken together."""
+
+    def __init__(
+        self, fps, balls, players, per_clip: int = 5, gap_s: float = 1.0,
+        same_spot: float = 0.75,
+    ):  # fmt: skip
+        self.fps, self.balls, self.players = fps, balls, players
+        self.per_clip, self.gap_s, self.same_spot = per_clip, gap_s, same_spot
+        self.taken: dict[str, list[pf.BallAt]] = defaultdict(list)
+
+    def __call__(self, clip: str, frames) -> bool:
+        have = self.taken[clip]
+        if len(have) + len(frames) > self.per_clip:
+            return False
+        by_frame = {b.frame: b for b in self.balls(clip)}
+        new = [by_frame[f] for f in frames]
+        if have:
+            players = self.players(clip)
+            gap = self.gap_s * self.fps(clip)
+            for b in new:
+                near = players.get(b.frame, {}).values()
+                height = sorted(p[3] * pf.FRAME_H for p in near)
+                height = height[len(height) // 2] if height else 0.1 * pf.FRAME_H
+                for a in have:
+                    if abs(a.frame - b.frame) < gap:
+                        return False
+                    first, last = sorted((a, b), key=lambda x: x.frame)
+                    moved = pf.compensate(first.point, first.frame, last.frame, players)
+                    if math.dist(moved, last.point) < self.same_spot * height:
+                        return False
+        have.extend(new)
+        return True
+
+
+def pick_low_conf(
+    found: dict, balls, budget: int, accept, rng: random.Random
+) -> list[tuple[str, int]]:
+    """``budget`` detected boxes the detector was unsure of, away from every flag, split over the matches and taking
+    one clip after another."""
+    near: dict[str, list[tuple[float, float]]] = defaultdict(list)
+    for f in found["flags"]:
+        pad = found["clips"][f["clip"]]["fps"]
+        near[f["clip"]].append((f["start"] - pad, f["end"] + pad))
+    queues: dict[str, list[list]] = defaultdict(list)  # match -> [clip, frames]
+    for clip, c in sorted(found["clips"].items()):
+        pool = [
+            b.frame for b in balls(clip)
+            if b.source == "detected" and b.confidence is not None
+            and LOW_CONF[0] <= b.confidence < LOW_CONF[1]
+            and not any(lo <= b.frame <= hi for lo, hi in near[clip])
+        ]  # fmt: skip
+        if pool:
+            rng.shuffle(pool)
+            queues[c["match"]].append([clip, pool])
+    for q in queues.values():
+        rng.shuffle(q)
+    out: list[tuple[str, int]] = []
+    matches = sorted(queues)
+    k = 0
+    while len(out) < budget and any(queues.values()):
+        q = queues[matches[k % len(matches)]]
+        k += 1
+        while q:
+            clip, pool = q.pop(0)
+            while (
+                pool
+            ):  # a refused frame is dropped; a clip with no frame left leaves the queue
+                frame = pool.pop()
+                if accept(clip, [frame]):
+                    out.append((clip, frame))
+                    q.append([clip, pool])
+                    break
+            else:
+                continue
+            break
+    return out
+
+
+def train_cards(
+    found: dict, n: int = 500, foot_share: float = 0.15, low_share: float = 0.25,
+    seed: int = 56,
+) -> list[dict]:  # fmt: skip
+    """Inline ``ball_check`` items for training, in a shuffled order. Only clips of split ``train`` are used; a
+    held-out match is an error, the in-match eval clips of a train match are left out."""
+    keep = {}
+    for clip, c in found["clips"].items():
+        split = splits.split_of_name(clip)
+        if split == splits.EVAL_HELDOUT:
+            raise ValueError(
+                f"{clip} is held out: its verdicts must not be training data"
+            )
+        if split == splits.TRAIN:
+            keep[clip] = c
+    found = {"clips": keep, "flags": [f for f in found["flags"] if f["clip"] in keep]}
+    rng = random.Random(seed)
+    loaded: dict[str, list] = {}
+    people: dict[str, dict] = {}
+
+    def balls(clip: str) -> list:
+        if clip not in loaded:
+            loaded[clip] = pf.load_ball(Path(keep[clip]["dir"]) / "ball_track.jsonl")
+        return loaded[clip]
+
+    def players(clip: str) -> dict:
+        if clip not in people:
+            people[clip] = pf.load_players(Path(keep[clip]["dir"]) / "tracklets.jsonl")
+        return people[clip]
+
+    spread = Spread(lambda c: keep[c]["fps"], balls, players)
+    n_foot, n_low = round(n * foot_share), round(n * low_share)
+    picked: list[tuple[str, int, str, dict]] = []
+    for budget, types in ((n - n_foot - n_low, ("jump", "spike")), (n_foot, ("foot",))):
+        # A two-frame moment may not overshoot the budget: stop one short.
+        room = min(budget, n - len(picked)) - (len(types) > 1)
+        for i, f, fr in pick_flagged(found["flags"], room, rng, spread, types):
+            picked.append(
+                (
+                    f["clip"],
+                    fr,
+                    f["type"],
+                    {
+                        "flag_id": i,
+                        "flag_frames": f["frames"],
+                        "flag_score": f["score"],
+                    },
+                )
+            )
+    picked += [
+        (c, fr, "low_conf", {})
+        for c, fr in pick_low_conf(found, balls, n - len(picked), spread, rng)
+    ]  # fmt: skip
+    out = []
+    for clip, frame, kind, hidden in picked:
+        b = next(b for b in balls(clip) if b.frame == frame)
+        x, y, w, h = b.box
+        match = keep[clip]["match"]
+        out.append({"clip": clip, "frame_index": frame, "bbox": {"x": x, "y": y, "w": w, "h": h},
+                    "match": match, "flag_type": kind, "stratum": f"{match}/{kind}",
+                    "det_conf": b.confidence, **hidden})  # fmt: skip
+    rng.shuffle(out)
     return out
 
 
@@ -186,18 +358,48 @@ def main(argv: list[str] | None = None) -> int:
     f.add_argument("--runs", type=Path, required=True)
     f.add_argument("--match", action="append", required=True, metavar="JOB=MATCH")
     f.add_argument("-o", "--out", type=Path, required=True)
+    f.add_argument(
+        "--foot-s",
+        type=float,
+        default=pf.Thresholds.foot_s,
+        help="seconds on a foot before it is flagged (training mining uses 1: rarer shoes are worth a card)",
+    )
     c = sub.add_parser("cards")
     c.add_argument("--flags", type=Path, required=True)
     c.add_argument("--n", type=int, default=150)
     c.add_argument("--seed", type=int, default=52)
     c.add_argument("-o", "--out", type=Path, required=True)
+    t = sub.add_parser("train-cards")
+    t.add_argument("--flags", type=Path, required=True)
+    t.add_argument("--n", type=int, default=500)
+    t.add_argument("--seed", type=int, default=56)
+    t.add_argument("-o", "--out", type=Path, required=True)
+    t.add_argument(
+        "--register",
+        type=Path,
+        metavar="DATA_ROOT",
+        help=f"add the {TRAIN_DATASET} labeller dataset and link the card clips into it",
+    )
     args = ap.parse_args(argv)
     if args.cmd == "find":
-        found = find(args.runs, dict(m.split("=", 1) for m in args.match))
+        found = find(
+            args.runs,
+            dict(m.split("=", 1) for m in args.match),
+            pf.Thresholds(foot_s=args.foot_s),
+        )
         args.out.write_text(json.dumps(found))
         print(counts_table(found))
     else:
-        items = cards(json.loads(args.flags.read_text()), n=args.n, seed=args.seed)
+        pick = train_cards if args.cmd == "train-cards" else cards
+        items = pick(json.loads(args.flags.read_text()), n=args.n, seed=args.seed)
+        if args.cmd == "train-cards" and args.register:
+            traindata.register_dataset(args.register, TRAIN_DATASET)
+            items, report = traindata.link_cards(
+                items,
+                traindata.clips_dir(args.register, TRAIN_DATASET),
+                data_root=args.register,
+            )
+            print(report)
         args.out.write_text(json.dumps(items, indent=1))
         print(f"{len(items)} cards")
         for k, v in sorted(Counter(i["stratum"] for i in items).items()):
