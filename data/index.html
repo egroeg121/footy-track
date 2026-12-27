@@ -1626,6 +1626,7 @@ python<span class="w"> </span>-m<span class="w"> </span>footy_track.splits<span 
 <li><strong>Ball rows:</strong> <code>vittrack</code> 857 (<code>reviewed=False</code>), <code>hand_label</code> reviewed 612, <code>roboflow_v3</code> 235, <code>yolo</code> 6, <code>ball</code> 1.</li>
 <li><strong>Why it is stale:</strong> <code>vittrack</code> boxes are stored <code>reviewed=False</code> because the <code>human_checked</code> ingest fix post-dates both copies. It also lacks the September corrections, six GT files and Roboflow v11 (only v3).</li>
 </ul>
+<p><strong>Embeddings</strong> (since 2026-12-27): appearance vectors are immutable Parquet parts in <code>feature_store/embeddings/</code> beside the DuckDB file, seen through the view <code>embedding</code> (<code>feature_store/embeddings.py</code>). One row per (clip, frame, object box, kind, model, version), so nothing is computed twice; <code>EmbeddingStore.load(..., splits_wanted=["train"])</code> asks the split authority again before anything is used as a training candidate. Written by <code>scripts/ball_similar_scenes.py</code> (DINOv2-small; kinds <code>ball</code>, <code>context</code>, <code>patch</code>, <code>player</code>, <code>frame</code>).</p>
 <h2 id="footage">Footage<a class="headerlink" href="#footage" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
