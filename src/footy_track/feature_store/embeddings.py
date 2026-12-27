@@ -126,7 +126,7 @@ class EmbeddingStore:
         if kind:
             sql += " AND kind = ?"
             args.append(kind)
-        table = duckdb.connect().execute(sql, args).fetch_arrow_table()
+        table = duckdb.connect().execute(sql, args).to_arrow_table()
         rows = table.drop_columns(["vector"]).to_pylist()
         vectors = table.column("vector").combine_chunks()
         matrix = np.asarray(vectors.flatten(), np.float32).reshape(len(rows), -1) if rows else np.zeros((0, 0), np.float32)

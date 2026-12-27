@@ -11,6 +11,19 @@
     python -m footy_track.scripts.ball_similar_scenes ingest $W/vectors.parquet
 
 ``tasks`` leaves out everything the feature store already holds, so nothing is embedded twice.
+
+The next batch comes from the *training* answers, not the held-out failures. With ``candidates.jsonl`` already made::
+
+    python -m footy_track.scripts.ball_similar_scenes train-queries -o $N/queries.jsonl
+    python -m footy_track.scripts.ball_similar_scenes tasks $N/queries.jsonl -o $N/tasks.jsonl --batch-mb 900
+    for b in $N/tasks/b*; do heavy --gpu --with $b --out $b/vectors.parquet \
+        python -m footy_track.scripts.ball_similar_scenes embed --tasks $b/tasks.jsonl -o $b/vectors.parquet; done
+    python -m footy_track.scripts.ball_similar_scenes ingest $N/tasks/b*/vectors.parquet
+    # then
+    python -m footy_track.scripts.ball_similar_scenes cards --queries $N/queries.jsonl --candidates $W/candidates.jsonl \
+        --types $N/types.json --exclude-job $N/exclude.json --n-miss 0 -o $N/cards
+    python -m footy_track.scripts.labelling_jobs submit --kind ball_check --dataset ball_mining_train \
+        --items $N/cards/items_cards.json --prepare --title ... --key ...
 """
 
 from __future__ import annotations
@@ -123,18 +136,43 @@ def build_queries(results: dict, marks_root: Path) -> list[dict]:
     return seen
 
 
-def cmd_queries(a) -> None:
+def write_queries(queries: list[dict], out: Path, video_of) -> None:
     """Writes the queries and links their clips into ``videos/`` beside them: ``heavy --with`` sends those along."""
-    queries = build_queries(json.loads(a.results.read_text()), splits.data_root() / MARKS)
-    videos = a.out.parent / "videos"
+    videos = out.parent / "videos"
     videos.mkdir(parents=True, exist_ok=True)
     for q in queries:
         link = videos / f"{q['clip']}.mp4"
         if not link.exists():
-            link.symlink_to(segment_video(q["clip"]))
+            link.symlink_to(video_of(q["clip"]))
         q["video"] = str(link)
-    write_jsonl(a.out, queries)
+    write_jsonl(out, queries)
     print(Counter((q["match"], q["qtype"], q["origin"]) for q in queries))
+
+
+def cmd_queries(a) -> None:
+    queries = build_queries(json.loads(a.results.read_text()), splits.data_root() / MARKS)
+    write_queries(queries, a.out, segment_video)
+
+
+#: The "scene type" of the candidates found from training answers.
+TRAIN_TYPE = "like a training not-ball"
+
+
+def cmd_train_queries(a) -> None:
+    """The training ``not_ball`` answers as queries (and the ``ball`` answers as the real balls to tell them from), with
+    the two files ``cards`` needs beside them: ``types.json``, and ``exclude.json`` = every card already asked."""
+    data = splits.data_root()
+    queries = sim.train_queries(v for d in a.dataset for v in traindata.training_verdicts(traindata.marks_dir(data, d)))
+    write_queries(queries, a.out, lambda clip: (traindata.clips_dir(data) / f"{clip}.mp4").resolve(strict=True))
+    types = {query_id(q): TRAIN_TYPE for q in queries if q["qtype"] == "false_fire"}
+    (a.out.parent / "types.json").write_text(json.dumps({"queries": types, "kind": {"default": "patch"}}))
+    asked = []
+    for path in sorted((data / "labelling_jobs").glob("j-*.json")):
+        job = json.loads(path.read_text())
+        if job.get("status") != "cancelled" and job.get("dataset") in a.dataset:
+            asked += [i for i in job["items"] if "frame_index" in i or "frame" in i]
+    (a.out.parent / "exclude.json").write_text(json.dumps({"items": asked}))
+    print(f"{len(types)} not-ball queries, {len(asked)} cards already asked")
 
 
 def cmd_train_clips(a) -> None:
@@ -159,6 +197,21 @@ def cmd_candidates(a) -> None:
     print(len(out), Counter(c["source"] for c in out))
 
 
+def batches_by_size(tasks: list[dict], max_bytes: float) -> list[list[dict]]:
+    """The tasks in groups whose videos add up to at most ``max_bytes`` (``heavy --with`` copies at most 1 GB)."""
+    out: list[list[dict]] = [[]]
+    size, seen = 0, set()
+    for t in sorted(tasks, key=lambda t: t["video"]):
+        extra = 0 if t["video"] in seen else Path(t["video"]).stat().st_size
+        if out[-1] and size + extra > max_bytes:
+            out.append([])
+            size, seen, extra = 0, set(), Path(t["video"]).stat().st_size
+        out[-1].append(t)
+        seen.add(t["video"])
+        size += extra
+    return out
+
+
 def cmd_tasks(a) -> None:
     store = EmbeddingStore(a.store)
     items = [i for p in a.items for i in read_jsonl(p)]
@@ -167,8 +220,21 @@ def cmd_tasks(a) -> None:
     for w in store.missing(want):
         kinds[w["_item"]].append(w["kind"])
     tasks = [{**items[n], "kinds": k} for n, k in sorted(kinds.items())]
-    write_jsonl(a.out, tasks)
     print(f"{sum(len(k) for k in kinds.values())} of {len(want)} vectors to compute, {len(tasks)} items")
+    if not a.batch_mb:
+        write_jsonl(a.out, tasks)
+        return
+    # one folder per batch, holding its tasks and links to just its videos
+    for n, batch in enumerate(batches_by_size(tasks, a.batch_mb * 1e6) if tasks else []):
+        folder = a.out.with_suffix("") / f"b{n:02d}"
+        (folder / "videos").mkdir(parents=True, exist_ok=True)
+        for t in batch:
+            link = folder / "videos" / Path(t["video"]).name
+            if not link.exists():
+                link.symlink_to(Path(t["video"]).resolve(strict=True))
+            t["video"] = str(link)
+        write_jsonl(folder / "tasks.jsonl", batch)
+        print(folder)
 
 
 def cmd_embed(a) -> None:
@@ -443,7 +509,9 @@ def select(a, qtype: str, n_total: int, dedupe: sim.Dedupe) -> tuple[list[dict],
 
 def cmd_cards(a) -> None:
     """Items of the two jobs: inline ``ball_check`` cards for false fires, ``ball_place`` frames for misses."""
-    taken = [i for p in a.exclude_job for i in json.loads(p.read_text())["items"]]
+    # ball_check items say "frame_index", ball_place items "frame"
+    taken = [{"clip": i["clip"], "frame_index": i.get("frame_index", i.get("frame"))}
+             for p in a.exclude_job for i in json.loads(p.read_text())["items"]]  # fmt: skip
     dedupe = sim.Dedupe(per_clip=a.per_clip, gap_s=2.0, taken=taken)
     checks, check_counts = select(a, "false_fire", a.n, dedupe)
     # the frames job has its own clip cap, but repeats neither an earlier job's frames nor a card's
@@ -513,6 +581,9 @@ def parser() -> argparse.ArgumentParser:  # noqa: PLR0915 (one block per subcomm
     q = sub.add_parser("queries")
     q.add_argument("--results", type=Path, required=True, help="results of the Ball mining 1 job")
     q.add_argument("-o", "--out", type=Path, required=True)
+    tq = sub.add_parser("train-queries")
+    tq.add_argument("--dataset", action="append", help="labeller datasets whose answers to use")
+    tq.add_argument("-o", "--out", type=Path, required=True)
     t = sub.add_parser("train-clips")
     t.add_argument("--runs", type=Path, default=splits.data_root() / "ball_mining_train" / "inference")
     t.add_argument("-o", "--out", type=Path, required=True)
@@ -524,6 +595,7 @@ def parser() -> argparse.ArgumentParser:  # noqa: PLR0915 (one block per subcomm
     k = sub.add_parser("tasks")
     k.add_argument("items", nargs="+", type=Path)
     k.add_argument("-o", "--out", type=Path, required=True)
+    k.add_argument("--batch-mb", type=float, help="split into <out without suffix>/bNN/ folders of this much video")
     e = sub.add_parser("embed")
     e.add_argument("--tasks", type=Path, required=True)
     e.add_argument("--batch", type=int, default=64)
@@ -568,6 +640,8 @@ def parser() -> argparse.ArgumentParser:  # noqa: PLR0915 (one block per subcomm
 
 def main(argv: list[str] | None = None) -> int:
     a = parser().parse_args(argv)
+    if a.cmd == "train-queries":
+        a.dataset = a.dataset or [DATASET, traindata.TRAIN_DATASET]
     globals()[f"cmd_{a.cmd.replace('-', '_')}"](a)
     return 0
 

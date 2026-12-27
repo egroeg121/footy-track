@@ -216,25 +216,38 @@ def _moved_off(a: dict, b: dict) -> bool:
     return not all(a[k] < b[k] + b[s] and b[k] < a[k] + a[s] for k, s in (("x", "w"), ("y", "h")))
 
 
+def _asks(v: dict) -> list[tuple[str, list]]:
+    """``(qtype, box)`` of one Ball Check verdict: ``not_ball`` gives ``false_fire`` on the card's box; a box dragged
+    elsewhere gives that and a ``miss`` at the new place; ``ball`` gives ``ok`` (a real ball, for reference)."""
+    box = [v["bbox"][k] for k in "xywh"]
+    fixed = v.get("corrected_bbox")
+    if v["verdict"] == "not_ball":
+        return [("false_fire", box)]
+    if v["verdict"] == "corrected" and fixed and _moved_off(v["bbox"], fixed):
+        return [("false_fire", box), ("miss", [fixed[k] for k in "xywh"])]
+    return [("ok", box)] if v["verdict"] in ("ball", "box_off", "corrected") else []
+
+
 def job_queries(results: dict) -> list[dict]:
-    """Queries from a Ball Check job's verdicts, query matches only. ``not_ball`` gives ``false_fire`` on the card's
-    box; a box dragged elsewhere gives that and a ``miss`` at the new place; ``ball`` gives ``ok`` (reference only).
-    Verdicts of other matches are not even read."""
+    """Queries from a Ball Check job's verdicts, query matches only: verdicts of other matches are not even read."""
     out = []
     for x in results["labels"]:
         match = query_match(x["clip"])
-        if not match:
-            continue
-        base = {"clip": x["clip"], "match": match, "frame_index": x["frame_index"], "origin": "job"}
-        box = [x["bbox"][k] for k in "xywh"]
-        fixed = x.get("corrected_bbox")
-        if x["verdict"] == "not_ball":
-            out.append({**base, "qtype": "false_fire", "ball": box})
-        elif x["verdict"] == "corrected" and fixed and _moved_off(x["bbox"], fixed):
-            out.append({**base, "qtype": "false_fire", "ball": box})
-            out.append({**base, "qtype": "miss", "ball": [fixed[k] for k in "xywh"]})
-        elif x["verdict"] in ("ball", "box_off", "corrected"):
-            out.append({**base, "qtype": "ok", "ball": box})
+        if match:
+            base = {"clip": x["clip"], "match": match, "frame_index": x["frame_index"], "origin": "job"}
+            out += [{**base, "qtype": qtype, "ball": box} for qtype, box in _asks(x)]
+    return out
+
+
+def train_queries(verdicts: Iterable[dict]) -> list[dict]:
+    """Queries from training verdicts (``traindata.training_verdicts``); a clip that is not ``train`` is refused."""
+    out = []
+    for v in verdicts:
+        if splits.split_of_name(v["clip"]) != splits.TRAIN:
+            raise ValueError(f"{v['clip']} is not a train clip")
+        base = {"clip": v["clip"], "match": v["clip"].rsplit("_seg", 1)[0], "frame_index": v["frame_index"],
+                "origin": "train", "source": "query", "player": None}  # fmt: skip
+        out += [{**base, "qtype": qtype, "ball": box} for qtype, box in _asks(v)]
     return out
 
 
