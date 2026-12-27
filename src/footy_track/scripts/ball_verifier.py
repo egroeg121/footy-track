@@ -206,7 +206,7 @@ def main(argv: list[str] | None = None) -> None:  # noqa: PLR0915
         p.add_argument(flag, type=Path, required=True)
     p.add_argument("--root", type=Path, default=Path(ROOT))
     p.add_argument("--gt-dirs", nargs="+", default=GT_DIRS)
-    p.add_argument("--trials", type=int, default=60, help="Optuna trials per emission")
+    p.add_argument("--trials", type=int, default=60, help="Viterbi settings tried per emission")
     p.add_argument("--write-scored", action="store_true")
     p = add("score", cmd_score)
     p.add_argument("--model", type=Path, required=True)

@@ -1,7 +1,7 @@
 """CPU stage: choose the fusion features and the Viterbi weights, on TRAIN-side out-of-fold scores.
 
 Reads what ``train`` left (``cache/`` and ``oof/`` per clip, ``crops/`` for the labels). Every
-emission, the detector-confidence baseline included, gets the same Optuna search of the tracker
+emission, the detector-confidence baseline included, gets the same halving search of the tracker
 weights, so a gain is the emission's and not the tuning's.
 """
 
@@ -164,26 +164,52 @@ def evaluate(
     return out
 
 
+DEFAULTS = {
+    "emission_scale": 1.0, "emission_bias": 1.0, "gap_cost": 0.3, "move_weight": 3.0,
+    "speed_px": 40.0, "enter_cost": 4.0, "jump_cost": 8.0,
+}  # fmt: skip
+
+
 def search(clips: dict, windows: list, start: dict, trials: int) -> tuple[dict, dict]:
-    """Optuna (TPE) over the Viterbi weights; ``start`` is always tried first."""
-    import optuna  # noqa: PLC0415
+    """Successive halving of random Viterbi weights, then small moves about the best two.
 
-    optuna.logging.set_verbosity(optuna.logging.WARNING)
+    Rung 0 scores ``trials`` settings (the defaults among them) on every third window, the
+    best sixth is scored on all of them."""
+    rng = np.random.default_rng(0)
 
-    def objective(trial):
-        params = dict(start)
-        for name, (lo, hi) in SPACE.items():
-            params[name] = trial.suggest_float(name, lo, hi)
-        return evaluate(clips, windows, "viterbi", params)["score"]
+    def draw() -> dict:
+        out = {}
+        for k, (lo, hi) in SPACE.items():
+            if lo > 0:  # positive weights: search the ratio
+                out[k] = float(np.exp(rng.uniform(np.log(lo), np.log(hi))))
+            else:
+                out[k] = float(rng.uniform(lo, hi))
+        return out
 
-    study = optuna.create_study(
-        direction="maximize", sampler=optuna.samplers.TPESampler(seed=0)
-    )
-    defaults = {"emission_scale": 1.0, "emission_bias": 1.0, "gap_cost": 0.3, "move_weight": 3.0,
-                "speed_px": 40.0, "enter_cost": 4.0, "jump_cost": 8.0}  # fmt: skip
-    study.enqueue_trial({**defaults, **{k: v for k, v in start.items() if k in SPACE}})
-    study.optimize(objective, n_trials=trials)
-    best = {**start, **study.best_params}
+    def near(params: dict) -> dict:
+        out = {}
+        for k, (lo, hi) in SPACE.items():
+            v = (
+                params[k] * np.exp(rng.normal(0, 0.25))
+                if lo > 0
+                else params[k] + rng.normal(0, 0.4)
+            )
+            out[k] = float(np.clip(v, lo, hi))
+        return out
+
+    def best_of(settings: list[dict], subset: list, n: int) -> list[dict]:
+        scored = [
+            (evaluate(clips, subset, "viterbi", {**start, **p})["score"], i)
+            for i, p in enumerate(settings)
+        ]
+        scored.sort(key=lambda t: (-t[0], t[1]))
+        return [settings[i] for _, i in scored[:n]]
+
+    first = [DEFAULTS] + [draw() for _ in range(trials - 1)]
+    keep = best_of(first, windows[::3], max(2, trials // 6))
+    keep = best_of([DEFAULTS, *keep], windows, 2)
+    moves = [near(p) for p in keep for _ in range(max(2, trials // 10))]
+    best = {**start, **best_of([*keep, *moves], windows, 1)[0]}
     return best, evaluate(clips, windows, "viterbi", best)
 
 
