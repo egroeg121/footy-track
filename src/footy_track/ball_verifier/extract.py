@@ -117,6 +117,9 @@ def extract(
         done = out / "crops" / f"{clip}.npz"
         if done.exists():
             continue
+        if not (clip_dir / f"{clip}.mp4").exists():
+            print(f"no video yet for {clip}, skipped (run again)", flush=True)
+            continue
         frames = read_frames(clip_dir / f"{clip}.mp4", wanted_frames(entry))
         fh, fw = next(iter(frames.values())).shape[:2]
         keep = {

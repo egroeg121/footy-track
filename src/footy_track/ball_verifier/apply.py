@@ -10,8 +10,8 @@ import torch
 
 from footy_track.ball_eval.detection_replay import CandidateCache
 from footy_track.ball_verifier.features import clip_features
-from footy_track.ball_verifier.model import Net, logits
-from footy_track.ball_verifier.video import OFFSETS, camera_steps, read_frames, stack
+from footy_track.ball_verifier.model import Config, Net, logits
+from footy_track.ball_verifier.video import camera_steps, read_frames, stack
 
 
 class Verifier:
@@ -22,7 +22,8 @@ class Verifier:
 
         self.device = device or ("cuda:0" if torch.cuda.is_available() else "cpu")
         self.variant = variant
-        self.net = Net().to(self.device)
+        self.cfg = Config.load(model_dir / "config.json")
+        self.net = Net(self.cfg).to(self.device)
         state = torch.load(
             model_dir / "full.pt", map_location=self.device, weights_only=True
         )
@@ -32,7 +33,8 @@ class Verifier:
 
     def score(self, cache: CandidateCache, video: Path) -> CandidateCache:
         """``cache`` with ``p_ball`` set on every candidate. Frame indices are those of ``video``."""
-        pad = max(OFFSETS)
+        cfg = self.cfg
+        pad = max(abs(o) for o in cfg.offsets)
         with_context = {
             g for f, _ in cache.frames for g in range(max(0, f - pad), f + pad + 1)
         }
@@ -53,11 +55,20 @@ class Verifier:
                 continue
             crops = np.stack(
                 [
-                    stack(frames, steps, f, c.center[0] * fw, c.center[1] * fh)
+                    stack(
+                        frames,
+                        steps,
+                        f,
+                        c.center[0] * fw,
+                        c.center[1] * fh,
+                        offsets=cfg.offsets,
+                        size=cfg.crop,
+                        align=cfg.align,
+                    )
                     for c in cs
                 ]
             )
-            z = logits([self.net], crops, self.device)
+            z = logits([self.net], crops, cfg.crop, self.device)
             if self.variant == "cnn":
                 p = 1 / (1 + np.exp(-z))
             else:

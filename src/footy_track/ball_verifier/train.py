@@ -10,7 +10,7 @@ from __future__ import annotations
 import hashlib
 import json
 import time
-from dataclasses import replace
+from dataclasses import asdict, replace
 from pathlib import Path
 
 import numpy as np
@@ -20,8 +20,8 @@ from footy_track.ball_eval.detection_replay import read_cache, write_cache
 from footy_track.ball_verifier.data import match_group
 from footy_track.ball_verifier.extract import load_steps, wanted_frames
 from footy_track.ball_verifier.features import NAMES, clip_features
-from footy_track.ball_verifier.model import INPUT, Net, logits, to_input
-from footy_track.ball_verifier.video import CROP, read_frames, stack
+from footy_track.ball_verifier.model import Config, Net, logits, to_input
+from footy_track.ball_verifier.video import read_frames, stack
 
 N_FOLDS = 4
 
@@ -40,12 +40,15 @@ def folds(manifest: dict, sizes: dict[str, int]) -> dict[str, int]:
     return out
 
 
-def augment(x: torch.Tensor) -> torch.Tensor:
-    """``x``: ``(n, frames, CROP, CROP, 3)`` uint8 on the device -> model input."""
+def augment(x: torch.Tensor, size: int) -> torch.Tensor:
+    """``x``: ``(n, frames, s, s, 3)`` uint8 on the device, ``s >= size`` -> model input."""
     n = len(x)
     dev = x.device
-    dx, dy = torch.randint(0, CROP - INPUT + 1, (2,)).tolist()
-    x = x[:, :, dy : dy + INPUT, dx : dx + INPUT]
+    # jitter of up to 8 px about the candidate
+    slack = x.shape[2] - size
+    lo = max(0, slack // 2 - 8)
+    dx, dy = torch.randint(lo, slack - lo + 1, (2,)).tolist()
+    x = x[:, :, dy : dy + size, dx : dx + size]
     if torch.rand(1) < 0.5:
         x = x.flip(1)  # time reversal: the same ball, the other way
     z = to_input(x)
@@ -59,18 +62,23 @@ def augment(x: torch.Tensor) -> torch.Tensor:
     return z
 
 
-def fit(x: np.ndarray, y: np.ndarray, epochs: int, device: str, seed: int = 0) -> Net:
+def fit(x: np.ndarray, y: np.ndarray, cfg: Config, device: str, seed: int = 0) -> Net:
     torch.manual_seed(seed)
-    net = Net(pretrained=True).to(device)
+    net = Net(cfg, pretrained=True).to(device)
+    epochs = cfg.epochs
     data = torch.from_numpy(x)
     target = torch.from_numpy(y.astype(np.float32))
     n_pos = float(y.sum())
-    weight = torch.tensor(min((len(y) - n_pos) / max(n_pos, 1), 3.0), device=device)
+    weight = torch.tensor(
+        min((len(y) - n_pos) / max(n_pos, 1), cfg.pos_weight), device=device
+    )
     loss_fn = torch.nn.BCEWithLogitsLoss(pos_weight=weight)
-    opt = torch.optim.AdamW(net.parameters(), lr=3e-4, weight_decay=0.05)
+    opt = torch.optim.AdamW(
+        net.parameters(), lr=cfg.lr / 2, weight_decay=cfg.weight_decay
+    )
     batch = 128
     steps = epochs * (len(y) // batch)
-    sched = torch.optim.lr_scheduler.OneCycleLR(opt, 6e-4, total_steps=steps)
+    sched = torch.optim.lr_scheduler.OneCycleLR(opt, cfg.lr, total_steps=steps)
     scaler = torch.amp.GradScaler(enabled=device != "cpu")
     net.train()
     for ep in range(epochs):
@@ -78,7 +86,7 @@ def fit(x: np.ndarray, y: np.ndarray, epochs: int, device: str, seed: int = 0) -
         total = 0.0
         for i in range(len(y) // batch):
             j = perm[i * batch : (i + 1) * batch]
-            xb = augment(data[j].to(device))
+            xb = augment(data[j].to(device), cfg.crop)
             with torch.autocast(
                 device_type=device.split(":")[0], enabled=device != "cpu"
             ):
@@ -97,7 +105,7 @@ def fit(x: np.ndarray, y: np.ndarray, epochs: int, device: str, seed: int = 0) -
 
 
 def score_clip(
-    nets, entry: dict, cache, steps, video: Path, device: str
+    nets, cfg: Config, entry: dict, cache, steps, video: Path, device: str
 ) -> dict[int, np.ndarray]:
     """CNN logit of every candidate of the clip."""
     frames = read_frames(video, wanted_frames(entry))
@@ -107,9 +115,22 @@ def score_clip(
         h, w = frames[f].shape[:2]
         for i, c in enumerate(cs):
             keys.append((f, i))
-            crops.append(stack(frames, steps, f, c.center[0] * w, c.center[1] * h))
+            crops.append(
+                stack(
+                    frames,
+                    steps,
+                    f,
+                    c.center[0] * w,
+                    c.center[1] * h,
+                    offsets=cfg.offsets,
+                    size=cfg.crop,
+                    align=cfg.align,
+                )
+            )
     if crops:
-        for (f, i), z in zip(keys, logits(nets, np.stack(crops), device), strict=True):
+        for (f, i), z in zip(
+            keys, logits(nets, np.stack(crops), cfg.crop, device), strict=True
+        ):
             out[f][i] = z
     return out
 
@@ -152,7 +173,7 @@ def load_extra(extra: Path | None):
 
 
 def cross_fit(
-    manifest, clip_dir, work, model_dir, labelled, extra, fold_of, epochs, device
+    manifest, clip_dir, work, model_dir, labelled, extra, fold_of, cfg, device
 ):
     """Fold nets and the final net; returns the held-back CNN logits and features of every clip."""
     x, y, _, names = labelled
@@ -167,7 +188,7 @@ def cross_fit(
             ex, ey, egroup = extra
             keep = np.array([fold_of.get(g) != k or k is None for g in egroup])
             tx, ty = np.concatenate([tx, ex[keep]]), np.concatenate([ty, ey[keep]])
-        return fit(tx, ty, epochs, device, seed)
+        return fit(tx, ty, cfg, device, seed)
 
     t0 = time.time()
     raw, feats = {}, {}
@@ -179,7 +200,7 @@ def cross_fit(
                 cache = read_cache(work / "cache" / f"{clip}.jsonl")
                 steps = load_steps(work / "steps" / f"{clip}.npz")
                 raw[clip] = score_clip(
-                    [net], e, cache, steps, clip_dir / f"{clip}.mp4", device
+                    [net], cfg, e, cache, steps, clip_dir / f"{clip}.mp4", device
                 )
                 feats[clip] = clip_features(cache, steps)
         print(f"fold {k} done t={time.time() - t0:.0f}s", flush=True)
@@ -224,7 +245,7 @@ def run(
     clip_dir: Path,
     work: Path,
     model_dir: Path,
-    epochs: int,
+    cfg: Config,
     device: str,
     extra: Path | None = None,
 ):
@@ -241,8 +262,9 @@ def run(
     print(f"crops {len(y)} pos {int(y.sum())} folds {sizes}", flush=True)
     pseudo = load_extra(extra)
     model_dir.mkdir(parents=True, exist_ok=True)
+    cfg.save(model_dir)
     raw, feats = cross_fit(
-        manifest, clip_dir, work, model_dir, labelled, pseudo, fold_of, epochs, device
+        manifest, clip_dir, work, model_dir, labelled, pseudo, fold_of, cfg, device
     )
 
     # fusion table: the labelled candidates the detector really produced
@@ -278,7 +300,7 @@ def run(
     report = {
         "n": int(len(target)),
         "pos": int(target.sum()),
-        "epochs": epochs,
+        "config": asdict(cfg),
         "extra_crops": 0 if pseudo is None else int(len(pseudo[1])),
         "detector_conf": quality(table[:, 1]),
         "cnn": quality(table[:, 0]),

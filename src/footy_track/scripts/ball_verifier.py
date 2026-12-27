@@ -72,14 +72,20 @@ def cmd_autolabel(a) -> None:
 
 
 def cmd_train(a) -> None:
+    from dataclasses import replace  # noqa: PLC0415
+
+    from footy_track.ball_verifier.model import Config  # noqa: PLC0415
     from footy_track.ball_verifier.train import run  # noqa: PLC0415
 
+    cfg = Config.load(a.config) if a.config else Config()
+    if a.epochs:
+        cfg = replace(cfg, epochs=a.epochs)
     run(
         json.loads(a.manifest.read_text()),
         a.clips,
         a.work,
         a.model,
-        a.epochs,
+        cfg,
         a.device,
         a.extra,
     )
@@ -231,7 +237,10 @@ def main(argv: list[str] | None = None) -> None:
             p.add_argument("--imgsz", type=int, default=1280)
         else:
             p.add_argument("--model", type=Path, required=True)
-            p.add_argument("--epochs", type=int, default=12)
+            p.add_argument("--epochs", type=int)
+            p.add_argument(
+                "--config", type=Path, help="Config json, e.g. a sweep winner"
+            )
             p.add_argument(
                 "--extra",
                 type=Path,

@@ -108,16 +108,22 @@ def stack(
     t: int,
     x: float,
     y: float,
+    *,
+    offsets: tuple[int, ...] = OFFSETS,
+    size: int = CROP,
+    align: bool = True,
 ) -> np.ndarray:
-    """``(len(OFFSETS), CROP, CROP, 3)`` crops of the pitch spot at (x, y) of frame ``t``.
+    """``(len(offsets), size, size, 3)`` crops of the pitch spot at (x, y) of frame ``t``.
 
     A missing neighbour (cut, clip edge) repeats the centre crop."""
-    centre = crop_at(frames[t], x, y)
+    centre = crop_at(frames[t], x, y, size)
     out = []
-    for dt in OFFSETS:
+    for dt in offsets:
         m = transform(steps, t, dt) if dt else None
         if m is None or t + dt not in frames:
             out.append(centre)
-        else:
-            out.append(crop_at(frames[t + dt], *move(m, x, y)))
+        else:  # without alignment a cut still repeats the centre, so only motion differs
+            out.append(
+                crop_at(frames[t + dt], *(move(m, x, y) if align else (x, y)), size)
+            )
     return np.stack(out)
