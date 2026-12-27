@@ -203,6 +203,8 @@ DuckDB (open with `read_only=True`; see [Environment notes](development.md#envir
 - **Ball rows:** `vittrack` 857 (`reviewed=False`), `hand_label` reviewed 612, `roboflow_v3` 235, `yolo` 6, `ball` 1.
 - **Why it is stale:** `vittrack` boxes are stored `reviewed=False` because the `human_checked` ingest fix post-dates both copies. It also lacks the September corrections, six GT files and Roboflow v11 (only v3).
 
+**Embeddings** (since 2026-12-27): appearance vectors are immutable Parquet parts in `feature_store/embeddings/` beside the DuckDB file, seen through the view `embedding` (`feature_store/embeddings.py`). One row per (clip, frame, object box, kind, model, version), so nothing is computed twice; `EmbeddingStore.load(..., splits_wanted=["train"])` asks the split authority again before anything is used as a training candidate. Written by `scripts/ball_similar_scenes.py` (DINOv2-small; kinds `ball`, `context`, `patch`, `player`, `frame`).
+
 ## Footage
 
 | Game | Original | Codec, res, fps | Duration | Derived | Labels |
