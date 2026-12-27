@@ -9,7 +9,7 @@ Three kinds of :class:`Flag`:
     Out and back: the track leaves a place and returns to it almost at once.
 ``foot``
     The track stays at one player's foot for a long time *and* does not look like the ball (a shoe taken for it).
-    Position alone flags real dribbles too: the caller passes ``unlike_ball`` (``ball_eval/ball_colour.py``, needs
+    Position alone flags real dribbles too: the caller passes ``unlike_ball`` (``ball_eval/ball_look.py``, needs
     the video) to drop them. Without it every long run at a foot is flagged.
 
 Distances are in **player heights** (about 1.8 m), so thresholds do not depend on resolution or zoom. Speeds are per
