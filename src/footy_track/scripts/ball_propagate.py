@@ -35,6 +35,7 @@ CLIP_DIRS = ("ball_train/clips", "eval_clips_kf10", "ballcheck_clips_kf10", "cli
 REACH_S = 4.0
 RUN_ID = "ball_auto_prop_v1"
 AUDIT_DATASET = "ball_auto_audit"
+SAM2_REPO = "facebook/sam2.1-hiera-small"
 
 
 def resolver(root: Path) -> ClipResolver:
@@ -94,6 +95,12 @@ def cmd_plan(args) -> None:
             os.link(os.path.realpath(src), dst)  # same disk: no extra space
         except OSError:
             shutil.copy(src, dst)
+    from huggingface_hub import snapshot_download  # noqa: PLC0415
+
+    model = Path(snapshot_download(SAM2_REPO, allow_patterns=["*.json", "model.safetensors"]))
+    (args.stage / "sam2").mkdir()
+    for f in model.iterdir():
+        shutil.copy(f.resolve(), args.stage / "sam2" / f.name)  # the job runs without network or the HF cache
     (args.stage / "plan.json").write_text(json.dumps({"clips": clips}))
     n = sum(len(c["anchors"]) for c in clips)
     visits = sum(len(a["fwd"]) + len(a["bwd"]) for c in clips for a in c["anchors"])
@@ -103,7 +110,7 @@ def cmd_plan(args) -> None:
 def cmd_track(args) -> None:
     from footy_track.ball_mining import propagate_track  # noqa: PLC0415 (GPU only)
 
-    propagate_track.run(args.stage, args.out, time_limit_s=args.time_limit)
+    propagate_track.run(args.stage, args.out, time_limit_s=args.time_limit, device=args.device)
 
 
 def cmd_labels(args) -> None:
@@ -306,6 +313,7 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--stage", type=Path, required=True)
     p.add_argument("--out", type=Path, required=True)
     p.add_argument("--time-limit", type=float, default=0, help="stop between clips after this many seconds")
+    p.add_argument("--device", default="cuda")
     p = add("labels", cmd_labels)
     p.add_argument("--raw", type=Path, nargs="+", required=True)
     p.add_argument("--out", type=Path, default=LABELS_DIR)

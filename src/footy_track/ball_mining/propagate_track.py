@@ -1,19 +1,15 @@
 """GPU half of ball propagation: decode, RT-DETR candidates, camera motion, linking and SAM2.1 (T-75).
 
-Reads a stage directory (``plan.json`` + ``videos/`` + ``weights.pt``, written by ``ball_propagate plan``) and writes
-one ``<clip>.json.gz`` of raw tracks per clip; acceptance is applied later on the CPU. Finished clips are skipped.
-SAM2 comes from the environment in ``$FOOTY_SAM2_HOME`` (default ``~/sam2-exp``: ``.venv`` and ``ckpt``). The crop
-driver (frames injected one at a time into the video predictor) is from ``exp/sam2-bidir-ball``.
+Reads a stage directory (``plan.json``, ``videos/``, ``weights.pt``, ``sam2/``, written by ``ball_propagate plan``)
+and writes one ``<clip>.json.gz`` of raw tracks per clip; acceptance is applied later on the CPU. Finished clips are
+skipped. The SAM2 method (a native 512 px crop that follows the ball) is the best variant of ``exp/sam2-bidir-ball``.
 """
 
 from __future__ import annotations
 
-import glob
 import gzip
 import json
-import os
 import subprocess
-import sys
 import time
 from pathlib import Path
 
@@ -22,10 +18,7 @@ import numpy as np
 
 from footy_track.ball_mining.propagate import HEIGHT, WIDTH, centre, link
 
-CROP, SAM_SIZE = 512, 1024
-MEAN = np.array([0.485, 0.456, 0.406], dtype=np.float32)
-STD = np.array([0.229, 0.224, 0.225], dtype=np.float32)
-SAM_CFG, SAM_CKPT = "configs/sam2.1/sam2.1_hiera_s.yaml", "sam2.1_hiera_small.pt"
+CROP = 512
 
 
 class Frames:
@@ -88,77 +81,69 @@ def motion(a: np.ndarray, b: np.ndarray) -> tuple[tuple[float, float], bool]:
 
 
 class Detector:
-    def __init__(self, weights: Path):
+    def __init__(self, weights: Path, device: str = "cuda"):
         from ultralytics import RTDETR  # noqa: PLC0415
 
         self.model = RTDETR(str(weights))
+        self.device = device
         self.ball = [i for i, n in self.model.names.items() if "ball" in n]
 
     def __call__(self, frames: Frames, wanted: list[int], batch: int = 8) -> dict[int, list]:
         out = {}
         for i in range(0, len(wanted), batch):
             fs = wanted[i : i + batch]
-            res = self.model.predict([frames[f] for f in fs], imgsz=1280, conf=0.1, half=True, classes=self.ball,
-                                     verbose=False)  # fmt: skip
+            res = self.model.predict([frames[f] for f in fs], imgsz=1280, conf=0.1, half=self.device == "cuda",
+                                     device=self.device, classes=self.ball, verbose=False)  # fmt: skip
             for f, r in zip(fs, res, strict=True):
                 out[f] = [[x1, y1, x2 - x1, y2 - y1, c] for x1, y1, x2, y2, c, _ in r.boxes.data.cpu().tolist()]
         return out
 
 
 class Sam2:
-    def __init__(self):
-        home = Path(os.environ.get("FOOTY_SAM2_HOME", Path.home() / "sam2-exp"))
-        sys.path.extend(glob.glob(str(home / ".venv/lib/python3*/site-packages")))  # after ours: our torch wins
-        import sam2.sam2_video_predictor as svp  # noqa: PLC0415
+    """SAM2.1 small through ``transformers``, streamed one crop at a time so the crop can follow the ball."""
+
+    def __init__(self, model_dir: Path, device: str = "cuda"):
         import torch  # noqa: PLC0415
-        from sam2.build_sam import build_sam2_video_predictor  # noqa: PLC0415
+        from transformers import Sam2VideoModel, Sam2VideoProcessor  # noqa: PLC0415
 
-        self.torch = torch
-        self.pred = build_sam2_video_predictor(SAM_CFG, str(home / "ckpt" / SAM_CKPT), device="cuda")
-        self.holder: dict = {}
+        self.torch, self.device = torch, device
+        self.dtype = torch.float16 if device == "cuda" else torch.float32
+        self.processor = Sam2VideoProcessor.from_pretrained(model_dir)
+        self.model = Sam2VideoModel.from_pretrained(model_dir).to(device).eval()
 
-        def _load(**kw):
-            return self.holder["images"], CROP, CROP
-
-        svp.load_video_frames = _load
-        self.buf = torch.zeros(256, 3, SAM_SIZE, SAM_SIZE, dtype=torch.float32)
-
-    def _input(self, frame: np.ndarray, centre_xy) -> tuple[object, int, int]:
+    def _crop(self, frame: np.ndarray, centre_xy) -> tuple[np.ndarray, int, int]:
         x0 = int(min(max(round(centre_xy[0] - CROP / 2), 0), WIDTH - CROP))
         y0 = int(min(max(round(centre_xy[1] - CROP / 2), 0), HEIGHT - CROP))
-        rgb = cv2.cvtColor(frame[y0 : y0 + CROP, x0 : x0 + CROP], cv2.COLOR_BGR2RGB)
-        rgb = cv2.resize(rgb, (SAM_SIZE, SAM_SIZE), interpolation=cv2.INTER_LINEAR)
-        a = (rgb.astype(np.float32) / 255.0 - MEAN) / STD
-        return self.torch.from_numpy(a.transpose(2, 0, 1).copy()), x0, y0
+        return cv2.cvtColor(frame[y0 : y0 + CROP, x0 : x0 + CROP], cv2.COLOR_BGR2RGB), x0, y0
 
     def track(self, frames: Frames, anchor: int, box: list[float], walk: list[int]) -> dict[int, list | None]:
-        """``{frame: [cx, cy, mask area] | None}`` along ``walk`` (ordered away from the anchor, either direction)."""
+        """``{frame: [cx, cy, mask area] | None}`` along ``walk`` (ordered away from the anchor, either direction;
+        the frames are handed to the model as a video in that order)."""
         torch = self.torch
-        seq = [anchor, *walk][: len(self.buf)]
-        imgs = self.buf[: len(seq)]
-        origin, centre_xy = {}, centre(box)
-        imgs[0], *origin[0] = self._input(frames[anchor], centre_xy)
+        centre_xy = centre(box)
         out: dict[int, list | None] = {}
-        with torch.inference_mode(), torch.autocast("cuda", dtype=torch.float16):
-            self.holder["images"] = imgs
-            st = self.pred.init_state("<injected>", offload_video_to_cpu=True)
-            x0, y0 = origin[0]
-            self.pred.add_new_points_or_box(
-                st, frame_idx=0, obj_id=1,
-                box=np.array([box[0] - x0, box[1] - y0, box[0] + box[2] - x0, box[1] + box[3] - y0], np.float32))  # fmt: skip
-            for i, _ids, masks in self.pred.propagate_in_video(st, start_frame_idx=0):
-                ox, oy = origin[i]
-                nz = (masks[0, 0] > 0).nonzero()
-                if i:
-                    if nz.shape[0]:
-                        cy, cx = (float(v) + 0.5 for v in nz.float().median(0).values)
-                        centre_xy = (cx + ox, cy + oy)
-                        out[seq[i]] = [centre_xy[0], centre_xy[1], int(nz.shape[0])]
-                    else:
-                        out[seq[i]] = None
-                if i + 1 < len(seq):
-                    imgs[i + 1], *origin[i + 1] = self._input(frames[seq[i + 1]], centre_xy)
-            self.pred.reset_state(st)
+        with torch.inference_mode(), torch.autocast(self.device, dtype=self.dtype, enabled=self.device == "cuda"):
+            session = self.processor.init_video_session(inference_device=self.device)
+            for i, f in enumerate([anchor, *walk]):
+                crop, x0, y0 = self._crop(frames[f], centre_xy)
+                inputs = self.processor(images=crop, return_tensors="pt").to(self.device)
+                if i == 0:
+                    prompt = [box[0] - x0, box[1] - y0, box[0] + box[2] - x0, box[1] + box[3] - y0]
+                    self.processor.add_inputs_to_inference_session(
+                        inference_session=session, frame_idx=0, obj_ids=1, input_boxes=[[prompt]],
+                        original_size=(CROP, CROP))  # fmt: skip
+                res = self.model(inference_session=session, frame=inputs.pixel_values[0])
+                if i == 0:
+                    continue
+                mask = self.processor.post_process_masks([res.pred_masks], original_sizes=[[CROP, CROP]],
+                                                         binarize=True)[0]  # fmt: skip
+                nz = mask.reshape(CROP, CROP).nonzero()
+                if nz.shape[0]:
+                    cy, cx = (float(v) + 0.5 for v in nz.float().median(0).values)
+                    centre_xy = (cx + x0, cy + y0)
+                    out[f] = [centre_xy[0], centre_xy[1], int(nz.shape[0])]
+                else:
+                    out[f] = None
         return out
 
 
@@ -191,10 +176,10 @@ def track_clip(clip: dict, video: Path, det: Detector, sam: Sam2) -> dict:
     return {"clip": clip["clip"], "stem": clip["stem"], "fps": clip["fps"], "match": clip["match"], "tracks": tracks}
 
 
-def run(stage: Path, out: Path, *, time_limit_s: float = 0) -> None:
+def run(stage: Path, out: Path, *, time_limit_s: float = 0, device: str = "cuda") -> None:
     plan = json.loads((stage / "plan.json").read_text())
     out.mkdir(parents=True, exist_ok=True)
-    det, sam = Detector(stage / "weights.pt"), Sam2()
+    det, sam = Detector(stage / "weights.pt", device), Sam2(stage / "sam2", device)
     start = time.monotonic()
     for n, clip in enumerate(plan["clips"], 1):
         dst = out / f"{clip['clip']}.json.gz"
