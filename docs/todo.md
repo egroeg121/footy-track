@@ -28,7 +28,7 @@ Done for each cycle:
 - [ ] **T-70** (P1, M) `ball_bench`: one command that scores detector + tracker on the panel. Status: in review on `feat/ball-bench` (command, metric and baselines in `docs/ball-bench.md`).
 - [ ] **T-71** (P1, L) Ball-only detector retrained on every train-split ball label plus auto-labels from train-match video. Status: in progress.
 - [ ] **T-72** (P1, L) Multi-frame candidate verifier: a small model reads a stack of crops around each candidate over neighbouring frames. Status: in progress.
-- [ ] **T-73** (P1, M) Offline tracker: camera-motion compensation, velocity, candidate features in the path score. Depends on T-70. Status: open.
+- [ ] **T-73** (P1, M) Offline tracker: camera-motion compensation, velocity, candidate features in the path score. Depends on T-70. Status: in review on `feat/ball-tracker`: `consensus` (vote of the three trackers) scores F1@10 .798 dev / .835 confirm against .755 / .829 for `online`; camera motion, velocity and candidate features did not earn their place (`docs/ball-bench.md`). Default unchanged. Open: score on whole matches with `ball_tracker_compare` (flags, coverage) before making it the default; the vote jumps more than `online` (10.6 against 7.1 a minute on dev windows); a candidate scorer learned on train-split caches instead of hand-set terms.
 
 ## Ball mining (main goal from 2026-12-26)
 

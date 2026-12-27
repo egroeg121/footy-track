@@ -108,7 +108,7 @@ def test_ball_gap_is_interpolated_and_stray_ignored(video, tmp_path):
     assert stray["source"] == "detected" and stray["center"]["x"] < 0.8
 
 
-@pytest.mark.parametrize("kind", ["bidirectional", "viterbi"])
+@pytest.mark.parametrize("kind", ["bidirectional", "viterbi", "consensus"])
 def test_offline_ball_trackers_write_the_same_format(video, tmp_path, kind):
     out = tmp_path / "out"
     summary = run_inference(
