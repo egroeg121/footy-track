@@ -29,6 +29,7 @@ Done for each cycle:
 - [ ] **T-71** (P1, L) Ball-only detector retrained on every train-split ball label plus auto-labels from train-match video. Status: in progress.
 - [ ] **T-72** (P1, L) Multi-frame candidate verifier: a small model reads a stack of crops around each candidate over neighbouring frames. Status: in progress.
 - [ ] **T-73** (P1, M) Offline tracker: camera-motion compensation, velocity, candidate features in the path score. Depends on T-70. Status: open.
+- [ ] **T-74** (P1, M) Sweeps: model size, resolution and training hyperparameters (in T-71 and T-72), and tracker parameters on cached detections once T-70 lands. Select on train-side data or the dev half, never the confirm half; record every run. Status: open.
 
 ## Ball mining (main goal from 2026-12-26)
 
