@@ -118,10 +118,14 @@ def labelled_crops(entry: dict, cache: CandidateCache, frames, steps):
 def save_crops(path: Path, aligned, raw, y, where) -> None:
     empty = np.zeros((0, len(SUPERSET), CROP, CROP, 3), np.uint8)
     tmp = path.with_suffix(".tmp.npz")
+    stacked = []
+    for crops in (aligned, raw):  # free each list once stacked: they are large
+        stacked.append(np.stack(crops) if crops else empty)
+        crops.clear()
     np.savez(
         tmp,
-        x=np.stack(aligned) if aligned else empty,
-        x_raw=np.stack(raw) if raw else empty,
+        x=stacked[0],
+        x_raw=stacked[1],
         y=np.array(y, np.int8),
         where=np.array(where, np.int32).reshape(-1, 2),
     )
@@ -135,7 +139,7 @@ def extract_clip(model, entry: dict, video: Path, imgsz: int, device: str, meta:
     size = None
     labelled = sorted(entry["frames"], key=int)
     learned = set(labelled[:: 2 if len(labelled) >= LONG_CLIP else 1])
-    for group, frames in windows(video, core, max(SUPERSET)):
+    for group, frames in windows(video, core, max(SUPERSET), size=64):
         if not group:
             continue
         size = frames[group[0]].shape[1::-1]
