@@ -16,7 +16,8 @@ See ``docs/ball-tracking-eval.md`` for the metric definitions and the GT rules.
 Cache format (JSONL): the first line is ``{"meta": {...}}`` (clip, frame size, fps,
 weights, imgsz, detect_conf); then one row per processed frame
 ``{"f": frame_index, "c": [[x, y, w, h, conf], ...]}`` with normalised top-left
-boxes, ``c`` empty when the detector found no ball.
+boxes, ``c`` empty when the detector found no ball. A sixth value, when present,
+is a verifier's ``p_ball`` (``ball_verifier``).
 
 Ground truth. A ball mark is a sidecar row whose first tag is ``in_play_ball`` or
 ``out_of_play_ball``. Only ``labeller`` (human-placed) marks are GT. Marks that a
@@ -76,6 +77,7 @@ def write_cache(path: Path, cache: CandidateCache) -> None:
             rows = [
                 [round(c.x, 5), round(c.y, 5), round(c.w, 5), round(c.h, 5)]
                 + [round(c.confidence, 4)]
+                + ([] if c.p_ball is None else [round(c.p_ball, 5)])
                 for c in cands
             ]
             fh.write(json.dumps({"f": f, "c": rows}) + "\n")

@@ -55,6 +55,7 @@ class BallCandidate:
     w: float
     h: float
     confidence: float
+    p_ball: float | None = None  # a verifier's P(this is the ball), if one scored it
 
     @property
     def center(self) -> tuple[float, float]:

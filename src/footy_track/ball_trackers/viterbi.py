@@ -12,7 +12,9 @@ score is the sum of
 * an emission per chosen candidate: ``emission_scale`` times the log-odds that the
   candidate is the ball, read off the Ball Check precision bands (0.04 at
   0.1-0.2, 0.42 at 0.5-0.6, 0.79 at 0.6-0.7, 0.96 at 0.7-0.8, ~1 above)
-  interpolated in log-odds, plus ``emission_bias``. A candidate under
+  interpolated in log-odds, plus ``emission_bias``. A candidate that carries
+  ``p_ball`` (the multi-frame verifier, ``ball_verifier``) uses its log-odds
+  instead of the confidence bands. A candidate under
   ``top_y`` (the stands, normalised y) loses ``top_penalty`` more.
   With ``foot_penalty`` set and the players of the clip given (:meth:`~ViterbiBallTracker.set_players`), a
   candidate where a shoe is (at a player's foot and inside their box) loses that much too, so a path that *stays*
@@ -60,6 +62,11 @@ _BAND_LOGIT = np.array([math.log(p / (1 - p)) for _, p in _BANDS])
 def confidence_logodds(conf: np.ndarray | float) -> np.ndarray | float:
     """Log-odds that a candidate of this confidence is the ball (band interpolation)."""
     return np.interp(conf, _BAND_X, _BAND_LOGIT)
+
+
+def _rank(c: BallCandidate) -> tuple[float, float]:
+    """Best first: by the verifier's probability where there is one, else confidence."""
+    return (-(c.p_ball if c.p_ball is not None else 0.0), -c.confidence)
 
 
 # Hard emission of a human anchor node: far above any soft score so the path
@@ -169,16 +176,18 @@ class ViterbiBallTracker:
         kept = []
         for _, cands in self._frames:
             good = [c for c in cands if c.confidence >= p["min_conf"]]
-            good.sort(key=lambda c: -c.confidence)
+            good.sort(key=_rank)
             kept.append(good[: p["top_k"]])
         return kept
 
     def _emission(self, c: BallCandidate, players: Iterable = ()) -> float:
         p = self._p
-        e = (
-            p["emission_scale"] * float(confidence_logodds(c.confidence))
-            + p["emission_bias"]
-        )
+        if c.p_ball is None:
+            odds = float(confidence_logodds(c.confidence))
+        else:
+            q = min(max(c.p_ball, 1e-4), 1 - 1e-4)
+            odds = math.log(q / (1 - q))
+        e = p["emission_scale"] * odds + p["emission_bias"]
         if c.center[1] < p["top_y"]:
             e -= p["top_penalty"]
         if p["foot_penalty"] and shoe_like(c.center, players):
@@ -299,7 +308,7 @@ class ViterbiBallTracker:
                     )
                     > d.radius_px
                 ]
-            good.sort(key=lambda c: -c.confidence)
+            good.sort(key=_rank)
             cands.append(good[: p["top_k"]])
         return cands
 
