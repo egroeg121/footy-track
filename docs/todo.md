@@ -26,7 +26,7 @@ Done for each cycle:
 4. A winner is reviewed by a fresh agent, merged and running in inference.
 
 - [ ] **T-70** (P1, M) `ball_bench`: one command that scores detector + tracker on the panel. Status: in progress.
-- [ ] **T-71** (P1, L) Ball-only detector retrained on every train-split ball label plus auto-labels from train-match video. Status: in progress.
+- [ ] **T-71** (P1, L) Ball-only detector retrained on every train-split ball label plus auto-labels from train-match video. Status: in progress on branch `feat/ball-train2` ([Ball-only detector](ball-training.md)): data built and leakage-guarded, model-size sweep partly run (first candidate YOLOv8s-P2, 4 epochs, matches production on unbiased validation frames). Left: rest of rung 1, settings rung, long run, `ball_bench` score, review. Includes model-size and setting sweeps (asked by George 2026-12-27).
 - [ ] **T-72** (P1, L) Multi-frame candidate verifier: a small model reads a stack of crops around each candidate over neighbouring frames. Status: in progress.
 - [ ] **T-73** (P1, M) Offline tracker: camera-motion compensation, velocity, candidate features in the path score. Depends on T-70. Status: open.
 

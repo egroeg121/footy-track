@@ -193,7 +193,7 @@ def cmd_tiles(args) -> None:
 
 #: Settings every run shares; a config's ``args`` override them.
 TRAIN_ARGS = {"imgsz": tiles.TILE, "seed": 0, "cos_lr": True, "scale": 0.35, "degrees": 5.0, "translate": 0.1,
-              "mosaic": 0.5, "close_mosaic": 2, "fliplr": 0.5, "single_cls": True, "plots": False, "workers": 2}
+              "mosaic": 0.5, "close_mosaic": 2, "fliplr": 0.5, "plots": False, "workers": 2}
 
 
 def _model(spec: str, load: str | None = None):
@@ -208,6 +208,19 @@ def _free_gpu() -> None:
 
     gc.collect()
     torch.cuda.empty_cache()
+
+
+def _name_ball(weights: Path) -> None:
+    """Make the checkpoint's one class ``in_play_ball``: ``single_cls`` training calls it ``item``, which inference
+    and ``ball_bench`` do not recognise."""
+    import torch  # noqa: PLC0415 (torch: only for train and eval)
+
+    ckpt = torch.load(weights, map_location="cpu", weights_only=False)
+    models = [m for m in (ckpt.get("model"), ckpt.get("ema")) if m is not None]
+    if any(m.names != {0: CLASS} for m in models):
+        for m in models:
+            m.names = {0: CLASS}
+        torch.save(ckpt, weights)
 
 
 def train_one(config: dict, data: Path, project: Path) -> Path:
@@ -233,6 +246,7 @@ def train_one(config: dict, data: Path, project: Path) -> Path:
                 _free_gpu()
                 print(f"{config['name']}: out of GPU memory, retrying at batch {args['batch']}", flush=True)
         done.write_text(f"{time.time() - start:.0f} {args.get('batch')}")
+    _name_ball(run / "weights" / "best.pt")
     return run / "weights" / "best.pt"
 
 
@@ -240,6 +254,11 @@ def cmd_train(args) -> None:
     config = {"name": args.name, "model": args.model,
               "args": {"epochs": args.epochs, "batch": args.batch, "patience": args.patience}}
     print(train_one(config, args.data, args.project))
+
+
+def cmd_name(args) -> None:
+    for weights in args.weights:
+        _name_ball(weights)
 
 
 def cmd_sweep(args) -> None:
@@ -346,6 +365,8 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--epochs", type=int, default=30)
     p.add_argument("--batch", type=int, default=12)
     p.add_argument("--patience", type=int, default=12)
+    p = sub.add_parser("name", help="rename the one class of trained weights to in_play_ball")
+    p.add_argument("--weights", type=Path, action="append", required=True)
     p = sub.add_parser("sweep")
     p.add_argument("--configs", type=Path, required=True)
     p.add_argument("--data", type=Path, required=True)
@@ -359,7 +380,7 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--role", default=VAL, choices=(TRAIN, VAL))
     p.add_argument("--json", type=Path)
     args = ap.parse_args(argv)
-    {"human": cmd_human, "external": cmd_external, "pseudo": cmd_pseudo, "tiles": cmd_tiles, "train": cmd_train, "sweep": cmd_sweep, "eval": cmd_eval}[args.cmd](args)
+    {"human": cmd_human, "external": cmd_external, "pseudo": cmd_pseudo, "tiles": cmd_tiles, "train": cmd_train, "sweep": cmd_sweep, "name": cmd_name, "eval": cmd_eval}[args.cmd](args)
 
 
 if __name__ == "__main__":

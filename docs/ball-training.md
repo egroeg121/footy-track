@@ -67,4 +67,29 @@ The validation `v11` frames include clips production was trained on, so compare 
 
 GPU limits found on 2026-12-27: the live inference web server holds 2.4 GB of the 8 GB, and a heavy job on the desktop has 6 GB of system memory. RT-DETR-L and YOLO11l at batch 4 ran out of GPU memory, and 4 dataloader workers ran over the system memory limit.
 
-To be filled in.
+### Rung 1, validation frames (10 px, best F1 threshold, inference at 1920)
+
+The `all` column is mostly `ball_v4` frames, some of which production was trained on. `hand-sampled` (112 full frames with a ball) is the unbiased column.
+
+| model | epochs, batch | train time | frames/s | hand-sampled F1 / P / R / any-candidate | all F1 |
+|---|---|---|---|---|---|
+| production RT-DETR-L (multi-class) | - | - | 7.6 | 0.670 / 0.810 / 0.571 / 0.696 | 0.912 |
+| `r1_yolov8s_p2` | 4, 5 | 27 min | 26.3 | 0.707 / 0.814 / 0.625 / 0.732 | 0.859 |
+
+Frames/s includes JPEG decode, measured while the inference server shared the GPU. On 112 frames the 0.04 difference is about 4 frames, so it is not yet established.
+
+Still queued on 2026-12-27: `r1_yolo11s`, `r1_yolo11m` (job `20261227-212004-1424`), `r1_yolo11l`, `r1_rtdetr_l_prod` (`20261227-212005-d032`). Results append to desktop `~/ball_train2/runs/rung1/results.jsonl`. To re-submit a rung (finished configs are skipped), from this checkout:
+
+```sh
+D=/home/george/ball_train2
+heavy --gpu --timeout 2h --env FOOTY_DATA=$D/data --env FOOTY_MATCH_SPLITS=$D/registers/match_splits.json \
+  --env FOOTY_CLIP_SPLITS=$D/registers/clip_splits.json --env PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True \
+  /home/george/code/jobs-cache/footy-venv/bin/python -m footy_track.scripts.ball_detector sweep \
+  --configs src/footy_track/ball_detector/sweeps/rung1a.json --data $D/tiles_v1/data.yaml --items $D/human_v1 --project $D/runs/rung1
+```
+
+The split registers in `~/ball_train2/registers` are copies of 2026-12-27; copy them again from `/mnt/storage/footy_data` before building new data.
+
+### Panel
+
+Not scored yet. A ball-only model has no player boxes, so in `ball_bench` any tracker feature that uses players needs them from the production detections.
