@@ -134,7 +134,7 @@ class EmbeddingStore:
             now = {c: splits.split_of_name(c) for c in {r["clip"] for r in rows}}
             keep = [i for i, r in enumerate(rows) if now[r["clip"]] in splits_wanted]
             rows, matrix = [rows[i] for i in keep], matrix[keep]
-        if len(rows):
+        if rows:
             matrix = matrix / np.clip(np.linalg.norm(matrix, axis=1, keepdims=True), 1e-9, None)
         return rows, matrix
 

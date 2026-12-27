@@ -1,12 +1,13 @@
 """Similar-scene mining (todo T-70): ``train`` scenes that look like the held-out ball failures.
 
     W=runs/similar   # git-ignored
-    python -m footy_track.scripts.ball_similar_scenes queries --results r.json -o $W/queries.jsonl
+    python -m footy_track.scripts.ball_similar_scenes queries --results r.json -o $W/queries.jsonl   # reads the store
     python -m footy_track.scripts.ball_similar_scenes train-clips -o $W/train_clips.json
     heavy --on desktop --with $W/train_clips.json --out $W/candidates.jsonl \\
         python -m footy_track.scripts.ball_similar_scenes candidates --clips $W/train_clips.json -o $W/candidates.jsonl
     python -m footy_track.scripts.ball_similar_scenes tasks $W/queries.jsonl $W/candidates.jsonl -o $W/tasks.jsonl
-    heavy --gpu --with $W ... embed --tasks $W/tasks.jsonl -o $W/vectors.parquet
+    heavy --gpu --with $W/tasks.jsonl --with $W/videos --out $W/vectors.parquet \\
+        python -m footy_track.scripts.ball_similar_scenes embed --tasks $W/tasks.jsonl -o $W/vectors.parquet
     python -m footy_track.scripts.ball_similar_scenes ingest $W/vectors.parquet
 
 ``tasks`` leaves out everything the feature store already holds, so nothing is embedded twice.
@@ -15,8 +16,9 @@
 from __future__ import annotations
 
 import argparse
+import copy
 import json
-
+import random
 from collections import Counter, defaultdict
 from pathlib import Path
 
@@ -73,6 +75,7 @@ def stored_boxes(clips_frames: dict[str, set[int]]) -> tuple[dict, dict, dict]:
     db = default_db_path()
     with store_lock(db, exclusive=False, timeout=120):
         con = duckdb.connect(str(db), read_only=True)
+        con.execute("SET threads = 2")
         for match, run in QUERY_RUNS.items():
             want = [(c, f) for c, fs in clips_frames.items() if sim.query_match(c) == match for f in fs]
             if not want:
@@ -97,7 +100,7 @@ def build_queries(results: dict, marks_root: Path) -> list[dict]:
     from_job = sim.job_queries(results)
     marks = {}
     for path in sorted(marks_root.glob("*.jsonl")):
-        if sim.query_match(path.stem):
+        if sim.query_match(path.stem) and "__" not in path.stem:  # "__b" files are the panel's QA repeats
             marks[path.stem] = read_jsonl(path)
     frames: dict[str, set[int]] = defaultdict(set)
     for clip, rows in marks.items():
@@ -121,19 +124,15 @@ def build_queries(results: dict, marks_root: Path) -> list[dict]:
 
 
 def cmd_queries(a) -> None:
+    """Writes the queries and links their clips into ``videos/`` beside them: ``heavy --with`` sends those along."""
     queries = build_queries(json.loads(a.results.read_text()), splits.data_root() / MARKS)
-    images = a.out.parent / "query_frames"
-    images.mkdir(parents=True, exist_ok=True)
-    by_clip: dict[str, list[dict]] = defaultdict(list)
+    videos = a.out.parent / "videos"
+    videos.mkdir(parents=True, exist_ok=True)
     for q in queries:
-        by_clip[q["clip"]].append(q)
-    for clip, rows in sorted(by_clip.items()):
-        for frame, image in sim.read_frames(segment_video(clip), [q["frame_index"] for q in rows]):
-            path = images / f"{clip}_{frame}.jpg"
-            cv2.imwrite(str(path), image, [cv2.IMWRITE_JPEG_QUALITY, 95])
-            for q in rows:
-                if q["frame_index"] == frame:
-                    q["image"] = str(path.relative_to(a.out.parent))
+        link = videos / f"{q['clip']}.mp4"
+        if not link.exists():
+            link.symlink_to(segment_video(q["clip"]))
+        q["video"] = str(link)
     write_jsonl(a.out, queries)
     print(Counter((q["match"], q["qtype"], q["origin"]) for q in queries))
 
@@ -222,10 +221,7 @@ def cmd_embed(a) -> None:
     tasks = read_jsonl(a.tasks)
     videos: dict[str, list[dict]] = defaultdict(list)
     for t in tasks:
-        if "image" in t:
-            take(t, cv2.imread(str(a.tasks.parent / t["image"])))
-        else:
-            videos[t["video"]].append(t)
+        videos[t["video"]].append(t)
     for n, (video, items) in enumerate(sorted(videos.items())):
         by_frame: dict[int, list[dict]] = defaultdict(list)
         for t in items:
@@ -275,32 +271,40 @@ def vectors_for(store: EmbeddingStore, items: list[dict], kind: str) -> tuple[li
     return have, matrix[index] if index else np.zeros((0, 384), np.float32)
 
 
-def thumbnails(items: list[dict], root: Path, side: int = 224, kind: str = "context") -> list[np.ndarray]:
-    """One picture per item (its ``context`` crop, the whole frame without a box), ball marked."""
-    out: list = [None] * len(items)
-    videos: dict[Path, dict[int, list[int]]] = defaultdict(lambda: defaultdict(list))
-    for n, it in enumerate(items):
-        if "image" in it:
-            out[n] = _mark(cv2.imread(str(root / it["image"])), it, side, kind)
-        else:
-            videos[segment_video(it["clip"])][it["frame_index"]].append(n)
-    for video, frames in videos.items():
-        for frame, image in sim.read_frames(video, frames):
-            for n in frames[frame]:
-                out[n] = _mark(image, items[n], side, kind)
-    return out
-
-
-def _mark(image: np.ndarray, item: dict, side: int, kind: str) -> np.ndarray:
+def thumb_name(item: dict) -> str:
     box = item.get("ball")
-    if not box or kind == "frame":
-        return cv2.resize(image, (int(side * 16 / 9), side))
+    at = "-" if not box else f"{box[0]:.4f}_{box[1]:.4f}"
+    return f"{item['clip']}_{item['frame_index']}_{at}.jpg"
+
+
+def thumbnail(image: np.ndarray, item: dict, side: int = 192) -> np.ndarray:
+    """The item's ``context`` crop with its ball box marked; the whole frame when it has no box."""
+    box = item.get("ball")
+    if not box:
+        return cv2.resize(image, (side, side))
     h, w = image.shape[:2]
     image = image.copy()
     x0, y0, x1, y1 = int(box[0] * w), int(box[1] * h), int((box[0] + box[2]) * w), int((box[1] + box[3]) * h)
     cv2.rectangle(image, (x0 - 6, y0 - 6), (x1 + 6, y1 + 6), (0, 255, 255), 1)
     cx, cy = (box[0] + box[2] / 2) * w, (box[1] + box[3] / 2) * h
     return sim.square_crop(image, cx, cy, sim.CONTEXT_SIDE * w / 1280, side)
+
+
+def cmd_thumbs(a) -> None:
+    """One small picture per item, for the contact sheets (CPU, decodes every clip)."""
+    cv2.setNumThreads(2)
+    videos: dict[str, dict[int, list[dict]]] = defaultdict(lambda: defaultdict(list))
+    for item in [i for p in a.items for i in read_jsonl(p)]:
+        videos[item["video"]][item["frame_index"]].append(item)
+    a.out.mkdir(parents=True, exist_ok=True)
+    for video, frames in sorted(videos.items()):
+        for frame, image in sim.read_frames(video, frames):
+            for item in frames[frame]:
+                cv2.imwrite(str(a.out / thumb_name(item)), thumbnail(image, item), [cv2.IMWRITE_JPEG_QUALITY, 80])
+
+
+def thumbnails(items: list[dict], root: Path, side: int) -> list[np.ndarray]:
+    return [cv2.resize(cv2.imread(str(root / thumb_name(i))), (side, side)) for i in items]
 
 
 def sheet(rows: list[tuple[str, list[np.ndarray]]], path: Path, label_w: int = 150) -> None:
@@ -323,8 +327,9 @@ def sheet(rows: list[tuple[str, list[np.ndarray]]], path: Path, label_w: int = 1
 
 
 def cmd_compare(a) -> None:
-    """Which kind of embedding finds like with like. (1) On the Ball mining 1 answers, the share of a failed card's
-    nearest cards *of other matches* that also failed, against the base rate. (2) A sheet of train neighbours."""
+    """Which kind of embedding finds like with like. (1) On the Ball mining 1 answers, leaving the card's own match out:
+    how well likeness to failures (with and without subtracting likeness to real balls) ranks failed cards, and the
+    share of a failed card's nearest cards that also failed, against the base rate. (2) A sheet of train neighbours."""
     store = EmbeddingStore(a.store)
     queries = read_jsonl(a.queries)
     labelled = [q for q in queries if q["origin"] == "job" and q["qtype"] in ("ok", "false_fire")]
@@ -332,6 +337,19 @@ def cmd_compare(a) -> None:
         items, m = vectors_for(store, labelled, kind)
         bad = np.array([i["qtype"] == "false_fire" for i in items])
         match = np.array([i["match"] for i in items])
+        _, fails = vectors_for(store, [q for q in queries if q["qtype"] == "false_fire"], kind)
+        have_f, _ = vectors_for(store, [q for q in queries if q["qtype"] == "false_fire"], kind)
+        have_r, real = vectors_for(store, [q for q in queries if q["qtype"] in ("ok", "miss")], kind)
+        for lam in (0.0, 1.0):
+            score = np.array([
+                sim.likeness(v[None], fails[[q["match"] != i["match"] for q in have_f]])[0]
+                - lam * sim.likeness(v[None], real[[q["match"] != i["match"] for q in have_r]])[0]
+                for i, v in zip(items, m, strict=True)
+            ])  # fmt: skip
+            gap = score[bad][:, None] - score[~bad][None, :]
+            auc = (gap > 0).mean() + 0.5 * (gap == 0).mean()
+            top = bad[np.argsort(-score)][:25].mean()
+            print(f"{kind:8} like failures less {lam:.0f}x like balls: AUC {auc:.2f}, top 25 failed {top:.2f}")
         hits, base = [], []
         for n in np.flatnonzero(bad):
             other = np.flatnonzero(match != match[n])
@@ -354,7 +372,7 @@ def cmd_compare(a) -> None:
             near = sim.retrieve(v[None], items, m, a.k, sim.Dedupe(per_clip=1))
             found[f"{picked.index(q)}:{kind}"] = [items[i] for i, _, _ in near]
     flat = picked + [i for v in found.values() for i in v]
-    pictures = thumbnails(flat, a.queries.parent, side=a.side)
+    pictures = thumbnails(flat, a.thumbs, a.side)
     by_id = {id(i): p for i, p in zip(flat, pictures, strict=True)}
     for n, q in enumerate(picked):
         rows = [
@@ -378,7 +396,10 @@ def select(a, qtype: str, n_total: int, dedupe: sim.Dedupe) -> tuple[list[dict],
     """``(cards, per-type counts)``: retrieved train candidates per scene type, then random controls."""
     store = EmbeddingStore(a.store)
     types = json.loads(a.types.read_text())
-    queries = [q for q in read_jsonl(a.queries) if q["qtype"] == qtype]
+    everything = read_jsonl(a.queries)
+    queries = [q for q in everything if q["qtype"] == qtype]
+    # false fires are told apart from the real balls of the same held-out matches (kept balls and missed ones)
+    balls = [q for q in everything if q["qtype"] in ("ok", "miss")] if qtype == "false_fire" else []
     groups: dict[str, list[dict]] = defaultdict(list)
     for q in queries:
         if types["queries"].get(query_id(q)):
@@ -386,25 +407,36 @@ def select(a, qtype: str, n_total: int, dedupe: sim.Dedupe) -> tuple[list[dict],
     candidates = [c for c in read_jsonl(a.candidates) if c["source"] in sim.SOURCES[qtype]]
     n_control = round(n_total * a.control_share)
     share = sim.quotas({k: len(v) for k, v in groups.items()}, n_total - n_control)
-    picked, counts = [], {}
-    # rarest first, so a common type cannot use up the near-duplicates a rare one needs
-    for name in sorted(groups, key=lambda k: len(groups[k])):
-        kind = types["kind"].get(name, types["kind"]["default"])
-        items, m = vectors_for(store, candidates, kind)
-        asked, qm = vectors_for(store, groups[name], kind)
-        found = sim.retrieve(qm, items, m, share[name], dedupe)
-        counts[name] = {"failures": len(groups[name]), "kind": kind, "cards": len(found),
-                        "median_cosine": float(np.median([s for *_, s in found])) if found else None}  # fmt: skip
-        picked += [
-            {**items[i], "scene_type": name, "sample": "retrieved", "similarity": round(s, 4), "embedding": kind,
-             "like": query_id(asked[q])}
-            for i, q, s in found
-        ]  # fmt: skip
+
+    def retrieved(accept: sim.Dedupe) -> tuple[list[dict], dict]:
+        picked, counts = [], {}
+        # rarest first, so a common type cannot use up the near-duplicates a rare one needs
+        for name in sorted(groups, key=lambda k: len(groups[k])):
+            kind = types["kind"].get(name, types["kind"]["default"])
+            items, m = vectors_for(store, candidates, kind)
+            asked, qm = vectors_for(store, groups[name], kind)
+            _, real = vectors_for(store, balls, kind)
+            found = sim.retrieve(qm, items, m, share[name], accept, real if len(real) else None)
+            counts[name] = {"failures": len(groups[name]), "kind": kind, "cards": len(found),
+                            "median_cosine": float(np.median([s for *_, s in found])) if found else None}  # fmt: skip
+            picked += [
+                {**items[i], "scene_type": name, "sample": "retrieved", "similarity": round(s, 4), "embedding": kind,
+                 "like": query_id(asked[q])}
+                for i, q, s in found
+            ]  # fmt: skip
+        return picked, counts
+
+    # The controls are drawn first, from the whole pool, so the retrieval cannot use up their part of it. Equal numbers
+    # per source: compare retrieved with control *within* a source (a rejected box is rarely the ball to begin with,
+    # a tracked one usually is). A dry run of the retrieval says which sources it uses.
+    mix = sorted({p["source"] for p in retrieved(copy.deepcopy(dedupe))[0]})
     rng = random.Random(a.seed)
-    picked += [
+    drawn = [
         {**c, "scene_type": "control", "sample": "control"}
-        for c in sim.controls(candidates, [p["source"] for p in picked], n_control, dedupe, rng)
+        for c in sim.controls(candidates, mix, n_control, dedupe, rng)
     ]
+    picked, counts = retrieved(dedupe)
+    picked += drawn
     rng.shuffle(picked)
     return picked, counts
 
@@ -414,8 +446,10 @@ def cmd_cards(a) -> None:
     taken = [i for p in a.exclude_job for i in json.loads(p.read_text())["items"]]
     dedupe = sim.Dedupe(per_clip=a.per_clip, gap_s=2.0, taken=taken)
     checks, check_counts = select(a, "false_fire", a.n, dedupe)
-    places, place_counts = select(a, "miss", a.n_miss, dedupe)
-    keep = ("match", "scene_type", "sample", "similarity", "embedding", "like", "source")
+    # the frames job has its own clip cap, but repeats neither an earlier job's frames nor a card's
+    places, place_counts = select(a, "miss", a.n_miss, sim.Dedupe(per_clip=a.per_clip, taken=[*taken, *checks]))
+    # "source" is a Ball Check key of its own, so the candidate's source goes as "cand_source"
+    keep = ("match", "scene_type", "sample", "similarity", "embedding", "like", "cand_source")
 
     def card(c: dict) -> dict:
         hidden = {k: c[k] for k in keep if k in c}
@@ -424,17 +458,20 @@ def cmd_cards(a) -> None:
                 "det_conf": c["conf"], "stratum": f"{c['scene_type']}/{c['source']}", **hidden}  # fmt: skip
 
     def frame(c: dict) -> dict:
-        return {"clip": c["clip"], "frame": c["frame_index"], "stratum": c["scene_type"],
+        # no "stratum": the labeller prints it, which would tell the controls from the rest
+        return {"clip": c["clip"], "frame": c["frame_index"],
                 **{k: c[k] for k in keep if k in c}}  # fmt: skip
 
+    for c in [*checks, *places]:
+        c["cand_source"] = c["source"]
     data = splits.data_root()
     traindata.register_dataset(data, DATASET)
     for name, rows in (("cards", [card(c) for c in checks]), ("places", [frame(c) for c in places])):
         assert all(splits.split_of_name(r["clip"]) == splits.TRAIN for r in rows)
-        rows, report = traindata.link_cards(rows, traindata.clips_dir(data, DATASET), data_root=data)
+        linked, report = traindata.link_cards(rows, traindata.clips_dir(data, DATASET), data_root=data)
         a.out.mkdir(parents=True, exist_ok=True)
-        (a.out / f"items_{name}.json").write_text(json.dumps(rows, indent=1))
-        print(name, len(rows), report)
+        (a.out / f"items_{name}.json").write_text(json.dumps(linked, indent=1))
+        print(name, len(linked), report)
     print(json.dumps({"false_fire": check_counts, "miss": place_counts}, indent=1))
 
 
@@ -447,7 +484,7 @@ def cmd_sheets(a) -> None:
 
     def of(r: dict) -> dict:
         frame = r.get("frame_index", r.get("frame"))
-        return candidates[r["clip"], frame, r["source"]]
+        return candidates[r["clip"], frame, r["cand_source"]]
 
     for name in sorted({r["scene_type"] for r in rows}):
         here = [r for r in rows if r["scene_type"] == name]
@@ -455,7 +492,7 @@ def cmd_sheets(a) -> None:
         lines = []
         if name == "control":
             shown = [of(r) for r in here][: a.k * a.rows]
-            pictures = thumbnails(shown, a.queries.parent, side=a.side)
+            pictures = thumbnails(shown, a.thumbs, a.side)
             lines = [("random control", pictures[i : i + a.k]) for i in range(0, len(shown), a.k)]
         else:
             by_query: dict[str, list] = defaultdict(list)
@@ -464,12 +501,12 @@ def cmd_sheets(a) -> None:
             for like, found in list(by_query.items())[: a.rows]:
                 items = [queries[like], *found[: a.k]]
                 lines.append((f"{name}|{types['kind'].get(name, types['kind']['default'])}",
-                              thumbnails(items, a.queries.parent, side=a.side)))  # fmt: skip
+                              thumbnails(items, a.thumbs, a.side)))  # fmt: skip
         sheet(lines, a.out / f"{name.replace(' ', '_')}.jpg")
         print(name, len(here))
 
 
-def main(argv: list[str] | None = None) -> int:
+def parser() -> argparse.ArgumentParser:  # noqa: PLR0915 (one block per subcommand)
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--store", type=Path, help="embeddings dir (default: beside the feature store)")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -495,6 +532,7 @@ def main(argv: list[str] | None = None) -> int:
     m.add_argument("--queries", type=Path, required=True)
     m.add_argument("--candidates", type=Path, required=True)
     m.add_argument("--sheet", type=Path)
+    m.add_argument("--thumbs", type=Path)
     m.add_argument("--n", type=int, default=20)
     m.add_argument("--k", type=int, default=6)
     m.add_argument("--side", type=int, default=160)
@@ -515,13 +553,21 @@ def main(argv: list[str] | None = None) -> int:
     h.add_argument("--queries", type=Path, required=True)
     h.add_argument("--candidates", type=Path, required=True)
     h.add_argument("--types", type=Path, required=True)
+    h.add_argument("--thumbs", type=Path, required=True)
     h.add_argument("--k", type=int, default=8)
     h.add_argument("--rows", type=int, default=8)
     h.add_argument("--side", type=int, default=150)
     h.add_argument("-o", "--out", type=Path, required=True)
+    th = sub.add_parser("thumbs")
+    th.add_argument("items", nargs="+", type=Path)
+    th.add_argument("-o", "--out", type=Path, required=True)
     i = sub.add_parser("ingest")
     i.add_argument("vectors", nargs="+", type=Path)
-    a = ap.parse_args(argv)
+    return ap
+
+
+def main(argv: list[str] | None = None) -> int:
+    a = parser().parse_args(argv)
     globals()[f"cmd_{a.cmd.replace('-', '_')}"](a)
     return 0
 

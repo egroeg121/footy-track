@@ -303,23 +303,33 @@ class Dedupe:
         return True
 
 
+def likeness(vectors: np.ndarray, examples: np.ndarray, k: int = 3) -> np.ndarray:
+    """Mean cosine of every vector to its ``k`` nearest examples."""
+    return np.sort(vectors @ examples.T, axis=1)[:, -k:].mean(axis=1)
+
+
 def retrieve(
     queries: np.ndarray,
     candidates: Sequence[dict],
     vectors: np.ndarray,
     n: int,
     accept: Dedupe,
+    real: np.ndarray | None = None,
 ) -> list[tuple[int, int, float]]:
     """About ``n`` ``(candidate index, query index, cosine)``: the queries take turns at their nearest unused candidate,
     so every query has a say. Only candidates of clips the split authority calls ``train`` can come back. Vectors are
-    unit length."""
+    unit length.
+
+    ``real`` are vectors of real balls. A candidate then ranks by its cosine to the query less its likeness to them
+    (:func:`likeness`), so a false fire on a boot does not bring back every ball at a player's feet. The number
+    returned stays the plain cosine."""
     if not len(queries) or not len(candidates):
         return []
     split = {c: splits.split_of_name(c) for c in {c["clip"] for c in candidates}}
     usable = np.array([split[c["clip"]] == splits.TRAIN for c in candidates])
     sims = queries @ vectors.T
     sims[:, ~usable] = -np.inf
-    order = np.argsort(-sims, axis=1)
+    order = np.argsort(-(sims if real is None else sims - likeness(vectors, real)), axis=1)
     at = [0] * len(queries)
     used: set[int] = set()
     out: list[tuple[int, int, float]] = []
@@ -358,8 +368,7 @@ def quotas(sizes: dict[str, int], n: int) -> dict[str, int]:
 
 
 def controls(candidates: Sequence[dict], sources: Sequence[str], n: int, accept: Dedupe, rng) -> list[dict]:
-    """``n`` random train candidates with the same mix of ``source`` as ``sources`` (that of the retrieved cards), so
-    the two shares of failures compare like with like."""
+    """``n`` random train candidates with the mix of ``source`` given by ``sources``."""
     split = {c: splits.split_of_name(c) for c in {c["clip"] for c in candidates}}
     pools: dict[str, list[dict]] = defaultdict(list)
     for c in candidates:

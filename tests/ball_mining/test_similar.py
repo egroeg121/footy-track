@@ -1,7 +1,9 @@
 """Similar-scene mining (todo T-70): held-out and in-match eval clips never come back, and vectors are stored once."""
 
 import json
+import random
 
+import duckdb
 import numpy as np
 import pytest
 
@@ -59,8 +61,6 @@ def test_store_keeps_each_vector_once_and_filters_by_the_authority(registers, tm
 
 
 def test_register_adds_a_view_and_backs_the_database_up(registers, tmp_path):
-    import duckdb
-
     db = tmp_path / "store.duckdb"
     duckdb.connect(str(db)).close()
     store = EmbeddingStore(tmp_path / "embeddings")
@@ -124,3 +124,20 @@ def test_clip_candidates_name_what_the_run_had(tmp_path):
         (tmp_path / f"{name}.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
     out = sim.clip_candidates(tmp_path, TRAIN, "m", "v.mp4", every_s=0.5)
     assert [(c["frame_index"], c["source"]) for c in out] == [(0, "track"), (0, "reject"), (1, "interp"), (2, "gap"), (3, "gap")]
+
+
+def test_retrieval_ranks_away_from_real_balls(registers):
+    candidates = [{"clip": TRAIN, "frame_index": 1000 * n, "fps": 25} for n in range(2)]
+    vectors = np.array([[0.9, 0.436], [0.8, -0.6]], np.float32)  # the first is closer to the query, but looks like a ball
+    query = np.array([[1, 0]], np.float32)
+    assert sim.retrieve(query, candidates, vectors, 1, sim.Dedupe())[0][0] == 0
+    assert sim.retrieve(query, candidates, vectors, 1, sim.Dedupe(), np.array([[0, 1]], np.float32))[0][0] == 1
+
+
+def test_controls_are_train_only_and_match_the_source_mix(registers):
+    candidates = [{"clip": c, "frame_index": 1000 * n, "fps": 25, "source": s}
+                  for c in (TRAIN, HELDOUT, IN_MATCH_EVAL) for n, s in enumerate(["track", "reject"] * 4)]  # fmt: skip
+    out = sim.controls(candidates, ["track"] * 3 + ["reject"], 4, sim.Dedupe(per_clip=10), random.Random(0))
+    assert {c["clip"] for c in out} == {TRAIN}
+    assert sorted(c["source"] for c in out) == ["reject", "track", "track", "track"]
+    assert sim.quotas({"a": 100, "b": 1}, 11) == {"a": 10, "b": 1}
