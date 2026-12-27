@@ -1,0 +1,56 @@
+# Ball-only detector (T-71)
+
+Goal: a clearly better ball detector for offline multi-frame tracking. It is judged by the ball track's F1@10px on the held-out panel (`ball_bench`, T-70). Model and settings are picked on train-side validation only, never on the panel.
+
+## Method
+
+Code: `src/footy_track/ball_detector/`, CLI `python -m footy_track.scripts.ball_detector`.
+
+- One class, `in_play_ball` (the production name, so inference and `ball_bench` read the weights unchanged). There are no players, so unlabelled players cannot become background.
+- Training images are 960 px tiles cut from 1920x1080 frames, with the ball at a random position. The model sees the ball at its full-frame size and runs on whole frames at `imgsz=1920`.
+- Ball-free tiles come from boxes a person or the track rejected, "no ball" frames and random background.
+- A frame with only a "not ball" verdict has no known ball position, so only a 384 px area round the rejected box is used, padded with grey.
+
+### Label sources (each can be switched with `tiles --sources`)
+
+| switch | what |
+|---|---|
+| `hand_sampled` | `ball_gt_marks_ball_train_v1`: marks and Ball Check verdicts on randomly sampled training frames |
+| `human` | dense hand marks, other Ball Check verdicts, Ball mining verdicts, the `ball_v2` and recovered Ball Check part of `ball_v4` |
+| `v11` | the Roboflow v11 part of `ball_v4` |
+| `pseudo` | track-agreement auto-labels (below) |
+| `external` | another producer's sidecar labels, imported with `external --labels <dir> --name <name>` and added with `--items` |
+
+Validation is the same whatever is switched on, so runs with and without a source are comparable.
+
+### Auto-labels
+
+From the whole-clip detector output on train matches (`ball_mining_infer`, production RT-DETR). Candidates are linked forwards and backwards at constant velocity, after removing the camera motion measured from tracked players. A frame is labelled when one detection lies on an accepted chain in both directions. An accepted chain has at least 12 detections, one confident one and real movement, which drops parked spare balls. Low-confidence detections inside a chain are kept as hard positives, and the other confident boxes of those frames become rejected boxes. Crowd and close-up shots, very large boxes and the top band of the frame are dropped. At most 30 frames per clip.
+
+In a first 128-crop visual sample most boxes were on the ball. The errors were crowd shots, a ball boy holding spare balls and a referee's shirt, which led to the size, height and player-count filters. The filtered set has not been re-sampled by eye yet.
+
+### Leakage guard
+
+`ball_detector.items.check` runs on every write and every read of a label store. A held-out match is refused everywhere, and an eval or held-back clip is refused for training. One train clip in four is held back to validate on. Roboflow v11 names are mapped to clips by the `ball_v4` provenance file, and their split is re-derived from today's registers. Tests: `tests/ball_detector/`.
+
+## Why earlier ball retrains did not help
+
+`ball_v2` to `ball_v4` fine-tuned the production RT-DETR-L on whole 1920 frames at batch 1. `ball_v4` had 1,499 training images, 1,266 of them from older seasons and only 233 from 2026-27. Panel recall and precision for `ball_v3` were within noise of production (knowledge base, ball-only vs joint). The first pilots were also broken by `warmup_bias_lr=0.1` with an explicit optimizer.
+
+## Sweep plan
+
+Successive halving, cheap to expensive, each GPU job under 2 hours. Selection is on validation frames at 10 px.
+
+1. Model size and family, 6 epochs: YOLO11 s/m/l, YOLOv8s-P2 (small-object head), RT-DETR-L from COCO and from production (`sweeps/rung1a.json`, `rung1b.json`).
+2. Settings on the best one or two: training `imgsz`, `lr0`, scale, motion blur, mosaic, freeze, share of ball-free tiles, label sources. Inference at 1920 and 2560.
+3. One long run of the winner.
+
+`scripts/optuna_sweep_object_detector.py` is not used: it searches 10 to 5,000 epochs on a multi-class Roboflow version and scores mAP on the training layout.
+
+## Data built
+
+To be filled in.
+
+## Runs
+
+To be filled in.

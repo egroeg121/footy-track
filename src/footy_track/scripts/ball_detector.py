@@ -15,6 +15,7 @@ import json
 import random
 import time
 from collections import Counter, defaultdict
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 import cv2
@@ -32,8 +33,13 @@ def _save(frame, out: Path, item: Item) -> None:
 
 
 def _decode(video: Path, wanted: dict[int, Item], out: Path) -> list[Item]:
-    """Sequential decode (seeking is not frame exact); returns the items whose frame was read."""
-    cap, got = cv2.VideoCapture(str(video)), []
+    """Sequential decode (seeking is not frame exact); returns the items whose frame was read. Frames already
+    written are kept, so a job that ran out of time carries on."""
+    done = [it for it in wanted.values() if (out / "frames" / f"{it.id}.jpg").exists()]
+    wanted = {f: it for f, it in wanted.items() if it not in done}
+    if not wanted:
+        return done
+    cap, got = cv2.VideoCapture(str(video)), done
     for index in range(max(wanted) + 1):
         if not cap.grab():
             break
@@ -83,13 +89,16 @@ def cmd_human(args) -> None:  # noqa: PLR0912 (one pass per source)
             missing[where] += 1
         else:
             by_clip[where][item.frame] = item
-    for n, (stem, wanted) in enumerate(sorted(by_clip.items())):
-        got = _decode(videos[stem], wanted, out)
-        rows += got
-        if len(got) < len(wanted):
-            missing[stem] += len(wanted) - len(got)
-        if n % 50 == 0:
-            print(f"{n}/{len(by_clip)} clips", flush=True)
+    with ThreadPoolExecutor(args.threads) as pool:  # decoding releases the GIL
+        jobs = {pool.submit(_decode, videos[stem], wanted, out): stem for stem, wanted in sorted(by_clip.items())}
+        for n, job in enumerate(as_completed(jobs)):
+            stem, got = jobs[job], job.result()
+            rows += got
+            if len(got) < len(by_clip[stem]):
+                missing[stem] += len(by_clip[stem]) - len(got)
+            if n % 50 == 0:
+                print(f"{n}/{len(by_clip)} clips", flush=True)
+    rows.sort(key=lambda it: it.id)
     items.write(out / "items.jsonl", rows)
     print("missing frames:", sum(missing.values()), dict(missing.most_common(5)))
     _report(rows)
@@ -289,6 +298,7 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--v4", type=Path, required=True)
     p.add_argument("--out", type=Path, required=True)
     p.add_argument("--cap", type=int, default=150, help="training frames per clip")
+    p.add_argument("--threads", type=int, default=4, help="clips decoded at once")
     p = sub.add_parser("pseudo")
     p.add_argument("--mining-root", type=Path, required=True)
     p.add_argument("--out", type=Path, required=True)
