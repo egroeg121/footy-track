@@ -191,7 +191,7 @@ def cmd_tiles(args) -> None:
 
 #: Settings every run shares; a config's ``args`` override them.
 TRAIN_ARGS = {"imgsz": tiles.TILE, "seed": 0, "cos_lr": True, "scale": 0.35, "degrees": 5.0, "translate": 0.1,
-              "mosaic": 0.5, "close_mosaic": 2, "fliplr": 0.5, "single_cls": True, "plots": False, "workers": 4}
+              "mosaic": 0.5, "close_mosaic": 2, "fliplr": 0.5, "single_cls": True, "plots": False, "workers": 2}
 
 
 def _model(spec: str, load: str | None = None):
