@@ -933,6 +933,15 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#model-improvement-cycles-from-2026-12-27" class="md-nav__link">
+    <span class="md-ellipsis">
+      Model improvement cycles (from 2026-12-27)
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#ball-mining-main-goal-from-2026-12-26" class="md-nav__link">
     <span class="md-ellipsis">
       Ball mining (main goal from 2026-12-26)
@@ -1030,6 +1039,15 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#model-improvement-cycles-from-2026-12-27" class="md-nav__link">
+    <span class="md-ellipsis">
+      Model improvement cycles (from 2026-12-27)
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#ball-mining-main-goal-from-2026-12-26" class="md-nav__link">
     <span class="md-ellipsis">
       Ball mining (main goal from 2026-12-26)
@@ -1109,6 +1127,22 @@
 <li>[x] <strong>T-02</strong> (P0, M) Ball Check verdicts reach nothing. <code>ingest_gt</code> globs only top-level <code>*.jsonl</code> so <code>ball_checks/</code> is skipped, and the export keeps <code>not_ball</code> boxes as positive balls. Write a verdicts importer and make the export filter on review status. Ref: <code>feature_store/ingest_gt.py:279</code>, <code>scripts/export_training_dataset.py:91-128</code>, <a href="../architecture/#7-known-seams-and-risks">Architecture, section 7</a>. Status: done, PR #26 merged (8ad1732). T-25 is the follow-up that makes it robust to re-ingest.</li>
 <li>[x] <strong>T-03</strong> (P0, M) One canonical clip id shared by the labeller, <code>ingest_gt</code> and the eval exclusion and split. Each clip has three aliases today (for example <code>mancity_seg050</code>, <code>arsenal_mancity_seg050</code>, <code>arsenal_mancity_20250925_seg050</code>), so eval footage can leak into training. Ref: <code>labeller/ball_check.py:709-728</code>, <code>scripts/export_training_dataset.py:78-80</code>, <code>362-368</code>, <a href="../data/">Datasets and labels</a>. Status: done, PR #27 merged (980e834).</li>
 <li>[x] <strong>T-04</strong> (P0, M) <code>ingest_gt</code> must replace the clip's rows rather than upsert, otherwise an old vittrack row stays canonical next to the corrected one (ghost rows, both exported). Ref: <code>feature_store/store.py:197-220</code>, <code>feature_store/schema.py:40-48</code>. Status: done, PR #28 merged (adcb818).</li>
+</ul>
+<h2 id="model-improvement-cycles-from-2026-12-27">Model improvement cycles (from 2026-12-27)<a class="headerlink" href="#model-improvement-cycles-from-2026-12-27" title="Permanent link">&para;</a></h2>
+<p>These were T-70..T-74 until 2026-12-27 (branch names and commits still say so).</p>
+<p>Goal: the offline ball track is on the ball in more frames of unseen matches, using multiple frames. Ball mining (below) is worked separately; this section improves the detector and tracker with the labels that exist, and any that arrive.</p>
+<p>Headline metric: HT-weighted <strong>F1 at 10 px of the multi-frame ball track</strong> on the hand-sampled panel (<code>ball-eval-v1</code>, held-out matches). Under it: recall, precision, false-ball rate at 10 and 25 px, candidate recall (the detector ceiling), coverage and jumps per minute. The panel's matches are divided into a dev half (choose experiments on it) and a confirm half (read only to accept a winner); neither is ever trained on.</p>
+<p>Done for each cycle:
+1. The baseline and the candidate are scored by the same command (<code>ball_bench</code>), with the paired difference and its interval.
+2. Merged only if the confirm-half F1@10 is higher and precision and false-ball rate are not clearly worse.
+3. The result, good or bad, is a line in <code>docs/ball-bench.md</code>.
+4. A winner is reviewed by a fresh agent, merged and running in inference.</p>
+<ul>
+<li>[ ] <strong>T-80</strong> (P1, M) <code>ball_bench</code>: one command that scores detector + tracker on the panel. Status: merged (command, metric and baselines in <code>docs/ball-bench.md</code>).</li>
+<li>[ ] <strong>T-81</strong> (P1, L) Ball-only detector retrained on every train-split ball label plus auto-labels from train-match video. Status: in progress.</li>
+<li>[ ] <strong>T-82</strong> (P1, L) Multi-frame candidate verifier: a small model reads a stack of crops around each candidate over neighbouring frames. Status: in progress.</li>
+<li>[ ] <strong>T-83</strong> (P1, M) Offline tracker: camera-motion compensation, velocity, candidate features in the path score. Depends on T-80. Status: merged as an option; <code>consensus</code> (vote of the three trackers) scores F1@10 .798 dev / .835 confirm against .755 / .829 for <code>online</code>; camera motion, velocity and candidate features did not earn their place (<code>docs/ball-bench.md</code>). Default unchanged. Open: score on whole matches with <code>ball_tracker_compare</code> (flags, coverage) before making it the default; the vote jumps more than <code>online</code> (10.6 against 7.1 a minute on dev windows); a candidate scorer learned on train-split caches instead of hand-set terms.</li>
+<li>[ ] <strong>T-84</strong> (P1, M) Sweeps: model size, resolution and training hyperparameters (in T-81 and T-82), and tracker parameters on cached detections once T-80 lands. Select on train-side data or the dev half, never the confirm half; record every run. Status: open.</li>
 </ul>
 <h2 id="ball-mining-main-goal-from-2026-12-26">Ball mining (main goal from 2026-12-26)<a class="headerlink" href="#ball-mining-main-goal-from-2026-12-26" title="Permanent link">&para;</a></h2>
 <p>Goal: the offline ball track follows the real ball: no jumping, sticking to shoes or impossible paths. Find those failures in inference output, turn them into training data with little hand labelling, and show each round helps on matches we never train on.</p>

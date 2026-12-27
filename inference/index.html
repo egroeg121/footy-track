@@ -1439,7 +1439,7 @@ global, precision. The ball tracker uses that as follows
 <p>These numbers are starting points chosen from the bands above, not tuned against
 ground truth. <a href="../ball-tracking-eval/">Ball tracking evaluation</a> now scores this
 tracker against human ball marks.</p>
-<p>Two offline ball trackers are available as options with <code>--ball-tracker</code>
+<p>Three offline ball trackers are available as options with <code>--ball-tracker</code>
 (<code>online</code> is the default and what the web app uses):</p>
 <ul>
 <li><code>bidirectional</code>: runs the online tracker forwards and backwards in time and
@@ -1447,8 +1447,12 @@ tracker against human ball marks.</p>
   confident false positive.</li>
 <li><code>viterbi</code>: picks the best single path through all of the clip's candidates.
   It is the most precise and gives up the most recall.</li>
+<li><code>consensus</code>: the vote of <code>online</code>, <code>bidirectional</code> and <code>viterbi</code>; a frame
+  keeps a ball only when two of them agree. The highest F1 at 10 px on the panel
+  (<a href="../ball-bench/">Ball benchmark</a>, T-83): more precise than <code>online</code>, with more
+  frames left empty.</li>
 </ul>
-<p>Both need the whole clip, so they work for files but not for live output, they
+<p>All need the whole clip, so they work for files but not for live output, they
 use their own tuned defaults (the <code>--ball-*</code> flags above configure only
 <code>online</code>), and they write the same <code>ball_track.jsonl</code>.</p>
 <h2 id="known-limits">Known limits<a class="headerlink" href="#known-limits" title="Permanent link">&para;</a></h2>
