@@ -138,3 +138,16 @@ def test_stored_labels_are_invisible_to_the_default_training_export(tmp_path, mo
 
 if __name__ == "__main__":
     pytest.main([__file__])
+
+
+def test_verify_matches_a_card_corner_box_to_the_pool_centre_box(tmp_path):
+    """The pool stores box centres, mining cards top-left corners."""
+    import pandas as pd  # noqa: PLC0415
+
+    from footy_track.scripts import ball_auto_verify as verify  # noqa: PLC0415
+
+    node = {"clip": "c", "frame": 5, "x": 0.51, "y": 0.52, "w": 0.02, "h": 0.04, "track_id": 1, "plausible": True}
+    cache = {"m": pd.DataFrame([node])}
+    card = {"match": "m", "clip": "c", "frame_index": 5, "bbox": {"x": 0.50, "y": 0.50, "w": 0.02, "h": 0.04}}
+    assert verify.on_track(tmp_path, card, cache)
+    assert not verify.on_track(tmp_path, {**card, "frame_index": 6}, cache)
