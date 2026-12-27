@@ -8,7 +8,8 @@
 either ``<cNNN>/`` (segment ``NNN`` of the match) or ``out/<clip stem>/`` (``scripts/ball_mining_infer.py``, where
 ``<job>`` is the match folder). The segment videos under ``<root>`` are read too: a run at a foot is only flagged when
 its boxes do not look like the match's ball (``ball_eval/ball_look.py``). ``--position-only`` skips that, for training
-mining: the runs the look check drops are the hard negatives. ``cards`` writes the items of a blind, evaluation-only ``ball_check`` job (submit
+mining: the look check drops runs that look like the ball
+(mostly dribbles, but also any shoe it misses), and mining cards should cover those too. ``cards`` writes the items of a blind, evaluation-only ``ball_check`` job (submit
 them with ``scripts.labelling_jobs``): about ``--n`` cards spread over (match, flag type) strata, plus unflagged
 random controls. It refuses clips that are not held out, so these verdicts cannot become training data. For a fresh
 batch, ``--types`` limits the flag types and ``--exclude <items.json>`` leaves out moments an earlier job carded.
@@ -66,6 +67,7 @@ class MatchLook:
         }
         self.ball: bl.MatchBall | None = None
         self.failed = False
+        self.position_only: set[str] = set()  # clips with a run the look could not judge
 
     def __call__(self, clip: str, run: list[pf.BallAt]) -> bool:
         if not self.failed and self.ball is None:
@@ -78,10 +80,12 @@ class MatchLook:
                     stacklevel=2,
                 )
         if self.ball is None:
+            self.position_only.add(clip)
             return True
         try:
             return self.ball.unlike(self.videos[clip](run))
         except bl.VideoError as e:
+            self.position_only.add(clip)
             warnings.warn(
                 f"{clip}: foot flag judged on position only ({e})", stacklevel=2
             )
@@ -125,8 +129,11 @@ def find(
     """``{"clips": {clip: {...}}, "flags": [...]}`` for every clip of the given runs.
 
     ``data_root`` holds the segment videos for the look check of foot flags; without it they are judged on position
-    only, which ``foot_rule`` records in the result."""
-    clips, flags = {}, []
+    only, which ``foot_rule`` records in the result. ``foot_position_only`` lists the clips where the look check was
+    asked for but could not judge a run."""
+    if data_root and not data_root.is_dir():
+        raise FileNotFoundError(f"data root {data_root} is not a directory")
+    clips, flags, position_only = {}, [], set()
     for job, match in matches.items():
         root = runs / job / "out" if (runs / job / "out").is_dir() else runs / job
         dirs = {
@@ -156,8 +163,11 @@ def find(
                  "frames": list(f.frames), "score": f.score}
                 for f in found
             )  # fmt: skip
+        if look:
+            position_only |= look.position_only
     return {
         "foot_rule": "look" if data_root else "position",
+        "foot_position_only": sorted(position_only),
         "clips": clips,
         "flags": flags,
     }
@@ -336,7 +346,7 @@ def train_cards(
     """Inline ``ball_check`` items for training, in a shuffled order. Only clips of split ``train`` are used; a
     held-out match is an error, the in-match eval clips of a train match are left out.
 
-    ``found`` must come from ``find --position-only``: the runs the look check drops are the hard negatives."""
+    ``found`` must come from ``find --position-only``, so that runs the look check drops are carded too."""
     if found.get("foot_rule") == "look":
         raise ValueError("training cards need flags from `find --position-only`")
     keep = {}

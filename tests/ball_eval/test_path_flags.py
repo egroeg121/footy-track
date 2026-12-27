@@ -547,3 +547,8 @@ def test_fresh_cards_leave_out_moments_already_carded(tmp_path, monkeypatch):
     carded = [{"clip": "m_seg000", "frame_index": f} for f in (100, 300)]
     items = script.cards(found, n=10, control_share=0, types=("foot",), carded=carded)
     assert [(i["clip"], i["flag_type"]) for i in items] == [("m_seg001", "foot")]
+
+
+def test_find_rejects_a_missing_data_root(tmp_path):
+    with pytest.raises(FileNotFoundError):
+        script.find(tmp_path, {}, data_root=tmp_path / "nope")
