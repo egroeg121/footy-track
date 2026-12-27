@@ -3,7 +3,7 @@
   "name": "r1_yolo11l",
   "model": "yolo11l.pt",
   "args": {
-   "epochs": 6,
+   "epochs": 4,
    "warmup_epochs": 1,
    "batch": 4
   }
@@ -12,7 +12,7 @@
   "name": "r1_rtdetr_l_coco",
   "model": "rtdetr-l.pt",
   "args": {
-   "epochs": 6,
+   "epochs": 4,
    "warmup_epochs": 1,
    "batch": 4,
    "optimizer": "AdamW",
@@ -24,7 +24,7 @@
   "name": "r1_rtdetr_l_prod",
   "model": "/home/george/footy/footy_track/model_saves/detector/rtdetr_1920_v11/best.pt",
   "args": {
-   "epochs": 6,
+   "epochs": 4,
    "warmup_epochs": 1,
    "batch": 4,
    "optimizer": "AdamW",

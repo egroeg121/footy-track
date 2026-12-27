@@ -41,7 +41,7 @@ In a first 128-crop visual sample most boxes were on the ball. The errors were c
 
 Successive halving, cheap to expensive, each GPU job under 2 hours. Selection is on validation frames at 10 px.
 
-1. Model size and family, 6 epochs: YOLO11 s/m/l, YOLOv8s-P2 (small-object head), RT-DETR-L from COCO and from production (`sweeps/rung1a.json`, `rung1b.json`).
+1. Model size and family, 4 epochs: YOLO11 s/m/l, YOLOv8s-P2 (small-object head), RT-DETR-L from COCO and from production (`sweeps/rung1a.json`, `rung1b.json`).
 2. Settings on the best one or two: training `imgsz`, `lr0`, scale, motion blur, mosaic, freeze, share of ball-free tiles, label sources. Inference at 1920 and 2560.
 3. One long run of the winner.
 

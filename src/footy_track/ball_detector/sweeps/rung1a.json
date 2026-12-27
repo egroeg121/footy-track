@@ -3,7 +3,7 @@
   "name": "r1_yolo11s",
   "model": "yolo11s.pt",
   "args": {
-   "epochs": 6,
+   "epochs": 4,
    "warmup_epochs": 1,
    "batch": 16
   }
@@ -12,7 +12,7 @@
   "name": "r1_yolo11m",
   "model": "yolo11m.pt",
   "args": {
-   "epochs": 6,
+   "epochs": 4,
    "warmup_epochs": 1,
    "batch": 8
   }
@@ -21,7 +21,7 @@
   "name": "r1_yolov8s_p2",
   "model": "yolov8s-p2.yaml",
   "args": {
-   "epochs": 6,
+   "epochs": 4,
    "warmup_epochs": 1,
    "batch": 8
   },
