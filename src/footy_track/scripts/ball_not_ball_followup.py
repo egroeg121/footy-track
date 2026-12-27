@@ -59,6 +59,8 @@ def followup_items(verdicts: Iterable[dict], done: set[tuple[str, int]]) -> list
 
 def follow_up(dataset: str, marks: Path, *, url: str | None = None, client=jobs_client, dry_run: bool = False) -> dict:
     placed = [client.get(j["id"], url=url) for j in client.list_jobs(url=url, kind="ball_place", dataset=dataset)]
+    # a cancelled job keeps its key, so it still counts when numbering the next one
+    numbered = sum(j["title"].startswith(TITLE) for j in placed)
     placed = [j for j in placed if j["status"] != "cancelled"]
     done = decided_frames(marks).union(*(job_frames(j["items"]) for j in placed))
     items = followup_items(traindata.training_verdicts(marks), done)
@@ -70,7 +72,7 @@ def follow_up(dataset: str, marks: Path, *, url: str | None = None, client=jobs_
     if live:
         client.append(live["id"], items, by="ball_not_ball_followup", url=url)
         return {"new_frames": len(items), "job": live["id"]}
-    n = len(mine) + 1
+    n = numbered + 1
     job = client.submit(f"{TITLE} ({n})", kind="ball_place", dataset=dataset, items=items, why=WHY, priority=2,
                         key=f"ball-mining/not-ball-followup/{dataset}/{n}", url=url)  # fmt: skip
     return {"new_frames": len(items), "job": job["id"], "url": job.get("url")}
