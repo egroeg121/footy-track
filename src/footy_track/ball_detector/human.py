@@ -127,7 +127,8 @@ def sidecar_items(data_root: Path, labels: Path, name: str) -> list[tuple[str, I
         balls: dict[int, list] = defaultdict(list)
         for line in path.read_text().splitlines():
             row = json.loads(line)
-            if row.get("bbox") and set(row.get("tags") or []) & BALL_TAGS:
+            # ``distinct: false`` marks a near-duplicate of a neighbouring or already labelled frame
+            if row.get("bbox") and row.get("distinct", True) and set(row.get("tags") or []) & BALL_TAGS:
                 _add(balls[row["frame_index"]], px(row["bbox"]))
         out += [(path.stem, Item(path.stem, f, TRAIN, f"external/{name}", b)) for f, b in sorted(balls.items())]
     return out
