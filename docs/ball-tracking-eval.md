@@ -227,7 +227,7 @@ The goal is a ball track that does not jump, stick to shoes or take impossible p
 over the saved detections of full inference runs and measures three things together, because each one alone can be
 gamed: the bad-path flags per minute (`ball_eval/path_flags.py`), coverage, and accuracy against human marks. The foot
 flags counted here are on position only (no video is read), so they include real dribbles; `ball_path_flags find`
-also checks the colour of the box.
+also checks what the box looks like (`ball_eval/ball_look.py`).
 
 ```bash
 S=footy_track.scripts.ball_tracker_compare
