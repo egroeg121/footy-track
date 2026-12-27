@@ -11,15 +11,20 @@ from footy_track.ball_eval.detection_replay import CandidateCache, write_cache
 from footy_track.ball_trackers.detection_tracker import BallCandidate
 from footy_track.ball_verifier.data import candidate_label
 from footy_track.ball_verifier.video import (
-    OFFSETS,
+    CROP,
+    SUPERSET,
     WIDTH,
     camera_steps,
-    read_frames,
     stack,
+    windows,
 )
 
 DETECT_CONF = 0.02
 TOP_K = 16
+# Crops are stored for every offset, both alignments (~0.9 MB a row), so rows are rationed
+# to fit the GPU box's 6 GB job limit: neighbouring frames of a long clip say little new.
+MAX_NEGATIVES = 5  # per frame, most confident first
+LONG_CLIP = 200  # labelled frames; longer clips store crops of every second one
 BALL_CLASSES = ("in_play_ball", "ball", "out_of_play_ball")
 
 
@@ -71,36 +76,83 @@ def load_steps(path: Path) -> dict[int, np.ndarray]:
         return {int(t): m for t, m in zip(z["t"], z["m"], strict=True)}
 
 
-def wanted_frames(entry: dict) -> set[int]:
-    pad = max(OFFSETS)
-    return {f for a, b in entry["ranges"] for f in range(max(0, a - pad), b + pad + 1)}
-
-
 def labelled_crops(entry: dict, cache: CandidateCache, frames, steps):
-    """Crop stacks of the labelled candidates, plus one at the mark where the detector missed."""
+    """Crop stacks of the labelled candidates, plus one at the mark where the detector missed.
+
+    ``(aligned, unaligned, labels, (frame, candidate index or -1))``."""
     w, h = cache.frame_size
     cands = dict(cache.frames)
-    crops, y, where = [], [], []
+    picks = []
     for key, lab in entry["frames"].items():
         f = int(key)
         if f not in frames:
             continue
-        fh, fw = frames[f].shape[:2]
-        found = False
+        found, negatives = False, 0
         for i, c in enumerate(cands.get(f, [])):
             cls = candidate_label(c.center, lab, (w, h), max(c.w * w, c.h * h))
-            if cls < 0:
-                continue
-            found |= cls == 1
-            crops.append(stack(frames, steps, f, c.center[0] * fw, c.center[1] * fh))
-            y.append(cls)
-            where.append((f, i))
+            negatives += cls == 0
+            if cls == 1 or (cls == 0 and negatives <= MAX_NEGATIVES):
+                found |= cls == 1
+                picks.append((f, i, cls, c.center))
         if not found:
-            for x, yy in lab["ball"][:1]:
-                crops.append(stack(frames, steps, f, x * fw, yy * fh))
-                y.append(1)
-                where.append((f, -1))
-    return crops, y, where
+            picks += [(f, -1, 1, m) for m in lab["ball"][:1]]
+    aligned, raw = [], []
+    for f, _, _, (x, y) in picks:
+        fh, fw = frames[f].shape[:2]
+        for align, out in ((True, aligned), (False, raw)):
+            out.append(
+                stack(
+                    frames,
+                    steps,
+                    f,
+                    x * fw,
+                    y * fh,
+                    offsets=SUPERSET,
+                    size=CROP,
+                    align=align,
+                )
+            )
+    return aligned, raw, [p[2] for p in picks], [p[:2] for p in picks]
+
+
+def save_crops(path: Path, aligned, raw, y, where) -> None:
+    empty = np.zeros((0, len(SUPERSET), CROP, CROP, 3), np.uint8)
+    tmp = path.with_suffix(".tmp.npz")
+    np.savez(
+        tmp,
+        x=np.stack(aligned) if aligned else empty,
+        x_raw=np.stack(raw) if raw else empty,
+        y=np.array(y, np.int8),
+        where=np.array(where, np.int32).reshape(-1, 2),
+    )
+    tmp.replace(path)
+
+
+def extract_clip(model, entry: dict, video: Path, imgsz: int, device: str, meta: dict):
+    """``(cache, camera steps, labelled crops)`` of one clip, a window at a time."""
+    core = [f for a, b in entry["ranges"] for f in range(a, b + 1)]
+    cands, steps, crops = [], {}, ([], [], [], [])
+    size = None
+    labelled = sorted(entry["frames"], key=int)
+    learned = set(labelled[:: 2 if len(labelled) >= LONG_CLIP else 1])
+    for group, frames in windows(video, core, max(SUPERSET)):
+        if not group:
+            continue
+        size = frames[group[0]].shape[1::-1]
+        assert size[0] == WIDTH
+        found = detect(model, {f: frames[f] for f in group}, imgsz, device)
+        cands += found
+        local = camera_steps(frames)
+        steps |= local
+        labels = {
+            str(f): entry["frames"][str(f)] for f in group if str(f) in entry["frames"]
+        }
+        part = labelled_crops(
+            {"frames": labels}, CandidateCache("", size, found), frames, local
+        )
+        for total, more in zip(crops, part, strict=True):
+            total.extend(more)
+    return CandidateCache(video.stem, size, cands, meta), steps, crops
 
 
 def extract(
@@ -112,6 +164,7 @@ def extract(
     (out / "cache").mkdir(parents=True, exist_ok=True)
     (out / "steps").mkdir(exist_ok=True)
     (out / "crops").mkdir(exist_ok=True)
+    meta = {"weights": str(weights), "imgsz": imgsz, "detect_conf": DETECT_CONF}
     start = time.time()
     for n, (clip, entry) in enumerate(sorted(manifest["clips"].items())):
         done = out / "crops" / f"{clip}.npz"
@@ -120,31 +173,13 @@ def extract(
         if not (clip_dir / f"{clip}.mp4").exists():
             print(f"no video yet for {clip}, skipped (run again)", flush=True)
             continue
-        frames = read_frames(clip_dir / f"{clip}.mp4", wanted_frames(entry))
-        fh, fw = next(iter(frames.values())).shape[:2]
-        keep = {
-            f: im
-            for f, im in frames.items()
-            if any(a <= f <= b for a, b in entry["ranges"])
-        }
-        cache = CandidateCache(
-            clip, (fw, fh), detect(model, keep, imgsz, device),
-            {"weights": str(weights), "imgsz": imgsz, "detect_conf": DETECT_CONF},
-        )  # fmt: skip
-        assert fw == WIDTH
-        steps = camera_steps(frames)
+        cache, steps, crops = extract_clip(
+            model, entry, clip_dir / f"{clip}.mp4", imgsz, device, meta
+        )
         write_cache(out / "cache" / f"{clip}.jsonl", cache)
         save_steps(out / "steps" / f"{clip}.npz", steps)
-        crops, y, where = labelled_crops(entry, cache, frames, steps)
-        tmp = done.with_suffix(".tmp.npz")
-        np.savez(
-            tmp,
-            x=np.stack(crops) if crops else np.zeros((0,), np.uint8),
-            y=np.array(y, np.int8),
-            where=np.array(where, np.int32).reshape(-1, 2),
-        )
-        tmp.replace(done)
+        save_crops(done, *crops)
         print(
-            f"{n + 1}/{len(manifest['clips'])} {clip} crops={len(y)} pos={sum(y)} t={time.time() - start:.0f}s",
+            f"{n + 1}/{len(manifest['clips'])} {clip} crops={len(crops[2])} pos={sum(crops[2])} t={time.time() - start:.0f}s",
             flush=True,
         )

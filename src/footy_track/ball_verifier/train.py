@@ -18,10 +18,10 @@ import torch
 
 from footy_track.ball_eval.detection_replay import read_cache, write_cache
 from footy_track.ball_verifier.data import match_group
-from footy_track.ball_verifier.extract import load_steps, wanted_frames
+from footy_track.ball_verifier.extract import load_steps
 from footy_track.ball_verifier.features import NAMES, clip_features
 from footy_track.ball_verifier.model import Config, Net, logits, to_input
-from footy_track.ball_verifier.video import read_frames, stack
+from footy_track.ball_verifier.video import CROP, SUPERSET, camera_steps, stack, windows
 
 N_FOLDS = 4
 
@@ -62,31 +62,39 @@ def augment(x: torch.Tensor, size: int) -> torch.Tensor:
     return z
 
 
-def fit(x: np.ndarray, y: np.ndarray, cfg: Config, device: str, seed: int = 0) -> Net:
+def fit(
+    x: np.ndarray,
+    y: np.ndarray,
+    cfg: Config,
+    device: str,
+    seed: int = 0,
+    rows: np.ndarray | None = None,
+) -> Net:
+    """Train on ``x[rows]``; ``x`` may be a memory map (only batches are read into RAM)."""
     torch.manual_seed(seed)
     net = Net(cfg, pretrained=True).to(device)
-    epochs = cfg.epochs
-    data = torch.from_numpy(x)
+    rows = np.arange(len(y)) if rows is None else rows
+    n = len(rows)
     target = torch.from_numpy(y.astype(np.float32))
-    n_pos = float(y.sum())
+    n_pos = float(y[rows].sum())
     weight = torch.tensor(
-        min((len(y) - n_pos) / max(n_pos, 1), cfg.pos_weight), device=device
+        min((n - n_pos) / max(n_pos, 1), cfg.pos_weight), device=device
     )
     loss_fn = torch.nn.BCEWithLogitsLoss(pos_weight=weight)
     opt = torch.optim.AdamW(
         net.parameters(), lr=cfg.lr / 2, weight_decay=cfg.weight_decay
     )
-    batch = 128
-    steps = epochs * (len(y) // batch)
+    batch = min(128, n)
+    steps = cfg.epochs * (n // batch)
     sched = torch.optim.lr_scheduler.OneCycleLR(opt, cfg.lr, total_steps=steps)
     scaler = torch.amp.GradScaler(enabled=device != "cpu")
     net.train()
-    for ep in range(epochs):
-        perm = torch.randperm(len(y))
+    for ep in range(cfg.epochs):
+        perm = torch.randperm(n).numpy()
         total = 0.0
-        for i in range(len(y) // batch):
-            j = perm[i * batch : (i + 1) * batch]
-            xb = augment(data[j].to(device), cfg.crop)
+        for i in range(n // batch):
+            j = np.sort(rows[perm[i * batch : (i + 1) * batch]])
+            xb = augment(torch.from_numpy(np.asarray(x[j])).to(device), cfg.crop)
             with torch.autocast(
                 device_type=device.split(":")[0], enabled=device != "cpu"
             ):
@@ -98,41 +106,41 @@ def fit(x: np.ndarray, y: np.ndarray, cfg: Config, device: str, seed: int = 0) -
             sched.step()
             total += float(loss.detach())
         print(
-            f"  epoch {ep + 1}/{epochs} loss {total / max(len(y) // batch, 1):.4f}",
+            f"  epoch {ep + 1}/{cfg.epochs} loss {total / max(n // batch, 1):.4f}",
             flush=True,
         )
     return net.eval()
 
 
-def score_clip(
-    nets, cfg: Config, entry: dict, cache, steps, video: Path, device: str
-) -> dict[int, np.ndarray]:
-    """CNN logit of every candidate of the clip."""
-    frames = read_frames(video, wanted_frames(entry))
-    keys, crops, out = [], [], {}
-    for f, cs in cache.frames:
-        out[f] = np.zeros(len(cs), np.float32)
-        h, w = frames[f].shape[:2]
-        for i, c in enumerate(cs):
-            keys.append((f, i))
-            crops.append(
+def clip_logits(nets, cfg: Config, frames_wanted: list, video: Path, device: str):
+    """``({frame: CNN logit per candidate}, camera steps, frame size)`` of one clip.
+
+    ``frames_wanted``: ``[(frame, candidates)]``, a candidate cache's frames."""
+    cands = dict(frames_wanted)
+    pad = max(abs(o) for o in cfg.offsets)
+    out = {f: np.zeros(len(cs), np.float32) for f, cs in cands.items()}
+    steps, size = {}, None
+    for group, frames in windows(video, cands, max(pad, 4)):
+        if not group:
+            continue
+        size = frames[group[0]].shape[1::-1]
+        local = camera_steps(frames)
+        steps |= local
+        keys = [(f, i) for f in group for i in range(len(cands[f]))]
+        if not keys:
+            continue
+        crops = np.stack(
+            [
                 stack(
-                    frames,
-                    steps,
-                    f,
-                    c.center[0] * w,
-                    c.center[1] * h,
-                    offsets=cfg.offsets,
-                    size=cfg.crop,
-                    align=cfg.align,
+                    frames, local, f, cands[f][i].center[0] * size[0], cands[f][i].center[1] * size[1],
+                    offsets=cfg.offsets, size=cfg.crop, align=cfg.align,
                 )
-            )
-    if crops:
-        for (f, i), z in zip(
-            keys, logits(nets, np.stack(crops), cfg.crop, device), strict=True
-        ):
+                for f, i in keys
+            ]
+        )  # fmt: skip
+        for (f, i), z in zip(keys, logits(nets, crops, cfg.crop, device), strict=True):
             out[f][i] = z
-    return out
+    return out, steps, size
 
 
 def fusion():
@@ -144,51 +152,54 @@ def fusion():
     )  # fmt: skip
 
 
-def load_crops(work: Path, clips: list[str]):
-    """``(x, y, where, clip of each row)`` of the clips' labelled crops."""
-    xs, ys, wheres, names = [], [], [], []
-    for clip in clips:
-        with np.load(work / "crops" / f"{clip}.npz") as z:
-            if len(z["y"]):
-                xs.append(z["x"])
-                ys.append(z["y"])
-                wheres.append(z["where"])
-                names += [clip] * len(z["y"])
-    return (
-        np.concatenate(xs),
-        np.concatenate(ys),
-        np.concatenate(wheres),
-        np.array(names),
+def load_crops(folders: list[tuple[Path, list[str]]], store: Path, cfg: Config):
+    """``(x, y, where, clip of each row)`` of the clips' labelled crops as ``cfg`` reads them.
+
+    ``folders``: ``(work dir, clip names)``; rows come out in that order. ``x`` is a memory map
+    at ``store``: ``cfg``'s frames and alignment, with a border for jitter."""
+    ys, wheres, names, parts = [], [], [], []
+    for work, clips in folders:
+        for clip in clips:
+            path = work / "crops" / f"{clip}.npz"
+            with np.load(path) as z:
+                if len(z["y"]):
+                    ys.append(z["y"])
+                    wheres.append(z["where"])
+                    names += [clip] * len(z["y"])
+                    parts.append(path)
+    y = np.concatenate(ys)
+    size = min(cfg.crop + 16, CROP)
+    o = (CROP - size) // 2
+    frames = [SUPERSET.index(d) for d in cfg.offsets]
+    x = np.lib.format.open_memmap(
+        store, "w+", np.uint8, (len(y), len(frames), size, size, 3)
     )
-
-
-def load_extra(extra: Path | None):
-    """Auto-labelled crops as ``(x, y, match group of each row)``; empty without ``extra``."""
-    if extra is None:
-        return None
-    clips = sorted(p.stem for p in (extra / "crops").glob("*.npz"))
-    x, y, _, names = load_crops(extra, clips)
-    print(f"extra (auto-labelled) crops {len(y)} pos {int(y.sum())}", flush=True)
-    return x, y, np.array([match_group(c) for c in names])
+    n = 0
+    for path in parts:
+        with np.load(path) as z:
+            part = z["x" if cfg.align else "x_raw"]
+        x[n : n + len(part)] = part[:, frames, o : o + size, o : o + size]
+        n += len(part)
+    return x, y, np.concatenate(wheres), np.array(names)
 
 
 def cross_fit(
     manifest, clip_dir, work, model_dir, labelled, extra, fold_of, cfg, device
 ):
-    """Fold nets and the final net; returns the held-back CNN logits and features of every clip."""
-    x, y, _, names = labelled
+    """Fold nets and the final net; returns the held-back CNN logits and features of every clip.
+
+    ``labelled``: ``(x, y, names)`` of the human labels, followed in ``x`` / ``y`` by the
+    auto-labelled rows whose match groups are ``extra``."""
+    x, y, names = labelled
     clips = manifest["clips"]
     learn = np.array([clips[c]["learn"] for c in names])
     fold = np.array([fold_of[clips[c]["group"]] for c in names])
 
     def train_one(k: int | None, seed: int) -> Net:
         mask = learn & (fold != k if k is not None else True)
-        tx, ty = x[mask], y[mask]
-        if extra is not None:
-            ex, ey, egroup = extra
-            keep = np.array([fold_of.get(g) != k or k is None for g in egroup])
-            tx, ty = np.concatenate([tx, ex[keep]]), np.concatenate([ty, ey[keep]])
-        return fit(tx, ty, cfg, device, seed)
+        pseudo = [k is None or fold_of.get(g) != k for g in extra]
+        rows = np.flatnonzero(np.concatenate([mask, np.array(pseudo, bool)]))
+        return fit(x, y, cfg, device, seed, rows)
 
     t0 = time.time()
     raw, feats = {}, {}
@@ -199,8 +210,8 @@ def cross_fit(
             if fold_of[e["group"]] == k:
                 cache = read_cache(work / "cache" / f"{clip}.jsonl")
                 steps = load_steps(work / "steps" / f"{clip}.npz")
-                raw[clip] = score_clip(
-                    [net], cfg, e, cache, steps, clip_dir / f"{clip}.mp4", device
+                raw[clip], _, _ = clip_logits(
+                    [net], cfg, cache.frames, clip_dir / f"{clip}.mp4", device
                 )
                 feats[clip] = clip_features(cache, steps)
         print(f"fold {k} done t={time.time() - t0:.0f}s", flush=True)
@@ -266,18 +277,31 @@ def run(
     from sklearn.metrics import average_precision_score, roc_auc_score  # noqa: PLC0415
 
     clips = manifest["clips"]
-    labelled = load_crops(work, sorted(clips))
-    _, y, where, names = labelled
+    folders = [(work, sorted(clips))]
+    if extra is not None:
+        folders.append((extra, sorted(p.stem for p in (extra / "crops").glob("*.npz"))))
+    store = work / "train_x.npy"
+    x, y, where, names = load_crops(folders, store, cfg)
+    n_labelled = int(np.isin(names, list(clips)).sum())
+    pseudo = [match_group(c) for c in names[n_labelled:]]
+    names, where = names[:n_labelled], where[:n_labelled]
     fold_of = folds(manifest, {c: int((names == c).sum()) for c in clips})
     fold = np.array([fold_of[clips[c]["group"]] for c in names])
-    sizes = [(int((fold == k).sum()), int(y[fold == k].sum())) for k in range(N_FOLDS)]
-    print(f"crops {len(y)} pos {int(y.sum())} folds {sizes}", flush=True)
-    pseudo = load_extra(extra)
+    sizes = [
+        (int((fold == k).sum()), int(y[:n_labelled][fold == k].sum()))
+        for k in range(N_FOLDS)
+    ]
+    print(
+        f"crops {n_labelled} (+{len(pseudo)} auto) pos {int(y.sum())} folds {sizes}",
+        flush=True,
+    )
     model_dir.mkdir(parents=True, exist_ok=True)
     cfg.save(model_dir)
     raw, feats = cross_fit(
-        manifest, clip_dir, work, model_dir, labelled, pseudo, fold_of, cfg, device
+        manifest, clip_dir, work, model_dir, (x, y, names), pseudo, fold_of, cfg, device
     )
+    store.unlink()
+    y = y[:n_labelled]
 
     # fusion table: the labelled candidates the detector really produced
     real = where[:, 1] >= 0
@@ -313,7 +337,7 @@ def run(
         "n": int(len(target)),
         "pos": int(target.sum()),
         "config": asdict(cfg),
-        "extra_crops": 0 if pseudo is None else int(len(pseudo[1])),
+        "extra_crops": len(pseudo),
         "detector_conf": quality(table[:, 1]),
         "cnn": quality(table[:, 0]),
         "fused": quality(oof),

@@ -14,7 +14,9 @@ import cv2
 import numpy as np
 
 OFFSETS = (-4, -2, 0, 2, 4)
-CROP = 112  # stored; the model takes a 96 px centre (or jittered) window of it
+#: What training crops are stored with: every offset and size a ``Config`` may ask for.
+SUPERSET = (-8, -4, -2, -1, 0, 1, 2, 4, 8)
+CROP = 128
 WIDTH = 1920  # every clip is resized to this width, so a ball has one scale
 
 
@@ -41,6 +43,41 @@ def read_frames(video: Path, wanted: set[int] | None = None) -> dict[int, np.nda
         i += 1
     cap.release()
     return out
+
+
+def windows(video: Path, core, pad: int, size: int = 128):
+    """``(core frames of the group, {frame: image})`` in bounded memory.
+
+    ``core`` is cut into groups spanning under ``size`` frames; each comes with every frame
+    from ``pad`` before its first to ``pad`` after its last, decoded once, in order."""
+    core = sorted(set(core))
+    groups: list[list[int]] = []
+    for f in core:
+        if not groups or f - groups[-1][0] >= size:
+            groups.append([])
+        groups[-1].append(f)
+    cap = cv2.VideoCapture(str(video))
+    if not cap.isOpened():
+        raise FileNotFoundError(f"cannot open video {video}")
+    buf: dict[int, np.ndarray] = {}
+    i = 0
+    for group in groups:
+        first, last = group[0] - pad, group[-1] + pad
+        buf = {f: im for f, im in buf.items() if f >= first}
+        while i <= last:
+            if not cap.grab():
+                break
+            if i >= first:
+                ok, frame = cap.retrieve()
+                if not ok:
+                    break
+                h, w = frame.shape[:2]
+                if w != WIDTH:
+                    frame = cv2.resize(frame, (WIDTH, round(h * WIDTH / w)))
+                buf[i] = frame
+            i += 1
+        yield [f for f in group if f in buf], dict(buf)
+    cap.release()
 
 
 def _step(a: np.ndarray, b: np.ndarray) -> np.ndarray | None:

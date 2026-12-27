@@ -16,8 +16,8 @@ import numpy as np
 from footy_track.ball_eval.detection_replay import cache_from_detections_jsonl
 from footy_track.ball_trackers.detection_tracker import DETECTED, INTERPOLATED
 from footy_track.ball_trackers.viterbi import ViterbiBallTracker
-from footy_track.ball_verifier.extract import labelled_crops
-from footy_track.ball_verifier.video import camera_steps, read_frames
+from footy_track.ball_verifier.extract import labelled_crops, save_crops
+from footy_track.ball_verifier.video import SUPERSET, camera_steps, windows
 
 SIZE = (1920, 1080)
 SURE = 0.7
@@ -97,22 +97,17 @@ def autolabel(root: Path, allow: list[str], out: Path) -> None:
         chosen = spread(pick(cache))
         if not chosen:
             continue
-        frames = read_frames(
-            video, {g for f, _, _ in chosen for g in range(max(0, f - 4), f + 5)}
-        )
-        entry = {
-            "frames": {
-                str(f): {"ball": [list(c)], "not_ball": [], "full": True}
-                for f, c, _ in chosen
-            }
+        labels = {
+            f: {"ball": [list(c)], "not_ball": [], "full": True} for f, c, _ in chosen
         }
-        crops, y, where = labelled_crops(entry, cache, frames, camera_steps(frames))
-        np.savez(
-            done,
-            x=np.stack(crops),
-            y=np.array(y, np.int8),
-            where=np.array(where, np.int32).reshape(-1, 2),
-        )
+        crops = ([], [], [], [])
+        for group, frames in windows(video, labels, max(SUPERSET)):
+            entry = {"frames": {str(f): labels[f] for f in group}}
+            part = labelled_crops(entry, cache, frames, camera_steps(frames))
+            for total, more in zip(crops, part, strict=True):
+                total.extend(more)
+        save_crops(done, *crops)
+        y = crops[2]
         n_crops += len(y)
         n_pos += sum(y)
         print(

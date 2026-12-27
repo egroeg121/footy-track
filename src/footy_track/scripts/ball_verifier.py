@@ -91,12 +91,6 @@ def cmd_train(a) -> None:
     shutil.copy(a.manifest, a.model / "manifest.json")
 
 
-def cmd_sweep_crops(a) -> None:
-    from footy_track.ball_verifier.sweep import crops  # noqa: PLC0415
-
-    crops(json.loads(a.manifest.read_text()), a.clips, a.work, a.out)
-
-
 def cmd_sweep(a) -> None:
     from footy_track.ball_verifier.sweep import search  # noqa: PLC0415
 
@@ -191,11 +185,8 @@ def main(argv: list[str] | None = None) -> None:  # noqa: PLR0915
         help="train-split clip names (from 'allow')",
     )
     p.add_argument("--work", type=Path, required=True)
-    p = add("sweep-crops", cmd_sweep_crops)
-    for flag in ("--manifest", "--clips", "--work", "--out"):
-        p.add_argument(flag, type=Path, required=True)
     p = add("sweep", cmd_sweep)
-    for flag in ("--manifest", "--superset", "--out"):
+    for flag in ("--manifest", "--work", "--out"):
         p.add_argument(flag, type=Path, required=True)
     p.add_argument("--device", default="cuda:0")
     p.add_argument(
@@ -206,7 +197,9 @@ def main(argv: list[str] | None = None) -> None:  # noqa: PLR0915
         p.add_argument(flag, type=Path, required=True)
     p.add_argument("--root", type=Path, default=Path(ROOT))
     p.add_argument("--gt-dirs", nargs="+", default=GT_DIRS)
-    p.add_argument("--trials", type=int, default=60, help="Viterbi settings tried per emission")
+    p.add_argument(
+        "--trials", type=int, default=60, help="Viterbi settings tried per emission"
+    )
     p.add_argument("--write-scored", action="store_true")
     p = add("score", cmd_score)
     p.add_argument("--model", type=Path, required=True)

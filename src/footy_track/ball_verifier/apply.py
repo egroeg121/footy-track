@@ -10,8 +10,8 @@ import torch
 
 from footy_track.ball_eval.detection_replay import CandidateCache
 from footy_track.ball_verifier.features import NAMES, clip_features
-from footy_track.ball_verifier.model import Config, Net, logits
-from footy_track.ball_verifier.video import camera_steps, read_frames, stack
+from footy_track.ball_verifier.model import Config, Net
+from footy_track.ball_verifier.train import clip_logits
 
 
 class Verifier:
@@ -36,42 +36,19 @@ class Verifier:
 
     def score(self, cache: CandidateCache, video: Path) -> CandidateCache:
         """``cache`` with ``p_ball`` set on every candidate. Frame indices are those of ``video``."""
-        cfg = self.cfg
-        pad = max(abs(o) for o in cfg.offsets)
-        with_context = {
-            g for f, _ in cache.frames for g in range(max(0, f - pad), f + pad + 1)
-        }
-        frames = read_frames(video, with_context)
-        steps = camera_steps(frames)
+        raw, steps, size = clip_logits(
+            [self.net], self.cfg, cache.frames, video, self.device
+        )
         w, h = cache.frame_size
-        sizes = {f.shape[1::-1] for f in frames.values()}
-        if len(sizes) != 1:
-            raise ValueError(f"{video}: mixed frame sizes {sizes}")
-        fw, fh = sizes.pop()
         # features are in pixels of the frames the crops and camera motion come from
-        scaled = CandidateCache(cache.clip, (fw, fh), cache.frames, cache.meta)
+        scaled = CandidateCache(cache.clip, size, cache.frames, cache.meta)
         feats = clip_features(scaled, steps)
         out = []
         for f, cs in cache.frames:
-            if not cs or f not in frames:
+            if not cs:
                 out.append((f, cs))
                 continue
-            crops = np.stack(
-                [
-                    stack(
-                        frames,
-                        steps,
-                        f,
-                        c.center[0] * fw,
-                        c.center[1] * fh,
-                        offsets=cfg.offsets,
-                        size=cfg.crop,
-                        align=cfg.align,
-                    )
-                    for c in cs
-                ]
-            )
-            z = logits([self.net], crops, cfg.crop, self.device)
+            z = raw[f]
             if self.variant == "cnn":
                 p = 1 / (1 + np.exp(-z))
             else:
