@@ -49,8 +49,22 @@ Successive halving, cheap to expensive, each GPU job under 2 hours. Selection is
 
 ## Data built
 
-To be filled in.
+`tiles_v1` (desktop `~/ball_train2/tiles_v1`): 9,430 training tiles (7,633 with a ball, 1,797 without) and 846 validation tiles.
+
+Full frames by source (desktop `~/ball_train2/human_v1`, `pseudo_v1`):
+
+| switch | training frames | validation frames |
+|---|---|---|
+| `hand_sampled` | 510 | 169 |
+| `human` | 1,052 | 246 |
+| `v11` | 253 | 296 |
+| `pseudo` | 2,499 (842 of them hard positives, from 109 train clips of 5 matches) | none, never validates |
+| `external` | none yet | none, never validates |
+
+The validation `v11` frames include clips production was trained on, so compare with production on `hand_sampled` first.
 
 ## Runs
+
+GPU limits found on 2026-12-27: the live inference web server holds 2.4 GB of the 8 GB, and a heavy job on the desktop has 6 GB of system memory. RT-DETR-L and YOLO11l at batch 4 ran out of GPU memory, and 4 dataloader workers ran over the system memory limit.
 
 To be filled in.
