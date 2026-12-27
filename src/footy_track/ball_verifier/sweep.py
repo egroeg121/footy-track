@@ -14,9 +14,9 @@ from pathlib import Path
 
 import numpy as np
 
+from footy_track.ball_verifier.extract import MAX_NEGATIVES
 from footy_track.ball_verifier.train import load_crops
 
-MAX_NEGATIVES = 10
 NARROW = (-2, -1, 0, 1, 2)
 WIDE = (-8, -4, 0, 4, 8)
 
@@ -33,7 +33,7 @@ def candidates():
         "align": [False],
         "stem_stride": [2],
         "lr": [2e-4, 2e-3],
-        "negatives": [3],
+        "negatives": [2],
         "pos_weight": [1.0],
         "weight_decay": [0.3],
     }

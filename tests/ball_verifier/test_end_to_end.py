@@ -85,6 +85,7 @@ def world(tmp_path, monkeypatch):
     return tmp_path, clips, manifest
 
 
+@pytest.mark.slow
 def test_pipeline_finds_the_moving_ball(world, monkeypatch):
     tmp, clips, manifest = world
     work, model = tmp / "work", tmp / "model"

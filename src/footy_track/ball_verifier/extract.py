@@ -144,9 +144,7 @@ def extract_clip(model, entry: dict, video: Path, imgsz: int, device: str, meta:
         cands += found
         local = camera_steps(frames)
         steps |= local
-        labels = {
-            str(f): entry["frames"][str(f)] for f in group if str(f) in entry["frames"]
-        }
+        labels = {str(f): entry["frames"][str(f)] for f in group if str(f) in learned}
         part = labelled_crops(
             {"frames": labels}, CandidateCache("", size, found), frames, local
         )
