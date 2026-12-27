@@ -11,8 +11,10 @@
 from __future__ import annotations
 
 import argparse
+import gc
 import json
 import random
+import shutil
 import time
 from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -201,19 +203,36 @@ def _model(spec: str, load: str | None = None):
     return model.load(load) if load else model
 
 
+def _free_gpu() -> None:
+    import torch  # noqa: PLC0415 (torch: only for train and eval)
+
+    gc.collect()
+    torch.cuda.empty_cache()
+
+
 def train_one(config: dict, data: Path, project: Path) -> Path:
     """Train ``config`` (``name``, ``model``, ``load``, ``args``), resuming an interrupted run. Returns best.pt."""
     run = project / config["name"]
     last, done = run / "weights" / "last.pt", run / "DONE"
     if not done.exists():
         start = time.time()
-        if last.exists():
-            _model(str(last), config.get("model") if "rtdetr" in config["model"] else None).train(resume=True)
-        else:
-            _model(config["model"], config.get("load")).train(
-                data=str(data), project=str(project), name=config["name"], exist_ok=True,
-                **{**TRAIN_ARGS, **config.get("args", {})})
-        done.write_text(f"{time.time() - start:.0f}")
+        args = {**TRAIN_ARGS, **config.get("args", {})}
+        while True:
+            try:
+                if last.exists():
+                    _model(str(last), config["model"] if "rtdetr" in config["model"] else None).train(resume=True)
+                else:
+                    _model(config["model"], config.get("load")).train(
+                        data=str(data), project=str(project), name=config["name"], exist_ok=True, **args)
+                break
+            except RuntimeError as error:  # the GPU is shared with the live inference server: its free memory varies
+                if "out of memory" not in str(error).lower() or args.get("batch", 16) <= 1:
+                    raise
+                args["batch"] = args.get("batch", 16) * 2 // 3
+                shutil.rmtree(run, ignore_errors=True)
+                _free_gpu()
+                print(f"{config['name']}: out of GPU memory, retrying at batch {args['batch']}", flush=True)
+        done.write_text(f"{time.time() - start:.0f} {args.get('batch')}")
     return run / "weights" / "best.pt"
 
 
@@ -238,7 +257,8 @@ def cmd_sweep(args) -> None:
             print(f"{config['name']} failed: {error!r}", flush=True)
             continue
         scores = _grouped(rows, dets)
-        record = {**config, "imgsz_infer": args.imgsz, "train_s": int((best.parent.parent / "DONE").read_text()),
+        record = {**config, "imgsz_infer": args.imgsz, "train_s": int((best.parent.parent / "DONE").read_text().split()[0]),
+                  "batch_used": (best.parent.parent / "DONE").read_text().split()[1],
                   "fps": round(fps, 1), "scores": scores, "weights": str(best)}
         with results.open("a") as fh:
             fh.write(json.dumps(record) + "\n")

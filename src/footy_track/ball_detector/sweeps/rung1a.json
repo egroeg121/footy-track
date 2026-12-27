@@ -5,7 +5,7 @@
   "args": {
    "epochs": 4,
    "warmup_epochs": 1,
-   "batch": 10
+   "batch": 8
   }
  },
  {
@@ -14,7 +14,7 @@
   "args": {
    "epochs": 4,
    "warmup_epochs": 1,
-   "batch": 6
+   "batch": 5
   }
  },
  {
@@ -23,7 +23,7 @@
   "args": {
    "epochs": 4,
    "warmup_epochs": 1,
-   "batch": 5
+   "batch": 4
   },
   "load": "yolov8s.pt"
  }
