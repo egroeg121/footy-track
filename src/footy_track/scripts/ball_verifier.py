@@ -92,6 +92,24 @@ def cmd_train(a) -> None:
     shutil.copy(a.manifest, a.model / "manifest.json")
 
 
+def cmd_sweep_crops(a) -> None:
+    from footy_track.ball_verifier.sweep import crops  # noqa: PLC0415
+
+    crops(json.loads(a.manifest.read_text()), a.clips, a.work, a.out)
+
+
+def cmd_sweep(a) -> None:
+    from footy_track.ball_verifier.sweep import search  # noqa: PLC0415
+
+    search(
+        json.loads(a.manifest.read_text()),
+        a.superset,
+        a.out,
+        a.device,
+        a.budget_min * 60,
+    )
+
+
 def cmd_compare(a) -> None:
     """Pooled counts at ``--radius`` on the labelled frames, per tracker setting."""
     from footy_track.ball_eval.detection_replay import (  # noqa: PLC0415
@@ -211,7 +229,7 @@ def cmd_score(a) -> None:
         print(path.stem, flush=True)
 
 
-def main(argv: list[str] | None = None) -> None:
+def main(argv: list[str] | None = None) -> None:  # noqa: PLR0915
     ap = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
@@ -263,6 +281,16 @@ def main(argv: list[str] | None = None) -> None:
         help="train-split clip names (from 'allow')",
     )
     p.add_argument("--work", type=Path, required=True)
+    p = add("sweep-crops", cmd_sweep_crops)
+    for flag in ("--manifest", "--clips", "--work", "--out"):
+        p.add_argument(flag, type=Path, required=True)
+    p = add("sweep", cmd_sweep)
+    for flag in ("--manifest", "--superset", "--out"):
+        p.add_argument(flag, type=Path, required=True)
+    p.add_argument("--device", default="cuda:0")
+    p.add_argument(
+        "--budget-min", type=float, default=25, help="stop starting trials after this"
+    )
     p = add("compare", cmd_compare)
     p.add_argument("--manifest", type=Path, required=True)
     p.add_argument("--work", type=Path, required=True)
