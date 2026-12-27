@@ -13,6 +13,23 @@ All the code PRs in flight on 2026-11-08 are now merged to `main`: #22 (lint), #
 - [x] **T-03** (P0, M) One canonical clip id shared by the labeller, `ingest_gt` and the eval exclusion and split. Each clip has three aliases today (for example `mancity_seg050`, `arsenal_mancity_seg050`, `arsenal_mancity_20250925_seg050`), so eval footage can leak into training. Ref: `labeller/ball_check.py:709-728`, `scripts/export_training_dataset.py:78-80`, `362-368`, [Datasets and labels](data.md). Status: done, PR #27 merged (980e834).
 - [x] **T-04** (P0, M) `ingest_gt` must replace the clip's rows rather than upsert, otherwise an old vittrack row stays canonical next to the corrected one (ghost rows, both exported). Ref: `feature_store/store.py:197-220`, `feature_store/schema.py:40-48`. Status: done, PR #28 merged (adcb818).
 
+## Model improvement cycles (from 2026-12-27)
+
+Goal: the offline ball track is on the ball in more frames of unseen matches, using multiple frames. Ball mining (below) is worked separately; this section improves the detector and tracker with the labels that exist, and any that arrive.
+
+Headline metric: HT-weighted **F1 at 10 px of the multi-frame ball track** on the hand-sampled panel (`ball-eval-v1`, held-out matches). Under it: recall, precision, false-ball rate at 10 and 25 px, candidate recall (the detector ceiling), coverage and jumps per minute. The panel's matches are divided into a dev half (choose experiments on it) and a confirm half (read only to accept a winner); neither is ever trained on.
+
+Done for each cycle:
+1. The baseline and the candidate are scored by the same command (`ball_bench`), with the paired difference and its interval.
+2. Merged only if the confirm-half F1@10 is higher and precision and false-ball rate are not clearly worse.
+3. The result, good or bad, is a line in `docs/ball-bench.md`.
+4. A winner is reviewed by a fresh agent, merged and running in inference.
+
+- [ ] **T-70** (P1, M) `ball_bench`: one command that scores detector + tracker on the panel. Status: in progress.
+- [ ] **T-71** (P1, L) Ball-only detector retrained on every train-split ball label plus auto-labels from train-match video. Status: in progress.
+- [ ] **T-72** (P1, L) Multi-frame candidate verifier: a small model reads a stack of crops around each candidate over neighbouring frames. Status: in progress.
+- [ ] **T-73** (P1, M) Offline tracker: camera-motion compensation, velocity, candidate features in the path score. Depends on T-70. Status: open.
+
 ## Ball mining (main goal from 2026-12-26)
 
 Goal: the offline ball track follows the real ball: no jumping, sticking to shoes or impossible paths. Find those failures in inference output, turn them into training data with little hand labelling, and show each round helps on matches we never train on.
