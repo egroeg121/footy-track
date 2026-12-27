@@ -32,6 +32,7 @@ Done for each cycle:
 - [ ] **T-82** (P1, L) Multi-frame candidate verifier: a small model reads a stack of crops around each candidate over neighbouring frames. Status: in progress.
 - [ ] **T-83** (P1, M) Offline tracker: camera-motion compensation, velocity, candidate features in the path score. Depends on T-80. Status: merged as an option; `consensus` (vote of the three trackers) scores F1@10 .798 dev / .835 confirm against .755 / .829 for `online`; camera motion, velocity and candidate features did not earn their place (`docs/ball-bench.md`). Default unchanged. Open: score on whole matches with `ball_tracker_compare` (flags, coverage) before making it the default; the vote jumps more than `online` (10.6 against 7.1 a minute on dev windows); a candidate scorer learned on train-split caches instead of hand-set terms.
 - [ ] **T-84** (P1, M) Sweeps: model size, resolution and training hyperparameters (in T-81 and T-82), and tracker parameters on cached detections once T-80 lands. Select on train-side data or the dev half, never the confirm half; record every run. Status: open.
+- [ ] **T-85** (P2, S) `tests/ball_mining/test_reconcile.py::test_cli` fails on `main` (seen 2026-12-27 at 219ee91): `ball_reconcile` reports `stuck` items for the fixture, probably because its jobs have fixed creation dates that are now old. Status: open.
 
 ## Ball mining (main goal from 2026-12-26)
 
