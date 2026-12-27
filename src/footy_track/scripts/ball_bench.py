@@ -1,4 +1,4 @@
-"""The ball benchmark CLI (todo T-70): detect once on the GPU, score any tracker on the CPU.
+"""The ball benchmark CLI (todo T-80): detect once on the GPU, score any tracker on the CPU.
 
     # which frames to detect (where the panel files are)
     python -m footy_track.scripts.ball_bench plan --out panel_manifest.json

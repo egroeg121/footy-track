@@ -1,7 +1,7 @@
-# Ball benchmark (`ball_bench`, T-70)
+# Ball benchmark (`ball_bench`, T-80)
 
 One command that scores a detector plus a tracker on the hand-sampled panel `ball-eval-v1` (9 held-out matches,
-24 five-frame windows each). Every model improvement cycle (`docs/todo.md`, T-70..T-73) is judged by it.
+24 five-frame windows each). Every model improvement cycle (`docs/todo.md`, T-80..T-83) is judged by it.
 
 ## Commands
 
@@ -59,7 +59,7 @@ whole segment as inference does.
 
 ## Results
 
-### T-73: offline tracker cycles (2026-12-27)
+### T-83: offline tracker cycles (2026-12-27)
 
 Detector `rtdetr_1920_v11` at 1280 (cache `b4ea4b22-1280`), tracker changes only. Ideas were chosen on the dev half;
 the confirm half was read once, for the winner. F1@10, dev half, against `viterbi` .775 and `online` .755.
@@ -77,7 +77,7 @@ the confirm half was read once, for the winner. F1@10, dev half, against `viterb
 | 9 | **Vote of `online`, `bidirectional`, `viterbi`**: keep a frame when two agree within 60 px (`consensus`) | .798 at 60 px (radius 10 to 60 px: .797 to .800) | **yes** |
 | 10 | The vote with the stricter Viterbi of 7 as a member; a fourth member (best box above 0.2 to 0.7); all three must agree | .806; .796 to .802; .783 | no |
 
-Why 9 and not 7, which leads on dev: a second check on the `train`-split marked clips (the T-72 verifier's candidate
+Why 9 and not 7, which leads on dev: a second check on the `train`-split marked clips (the T-82 verifier's candidate
 cache, same weights and floor; marks sparse and the detector trained on much of it, so it flatters everything).
 F1@10, pooled frames:
 

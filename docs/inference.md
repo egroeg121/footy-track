@@ -195,7 +195,7 @@ Three offline ball trackers are available as options with `--ball-tracker`
   It is the most precise and gives up the most recall.
 - `consensus`: the vote of `online`, `bidirectional` and `viterbi`; a frame
   keeps a ball only when two of them agree. The highest F1 at 10 px on the panel
-  ([Ball benchmark](ball-bench.md), T-73): more precise than `online`, with more
+  ([Ball benchmark](ball-bench.md), T-83): more precise than `online`, with more
   frames left empty.
 
 All need the whole clip, so they work for files but not for live output, they

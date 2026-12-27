@@ -1,4 +1,4 @@
-"""Majority vote of the three detection trackers (offline, todo T-73).
+"""Majority vote of the three detection trackers (offline, todo T-83).
 
 ``online``, ``bidirectional`` and ``viterbi`` read the same candidates but fail differently: the online tracker holds
 on to whatever it locked on to, the best-path one will not commit to a short or weak stretch. A frame where at least

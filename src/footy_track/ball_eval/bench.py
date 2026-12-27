@@ -1,4 +1,4 @@
-"""The ball benchmark (todo T-70): a tracker replayed over cached detector candidates, scored on the panel.
+"""The ball benchmark (todo T-80): a tracker replayed over cached detector candidates, scored on the panel.
 
 Every experiment is judged by this. The statistics are :mod:`~footy_track.ball_eval.panel_score` (Horvitz-Thompson
 weights, window bootstrap, match-averaged pooling); this module adds F1, the dev / confirm halves of the panel, the
