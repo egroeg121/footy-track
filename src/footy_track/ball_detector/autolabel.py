@@ -24,6 +24,14 @@ MIN_MEAN_CONF = 0.4
 MIN_TRAVEL = 70.0  # px of camera-compensated spread: a parked spare ball or a penalty spot does not move
 HARD_CONF = 0.4  # below this an accepted positive counts as hard
 NEG_CONF = 0.4  # a rejected box at least this confident is a hard negative
+# Seen in the first labelled sample: crowd shots, a ball boy's armful and a referee's shirt formed confident tracks.
+MAX_SIDE = 40.0  # px: larger boxes are not a ball in a playing shot
+MIN_TOP = 60.0  # px: the top band of a frame is stand, not pitch
+MIN_PLAYERS = 4  # fewer tracked players means a close-up, crowd or replay shot
+
+
+def plausible(c: Candidate, players: dict[int, dict]) -> bool:
+    return max(c.box[2], c.box[3]) <= MAX_SIDE and c.centre[1] >= MIN_TOP and len(players.get(c.frame, {})) >= MIN_PLAYERS
 
 
 @dataclass(frozen=True)
@@ -161,7 +169,7 @@ def clip_labels(out_dir: Path, *, cap: int = 30) -> list[tuple[int, list[float],
     """``[(frame, ball box, rejected boxes, hard positive)]`` chosen from one clip."""
     cands, players, n = load_clip(out_dir)
     offsets = camera_offsets(players, max(n, max((c.frame for c in cands), default=0) + 1))
-    balls = agreed(cands, offsets)
+    balls = {f: c for f, c in agreed(cands, offsets).items() if plausible(c, players)}
     rejected: dict[int, list[Candidate]] = defaultdict(list)
     for c in cands:
         ball = balls.get(c.frame)
