@@ -4,7 +4,9 @@ import cv2
 import numpy as np
 import pytest
 
+from footy_track.identity import kit_classes as C
 from footy_track.identity import kit_roles as K
+from footy_track.identity import match_kits as MK
 from footy_track.inference import teams as T
 
 W, H, N = 640, 360, 12
@@ -16,8 +18,10 @@ BGR = {
 }
 
 
-def _scene(tmp_path, n=N):
-    kinds = ["red"] * 45 + ["blue"] * 45 + ["black"] * 7 + ["yellow"] * 3
+KINDS = ["red"] * 45 + ["blue"] * 45 + ["black"] * 7 + ["yellow"] * 3
+
+
+def _scene(tmp_path, n=N, kinds=KINDS, name="scene"):
     boxes = []
     for i, kind in enumerate(kinds):
         col, row = i % 20, i // 20  # a grid: boxes must not cover each other
@@ -37,7 +41,7 @@ def _scene(tmp_path, n=N):
             ((0.18, 0.48), (0.5, 0.66), (0.8, 0.95)), BGR[kind], strict=True
         ):
             frame[y0 + int(a * h) : y0 + int(c * h), x0 : x0 + w] = colour
-    path = tmp_path / "scene.mp4"
+    path = tmp_path / f"{name}.mp4"
     out = cv2.VideoWriter(str(path), cv2.VideoWriter_fourcc(*"mp4v"), 25, (W, H))
     for _ in range(n):
         out.write(frame)
@@ -57,9 +61,15 @@ def _scene(tmp_path, n=N):
     return path, rows, kinds
 
 
+def _model(video, rows):
+    """A one-fit kit model of this scene."""
+    _, feat, off = zip(*K.sample_track_features(video, rows).values(), strict=True)
+    return MK.MatchKitModel((C.fit_auto(np.concatenate(feat), np.concatenate(off)),))
+
+
 def test_stage_reads_kits_from_video(tmp_path):
     video, rows, kinds = _scene(tmp_path)
-    rows, summary = K.assign_kit_roles(video, rows)
+    rows, summary = K.assign_kit_roles(video, rows, model=_model(video, rows))
     assert summary["status"] == "ok"
     role = {r["track_id"]: r["tags"][0] for r in rows}
     want = {
@@ -89,7 +99,9 @@ def test_stage_reads_kits_from_video(tmp_path):
 def test_strided_frames_are_not_gaps_and_nobody_defaults_to_referee(tmp_path, stride):
     video, rows, kinds = _scene(tmp_path, n=12 * stride)
     rows = [r for r in rows if r["frame_index"] % stride == 0]
-    rows, summary = K.assign_kit_roles(video, rows, frame_step=stride)
+    rows, summary = K.assign_kit_roles(
+        video, rows, model=_model(video, rows), frame_step=stride
+    )
     assert summary["status"] == "ok"
     wrong = sum(
         r["tags"][0] == "referee"
@@ -103,7 +115,7 @@ def test_a_fragment_after_a_gap_is_read_or_inherits(tmp_path):
     video, rows, kinds = _scene(tmp_path, n=60)
     # every tracklet: frames 0-19, then a two-frame fragment long after
     rows = [r for r in rows if r["frame_index"] < 20 or r["frame_index"] in (50, 51)]
-    rows, _ = K.assign_kit_roles(video, rows)
+    rows, _ = K.assign_kit_roles(video, rows, model=_model(video, rows))
     late = [
         r
         for r in rows
@@ -121,3 +133,14 @@ def test_every_gap_free_run_is_sampled():
         2,
         3,
     ]
+
+
+def test_a_box_cut_off_by_the_frame_edge_is_not_read(tmp_path):
+    video, rows, _ = _scene(tmp_path, n=20)
+    for r in rows:
+        if r["track_id"] == 0 and r["frame_index"] < 10:
+            r["bbox"] = {**r["bbox"], "y": 0.9, "h": 0.1}  # only the head is in view
+        if r["track_id"] == 1:
+            r["bbox"] = {**r["bbox"], "y": 0.0}
+    samples = K.sample_track_features(video, rows)
+    assert samples[0][0].min() >= 10 and 1 not in samples

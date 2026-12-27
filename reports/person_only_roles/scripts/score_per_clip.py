@@ -24,6 +24,7 @@ import score_v2 as S  # noqa: E402
 
 from footy_track.identity import kit_classes as C  # noqa: E402
 from footy_track.identity import kit_roles as K  # noqa: E402
+from footy_track.identity import match_kits as MK  # noqa: E402
 from footy_track.inference import teams as T  # noqa: E402
 
 VIDEOS = S.DATA / "arsenal_mancity" / "split_video_broadcast_frames"
@@ -43,7 +44,16 @@ def main() -> None:
             json.loads(x)
             for x in (S.DATA / "tracklets" / f"{clip}.jsonl").read_text().splitlines()
         ]
-        rows, summary = K.assign_kit_roles(VIDEOS / f"{clip}.mp4", copy.deepcopy(rows))
+        # the per-clip fit this scores is no longer in the pipeline: fit it here
+        _, feat, off = zip(
+            *K.sample_track_features(VIDEOS / f"{clip}.mp4", rows).values(), strict=True
+        )
+        model = MK.MatchKitModel(
+            (C.fit_auto(np.concatenate(feat), np.concatenate(off)),)
+        )
+        rows, summary = K.assign_kit_roles(
+            VIDEOS / f"{clip}.mp4", copy.deepcopy(rows), model=model
+        )
         result = T.assign(T.track_colours(VIDEOS / f"{clip}.mp4", rows), reference)
         reference = reference or result
         role = {(r["track_id"], r["frame_index"]): r["tags"][0] for r in rows}

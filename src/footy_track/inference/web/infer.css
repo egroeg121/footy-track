@@ -57,6 +57,7 @@ video { width:100%; max-height:70vh; background:#000; border-radius:10px; }
 .st-tracked { --st:#1f6feb; }
 .st-calfail { --st:#9e6a03; }
 .st-tracking { --st:#0c7d8c; }
+.st-detected { --st:#35586b; }
 .st-waiting { --st:#3a4552; }
 .st-failed { --st:#b62324; }
 .clips button[class*="st-"], .key[class*="st-"], .seg[class*="st-"] { background:var(--st); }
