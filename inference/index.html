@@ -436,6 +436,15 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#person-only-roles-from-kit-colour" class="md-nav__link">
+    <span class="md-ellipsis">
+      Person-only: roles from kit colour
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#calibration-and-pitch-positions" class="md-nav__link">
     <span class="md-ellipsis">
       Calibration and pitch positions
@@ -1071,6 +1080,15 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#person-only-roles-from-kit-colour" class="md-nav__link">
+    <span class="md-ellipsis">
+      Person-only: roles from kit colour
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#calibration-and-pitch-positions" class="md-nav__link">
     <span class="md-ellipsis">
       Calibration and pitch positions
@@ -1235,6 +1253,25 @@ broadcast shots), see <a href="../inference-web/">Inference web app</a>.</p>
 </tbody>
 </table>
 <p>Bounding boxes are normalised <code>x, y, w, h</code> with <code>(x, y)</code> the top-left corner.</p>
+<h2 id="person-only-roles-from-kit-colour">Person-only: roles from kit colour<a class="headerlink" href="#person-only-roles-from-kit-colour" title="Permanent link">&para;</a></h2>
+<p><code>--person-only</code> (web job option <code>person_only</code>, off by default) tracks every person as one class and then decides
+player, referee or goalkeeper from kit colour (<code>identity/kit_roles.py</code>). The kits are learnt <strong>once per match</strong>
+(<code>identity/match_kits.py</code>), from frames spread over all its clips, because one clip holds too few officials.</p>
+<ul>
+<li>CLI: give all the clips of a match, in match order: <code>--person-only --video a.mp4 b.mp4 --out runs/match</code>. Each
+  clip gets <code>runs/match/&lt;name&gt;/</code>, and the model is saved as <code>runs/match/kit_model.json</code>.</li>
+<li>One more clip of that match: <code>--person-only --kit-model runs/match/kit_model.json</code>. A lone clip without it is
+  treated as its own match.</li>
+<li>Web jobs: every clip is detected first, then the model is fitted (<code>kit_model.json</code> in the job folder, outcome in
+  <code>job["kit_model"]</code>), then each clip gets its roles and overlay. No clip is viewable before the fit.</li>
+<li>The referee is taken from the detector when the fit misses most of at least 3 people the detector calls referee,
+  when it finds no goalkeeper kit (checked only with 10 or more detector referees), or when there are too few people
+  to fit at all. <code>summary.json</code> <code>kit_roles</code> says so (<code>referee_from</code>, <code>reliable</code>, <code>reason</code>).</li>
+<li>Unchecked (<code>reliable: null</code>, the kits are used as they are): with fewer than 3 detector referees nothing is
+  checked; with 3 to 9 that agree with the kits, a missing goalkeeper kit is not acted on. A mildly poor fit can
+  pass the check at any count.</li>
+<li>With several <code>--video</code>, a clip that fails is reported and left out; the others are finished and the exit code is 1.</li>
+</ul>
 <h2 id="calibration-and-pitch-positions">Calibration and pitch positions<a class="headerlink" href="#calibration-and-pitch-positions" title="Permanent link">&para;</a></h2>
 <p>Opt-in (<code>--calibrate</code>, default off; with it off nothing above changes and no extra file is written).
 It runs the PTZ temporal solver (<code>calibration/ptz_temporal.py</code>, "PTZ V3") per clip, then projects

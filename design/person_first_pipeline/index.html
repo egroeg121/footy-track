@@ -1802,16 +1802,19 @@ behaviour unchanged). Method, numbers: <code>reports/person_only_roles/README.md
 <li><strong>Collapse.</strong> With the option on, the pipeline keeps <code>person_labels</code> (player, referee, goalkeeper, linesman;
   coaches and subs stay dropped, as today) as one <code>person</code> class and tracks that.</li>
 <li><strong>Features.</strong> Median Lab of the non-grass torso, shorts and socks bands, every 5th detection of each gap-free run.</li>
-<li><strong>Kits.</strong> Fitted on each clip: two teams by majority; the referee is the big colour mode farthest from both kits;
-  goalkeeper kits are small far-away modes at the edge of play.</li>
+<li><strong>Kits.</strong> Fitted once per match (<code>identity/match_kits.py</code>): two teams by majority; the referee is the big colour
+  mode farthest from both kits; goalkeeper kits are small far-away modes at the edge of play. The detector's referee
+  class only checks the fit, and stands in when the fit fails (<a href="../../inference/">how it runs</a>).</li>
 <li><strong>Per segment.</strong> Gap and kit-change cuts (<code>roles.py</code>); <code>tags[0]</code> is rewritten to <code>player</code>, <code>referee</code> or
   <code>goalkeeper</code>; projection treats anything not <code>referee</code> as a player, so downstream is unchanged.</li>
 <li><strong>Teams.</strong> Only from <code>inference/teams.py</code> (calibrated runs or its backfill), which reads <code>player</code> rows, so predicted
   referees and goalkeepers get no team and do not shape the two team colours.</li>
-<li><strong>Measured (one match, 41 held-out clips): not good enough to use for the referee.</strong> As shipped (fit per clip)
-  referee P/R .31/.29 against the detector's .96/1.00, goalkeeper recall .57, team (<code>teams.py</code>) .99. A single fit
-  pooled over 82 clips, which the pipeline cannot do yet, reaches .95/.71 and .80; it also changes sharply with the
-  number of colour modes and is untested on a second match.</li>
+<li><strong>Measured (one match, 41 held-out clips).</strong> A fit per clip was not good enough (referee P/R .31/.29). The match
+  model reaches referee .96 to .97 / .71 to .82 and goalkeeper recall .83 to .96 over 20 samples; goalkeeper precision
+  meets .95 in 14 of 20 (<a href="../../reports/person_only_roles/MATCH_FIT.md">result</a>). Untested on a second match.
+  The referee precision relies on a change found on held-out data (boxes cut off by the top or bottom of the frame
+  are not read when a clip is labelled), so it is not a clean held-out figure. A real-detector run on 30 held-out
+  clips, judged by eye, was below target: referee precision .84 to .86, goalkeeper recall .69.</li>
 </ul>
 
 
