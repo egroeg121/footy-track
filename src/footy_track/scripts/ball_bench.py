@@ -282,7 +282,7 @@ def run_score(
         runs = read_runs(out / "runs.jsonl")
         if baseline not in runs:
             raise ValueError(f"no run named {baseline!r} in {out / 'runs.jsonl'}")
-        base_preds = PS.load_predictions(Path(runs[baseline]["predictions"]))
+        base_preds = PS.load_predictions(out / "preds" / f"{baseline}.jsonl")
     points, path = bench.run_tracker(bench.make_tracker(tracker), caches)
     preds = bench.panel_predictions(points, panels)
     rec = {
@@ -337,6 +337,7 @@ def main(argv: list[str] | None = None) -> None:
     p = sub.add_parser("plan", help="write the manifest of frames to detect")
     p.add_argument("--out", type=Path, required=True)
     p.add_argument("--marks", type=Path, nargs="+", help="mark folders: TRAIN-split marked frames instead of the panel")
+    p.add_argument("--context", type=int, default=CONTEXT_FRAMES, help="source frames either side")
     d = sub.add_parser("detect", help="run a detector over a manifest (GPU)")
     d.add_argument("--weights", type=Path, required=True)
     d.add_argument("--imgsz", type=int, required=True)
@@ -356,11 +357,11 @@ def main(argv: list[str] | None = None) -> None:
 
     if args.cmd == "plan":
         if args.marks:
-            doc = marks_manifest(args.marks)
+            doc = marks_manifest(args.marks, args.context)
         else:
             from footy_track.ball_eval import bench  # noqa: PLC0415
 
-            doc = panel_manifest(bench.load_panels())
+            doc = panel_manifest(bench.load_panels(), args.context)
         args.out.write_text(json.dumps(doc, indent=1))
         frames = sum(b - a + 1 for r in doc["clips"].values() for a, b in r)
         print(f"{len(doc['clips'])} clips, {frames} frames -> {args.out}")
