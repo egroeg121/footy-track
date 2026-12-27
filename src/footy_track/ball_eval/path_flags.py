@@ -8,8 +8,9 @@ Three kinds of :class:`Flag`:
 ``spike``
     Out and back: the track leaves a place and returns to it almost at once.
 ``foot``
-    The track stays at one player's foot for a long time (a shoe taken for the ball, or a real dribble:
-    only a person can tell, which is what the labelling job is for).
+    The track stays at one player's foot for a long time *and* does not look like the ball (a shoe taken for it).
+    Position alone flags real dribbles too: the caller passes ``unlike_ball`` (``ball_eval/ball_colour.py``, needs
+    the video) to drop them. Without it every long run at a foot is flagged.
 
 Distances are in **player heights** (about 1.8 m), so thresholds do not depend on resolution or zoom. Speeds are per
 second, but between consecutive frames the threshold still depends on the frame rate: a jump also has to cover
@@ -21,7 +22,7 @@ from __future__ import annotations
 
 import json
 import math
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from statistics import median
@@ -191,8 +192,11 @@ def find_flags(
     players: Mapping[int, Mapping[int, Box]],
     fps: float,
     t: Thresholds | None = None,
+    unlike_ball: Callable[[list[BallAt]], bool] | None = None,
 ) -> list[Flag]:
-    """All flags of one clip, in frame order. A jump that is part of a spike is reported as the spike only."""
+    """All flags of one clip, in frame order. A jump that is part of a spike is reported as the spike only.
+
+    ``unlike_ball`` is asked about the detected boxes of each run at a foot; a run it says no to is not flagged."""
     t = t or Thresholds()
     spikes = _spikes(ball, players, fps, t)
     jumps = [
@@ -201,7 +205,7 @@ def find_flags(
         if not any(s.start <= j.start and j.end <= s.end for s in spikes)
     ]
     return sorted(
-        [*spikes, *jumps, *_foot(ball, players, fps, t)],
+        [*spikes, *jumps, *_foot(ball, players, fps, t, unlike_ball)],
         key=lambda f: (f.start, f.type),
     )
 
@@ -296,7 +300,7 @@ def shoe_like(
     return any(_on_foot(ball, p, t) and _inside(ball, p) for p in players)
 
 
-def _foot(ball, players, fps: float, t: Thresholds) -> list[Flag]:
+def _foot(ball, players, fps: float, t: Thresholds, unlike_ball=None) -> list[Flag]:
     runs: dict[
         int, list[BallAt]
     ] = {}  # player track id -> the current run on that player's foot
@@ -325,6 +329,8 @@ def _foot(ball, players, fps: float, t: Thresholds) -> list[Flag]:
         if sum(_inside(b, players[b.frame][tid]) for b in det) < t.foot_inside * len(
             det
         ):
+            continue
+        if unlike_ball and not unlike_ball(det):
             continue
         # Two players standing together see the same moment twice: keep the longer run.
         if any(

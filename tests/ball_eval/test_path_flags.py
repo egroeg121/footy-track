@@ -3,9 +3,12 @@
 import json
 import random
 
+import cv2
+import numpy as np
 import pytest
 
 from footy_track import splits
+from footy_track.ball_eval import ball_colour as bc
 from footy_track.ball_eval import path_flags as pf
 from footy_track.scripts import ball_path_flags as script
 
@@ -389,3 +392,99 @@ def test_score_judges_moments_and_weights_by_the_real_strata():
     assert got["all"]["pooled"] == pytest.approx(2 / 3)
     assert got["all"]["weighted"] == pytest.approx(0.55)
     assert got["controls"] == {"cards": 3, "judged": 2, "not_ball": 1}
+
+
+# ---------------------------------------------------------------------------
+# Foot flags need the video: a dribbled ball and a boot sit at the same place, only the colour differs
+# ---------------------------------------------------------------------------
+
+GRASS, WHITE, YELLOW, ORANGE = (
+    (40, 140, 60),
+    (235, 235, 235),
+    (0, 230, 255),
+    (0, 110, 250),
+)
+
+
+def _match_run(tmp_path, ball_colour, at_foot, frames=75):
+    """A match on disk, run and video: seg000 to seg002 show the ball in the open, seg003 a track that stays at the
+    walking player's foot for 3 s and there looks like ``at_foot``."""
+    run, root = tmp_path / "runs" / "job", tmp_path / "data"
+    videos = root / "m" / "split_video_broadcast_frames"
+    videos.mkdir(parents=True)
+    for seg in range(4):
+        foot = seg == 3
+        ball = [
+            _ball(f, 412 + 4 * f, 594) if foot else _ball(f, 300 + 8 * f, 250)
+            for f in range(frames)
+        ]
+        d = run / f"c{seg:03d}"
+        d.mkdir(parents=True)
+        (d / "ball_track.jsonl").write_text(
+            "".join(
+                json.dumps(
+                    {"frame_index": b.frame, "source": b.source, "confidence": 0.9,
+                     "bbox": dict(zip("xywh", b.box, strict=True))}
+                ) + "\n"
+                for b in ball
+            )
+        )  # fmt: skip
+        (d / "tracklets.jsonl").write_text(
+            "".join(
+                json.dumps({"frame_index": f, "track_id": i, "bbox": dict(zip("xywh", box, strict=True))}) + "\n"
+                for f, boxes in _walking(frames).items()
+                for i, box in boxes.items()
+            )
+        )  # fmt: skip
+        (d / "summary.json").write_text(
+            json.dumps({"video_fps": 25, "frames_processed": frames})
+        )
+        writer = cv2.VideoWriter(
+            str(videos / f"m_seg{seg:03d}.mp4"),
+            cv2.VideoWriter_fourcc(*"mp4v"),
+            25,
+            (int(pf.FRAME_W), int(pf.FRAME_H)),
+        )
+        shade = random.Random(seg)  # a real ball never reads as exactly one colour
+        for b in ball:
+            image = np.full((int(pf.FRAME_H), int(pf.FRAME_W), 3), GRASS, np.uint8)
+            x, y = (int(v) for v in b.point)
+            colour = at_foot if foot else ball_colour
+            colour = [min(max(c + shade.randint(-20, 20), 0), 255) for c in colour]
+            cv2.rectangle(image, (x - 6, y - 6), (x + 5, y + 5), colour, -1)
+            writer.write(image)
+        writer.release()
+    return tmp_path / "runs", root
+
+
+@pytest.mark.parametrize("ball_colour", [WHITE, ORANGE])
+def test_a_real_dribble_at_the_foot_is_not_flagged(tmp_path, ball_colour):
+    # the track is inside the player's box at his foot the whole time: position alone would flag it
+    runs, root = _match_run(tmp_path, ball_colour, at_foot=ball_colour)
+    assert [f["type"] for f in script.find(runs, {"job": "m"})["flags"]] == ["foot"]
+    assert script.find(runs, {"job": "m"}, data_root=root)["flags"] == []
+
+
+@pytest.mark.parametrize("ball_colour", [WHITE, ORANGE])
+def test_a_track_stuck_on_a_shoe_is_flagged(tmp_path, ball_colour):
+    runs, root = _match_run(tmp_path, ball_colour, at_foot=YELLOW)
+    (flag,) = script.find(runs, {"job": "m"}, data_root=root)["flags"]
+    assert (flag["clip"], flag["type"], flag["start"], flag["end"]) == (
+        "m_seg003", "foot", 0, 74,
+    )  # fmt: skip
+
+
+def test_the_balls_colour_needs_enough_clear_views():
+    with pytest.raises(ValueError, match="clear views"):
+        bc.MatchBall.fit([(0.0, 0.0)] * 5)
+
+
+def test_fresh_cards_leave_out_moments_already_carded(tmp_path, monkeypatch):
+    monkeypatch.setattr(splits, "split_of_name", lambda _: splits.EVAL_HELDOUT)
+    found = _train_run(tmp_path, ["m_seg000", "m_seg001"])
+    for f in found["flags"][::2]:
+        f["type"] = "foot"
+        f["frames"] = [f["start"]]
+    carded = [{"clip": "m_seg000", "frame_index": f} for f in (100, 300)]
+    items = script.cards(found, n=10, control_share=0, types=("foot",), carded=carded)
+    assert [(i["clip"], i["flag_type"]) for i in items] == [("m_seg001", "foot")]
