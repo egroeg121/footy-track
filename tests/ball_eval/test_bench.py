@@ -48,7 +48,7 @@ def _score(panels, human, caches, spec, **kw):
     return bench.score_run(panels, human, caches, preds, path, draws=50, **kw), preds
 
 
-@pytest.mark.parametrize("spec", ["top1:conf=0.5", "online", "bidirectional", "viterbi"])
+@pytest.mark.parametrize("spec", ["top1:conf=0.5", "online", "bidirectional", "viterbi", "consensus"])
 def test_a_perfect_detector_scores_one(tmp_path, spec):
     res, _ = _score(*_setup(), spec, root=tmp_path)
     for half in ("dev", "confirm"):

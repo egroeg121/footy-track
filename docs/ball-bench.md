@@ -74,7 +74,7 @@ the confirm half was read once, for the winner. F1@10, dev half, against `viterb
 | 6 | Penalty far from every player / bonus near one | .779 / .770 | no |
 | 7 | Stricter Viterbi: `emission_bias` -1, `enter_cost` 7 | .813 (leave-one-match-out .813) | no: see below |
 | 8 | Drop tracks with no confident box (0.7) or shorter than 8 detections | .784 / .781 | no: small gain, another constant |
-| 9 | **Vote of `online`, `bidirectional`, `viterbi`**: keep a frame when two agree within 60 px (`consensus`) | .800 (radius 10 to 60 px: .797 to .800) | **yes** |
+| 9 | **Vote of `online`, `bidirectional`, `viterbi`**: keep a frame when two agree within 60 px (`consensus`) | .798 at 60 px (radius 10 to 60 px: .797 to .800) | **yes** |
 | 10 | The vote with the stricter Viterbi of 7 as a member; a fourth member (best box above 0.2 to 0.7); all three must agree | .806; .796 to .802; .783 | no |
 
 Why 9 and not 7, which leads on dev: a second check on the `train`-split marked clips (the T-72 verifier's candidate

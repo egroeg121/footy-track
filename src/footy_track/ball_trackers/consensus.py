@@ -40,7 +40,7 @@ def vote(
         )
 
     out: list[BallPoint] = []
-    track_id, last_key = 0, None
+    track_id, last_key, last = 0, None, None
     for points in zip(*passes, strict=True):
         frame = points[0].frame_index
         found = [(i, p) for i, p in enumerate(points) if p.source != NONE]
@@ -52,11 +52,13 @@ def vote(
             out.append(BallPoint(frame))
             last_key = None
             continue
-        # a new id after a gap or when the winning pass changes its own track
+        # a new id after a gap, when the winning pass changes its own track, or when another pass takes over
+        # somewhere else
         key = (-order, best.track_id)
-        if last_key is None or (key[0] == last_key[0] and key != last_key):
+        same_pass = last_key is not None and key[0] == last_key[0]
+        if last_key is None or (key != last_key if same_pass else not near(last, best)):
             track_id += 1
-        last_key = key
+        last_key, last = key, best
         out.append(
             BallPoint(frame, best.source, track_id, best.x, best.y, best.w, best.h, best.confidence)
         )

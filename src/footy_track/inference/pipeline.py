@@ -121,8 +121,8 @@ class InferenceConfig:
     ball_base_radius_px: float = 40.0
     ball_growth_px: float = 25.0
     ball_max_missed: int = 12
-    # "online" (streaming, the default), "bidirectional" or "viterbi" (offline:
-    # decide once the whole clip's candidates are in; see ball_trackers/)
+    # "online" (streaming, the default), or "bidirectional", "viterbi" or "consensus"
+    # (offline: decide once the whole clip's candidates are in; see ball_trackers/)
     ball_tracker: str = "online"
     overlay: bool = False
     # calibration + projection to the pitch (off by default; see inference/calibration.py)

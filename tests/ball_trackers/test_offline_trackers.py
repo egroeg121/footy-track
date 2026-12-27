@@ -392,11 +392,19 @@ def test_vote_prefers_a_detected_box_and_numbers_tracks():
     assert [p.track_id for p in out] == [1, None, 2, 3]
 
 
-def test_consensus_drops_what_only_the_online_tracker_holds():
-    # one confident false box, then nothing: only the trackers that commit on sight see a ball
+def test_consensus_is_a_two_of_three_vote_by_default():
+    # one confident false box, then nothing: two of the three trackers commit on sight, so only unanimity drops it
     frames = {f: [] for f in range(20)}
     frames[3] = [cand(1500, 80, 0.65)]
     assert run("online", frames, 20)[3].source == DETECTED
     assert run("viterbi", frames, 20)[3].source == NONE
     assert run("bidirectional", frames, 20)[3].source == DETECTED
+    assert run("consensus", frames, 20)[3].source == DETECTED
     assert run("consensus", frames, 20, min_votes=3)[3].source == NONE
+
+
+def test_vote_starts_a_new_track_when_another_pass_takes_over_elsewhere():
+    a = [point(0, 100), point(1, 300), point(2, 300)]
+    b = [point(0, 100), point(1, 900), point(2, 920)]
+    c = [point(0, None), point(1, 900), point(2, 920)]
+    assert [p.track_id for p in vote([a, b, c], (W, H))] == [1, 2, 2]
