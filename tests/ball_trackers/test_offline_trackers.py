@@ -10,6 +10,7 @@ from footy_track.ball_trackers.bidirectional import (
     BidirectionalBallTracker,
     run_reversed,
 )
+from footy_track.ball_trackers.consensus import vote
 from footy_track.ball_trackers.despike import drop_excursions
 from footy_track.ball_trackers.detection_tracker import (
     DETECTED,
@@ -23,7 +24,7 @@ from footy_track.ball_trackers.factory import TRACKER_KINDS, make_ball_tracker
 from footy_track.ball_trackers.viterbi import ViterbiBallTracker, confidence_logodds
 
 W, H = 1920, 1080
-OFFLINE = ("bidirectional", "viterbi")
+OFFLINE = ("bidirectional", "viterbi", "consensus")
 
 
 def cand(cx: float, cy: float, conf: float) -> BallCandidate:
@@ -359,3 +360,51 @@ def test_drop_excursions_keeps_a_long_run_and_a_fast_pass():
     assert drop_excursions(shot, (1920, 1080), 50.0) == shot
     two_long = [_detected(f, 300 if f < 100 else 1500) for f in range(200)]
     assert drop_excursions(two_long, (1920, 1080), 50.0) == two_long
+
+
+def point(f: int, x: float | None, source: str = DETECTED, tid: int = 1) -> BallPoint:
+    if x is None:
+        return BallPoint(f)
+    c = cand(x, 500, 0.9)
+    return BallPoint(f, source, tid, c.x, c.y, c.w, c.h, 0.9 if source == DETECTED else None)
+
+
+def xs(points) -> list[float | None]:
+    return [None if p.source == NONE else round((p.x + p.w / 2) * W) for p in points]
+
+
+def test_vote_keeps_only_what_two_passes_agree_on():
+    a = [point(0, 100), point(1, 100), point(2, 900), point(3, None)]
+    b = [point(0, 130), point(1, None), point(2, 400), point(3, None)]
+    c = [point(0, None), point(1, None), point(2, 420), point(3, 700)]
+    out = vote([a, b, c], (W, H), agree_px=60)
+    # frame 0: two within 60 px; 1 and 3: one pass only; 2: the preferred pass is outvoted
+    assert xs(out) == [100, None, 400, None]
+    assert xs(vote([a, b, c], (W, H), agree_px=60, min_votes=3)) == [None] * 4
+
+
+def test_vote_prefers_a_detected_box_and_numbers_tracks():
+    a = [point(0, 100, INTERPOLATED), point(1, None), point(2, 100), point(3, 100, tid=2)]
+    b = [point(0, 110), point(1, None), point(2, 100), point(3, 100, tid=2)]
+    out = vote([a, b], (W, H))
+    assert (out[0].source, xs(out)[0]) == (DETECTED, 110)
+    # a gap starts a new track, so does the winning pass starting one
+    assert [p.track_id for p in out] == [1, None, 2, 3]
+
+
+def test_consensus_is_a_two_of_three_vote_by_default():
+    # one confident false box, then nothing: two of the three trackers commit on sight, so only unanimity drops it
+    frames = {f: [] for f in range(20)}
+    frames[3] = [cand(1500, 80, 0.65)]
+    assert run("online", frames, 20)[3].source == DETECTED
+    assert run("viterbi", frames, 20)[3].source == NONE
+    assert run("bidirectional", frames, 20)[3].source == DETECTED
+    assert run("consensus", frames, 20)[3].source == DETECTED
+    assert run("consensus", frames, 20, min_votes=3)[3].source == NONE
+
+
+def test_vote_starts_a_new_track_when_another_pass_takes_over_elsewhere():
+    a = [point(0, 100), point(1, 300), point(2, 300)]
+    b = [point(0, 100), point(1, 900), point(2, 920)]
+    c = [point(0, None), point(1, 900), point(2, 920)]
+    assert [p.track_id for p in vote([a, b, c], (W, H))] == [1, 2, 2]
