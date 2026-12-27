@@ -19,7 +19,9 @@ import argparse
 import hashlib
 import json
 import os
+import queue
 import subprocess
+import threading
 import time
 from datetime import UTC, datetime
 from pathlib import Path
@@ -98,6 +100,26 @@ def _frames(video: Path, ranges: list[list[int]]):
                 yield i, frame
             i += 1
     cap.release()
+
+
+def _prefetch(items, size: int = 32):
+    """``items`` decoded on a second thread, so the GPU does not wait for the video."""
+    q: queue.Queue = queue.Queue(maxsize=size)
+    end = object()
+
+    def read() -> None:
+        try:
+            for item in items:
+                q.put(item)
+            q.put(end)
+        except BaseException as e:  # noqa: BLE001 - re-raised by the reader
+            q.put(e)
+
+    threading.Thread(target=read, daemon=True).start()
+    while (item := q.get()) is not end:
+        if isinstance(item, BaseException):
+            raise item
+        yield item
 
 
 class Detector:
@@ -190,7 +212,7 @@ def detect(weights: Path, imgsz: int, manifest: Path, clips: Path, out: Path, ba
                 boxes.append({"f": i, "p": players})  # noqa: B023
             pending.clear()  # noqa: B023
 
-        for item in _frames(video, ranges):
+        for item in _prefetch(_frames(video, ranges)):
             pending.append(item)
             if len(pending) >= batch:
                 flush()
