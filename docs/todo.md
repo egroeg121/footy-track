@@ -25,7 +25,7 @@ Done for each cycle:
 3. The result, good or bad, is a line in `docs/ball-bench.md`.
 4. A winner is reviewed by a fresh agent, merged and running in inference.
 
-- [ ] **T-70** (P1, M) `ball_bench`: one command that scores detector + tracker on the panel. Status: in progress.
+- [ ] **T-70** (P1, M) `ball_bench`: one command that scores detector + tracker on the panel. Status: in review on `feat/ball-bench` (command, metric and baselines in `docs/ball-bench.md`).
 - [ ] **T-71** (P1, L) Ball-only detector retrained on every train-split ball label plus auto-labels from train-match video. Status: in progress.
 - [ ] **T-72** (P1, L) Multi-frame candidate verifier: a small model reads a stack of crops around each candidate over neighbouring frames. Status: in progress.
 - [ ] **T-73** (P1, M) Offline tracker: camera-motion compensation, velocity, candidate features in the path score. Depends on T-70. Status: open.

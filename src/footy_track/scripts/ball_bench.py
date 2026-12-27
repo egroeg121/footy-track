@@ -166,12 +166,15 @@ def detect(weights: Path, imgsz: int, manifest: Path, clips: Path, out: Path, ba
     out = out / f"{sha}-{imgsz}"
     out.mkdir(parents=True, exist_ok=True)
     detector = None
-    total, start = 0, time.time()
+    total, start, absent = 0, time.time(), []
     for n, (clip, ranges) in enumerate(want.items(), 1):
         path = out / f"{clip}.jsonl"
         if _done(path, ranges):
             continue
         video = clips / f"{clip}.mp4"
+        if not video.is_file():
+            absent.append(clip)
+            continue
         cap = cv2.VideoCapture(str(video))
         size = [int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)), int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))]
         fps = cap.get(cv2.CAP_PROP_FPS)
@@ -205,6 +208,8 @@ def detect(weights: Path, imgsz: int, manifest: Path, clips: Path, out: Path, ba
         total += len(rows)
         rate = total / (time.time() - start)
         print(f"[{n}/{len(want)}] {clip}: {len(rows)} frames ({rate:.1f} frames/s)", flush=True)
+    if absent:
+        raise SystemExit(f"{len(absent)} clips have no video in {clips} (run again when they do): {absent[:3]}")
     print(f"done: {out}", flush=True)
 
 
