@@ -5,7 +5,7 @@ extract   (GPU)          detector candidates, camera motion, training crops
 allow     (merlin)       keep the TRAIN-split names of the mined clips
 autolabel (CPU)          pseudo-labelled crops from those clips
 train     (GPU)          fold models + final model, out-of-fold p_ball caches
-compare   (CPU)          tracker hit / wrong / miss on the held-back folds
+tune      (CPU)          fusion features and Viterbi weights on the held-back folds
 score     (GPU or CPU)   add p_ball to candidate caches of other clips
 """
 
@@ -14,7 +14,6 @@ from __future__ import annotations
 import argparse
 import json
 import shutil
-from itertools import product
 from pathlib import Path
 
 ROOT = "/mnt/storage/footy_data"
@@ -110,100 +109,11 @@ def cmd_sweep(a) -> None:
     )
 
 
-def cmd_compare(a) -> None:
-    """Pooled counts at ``--radius`` on the labelled frames, per tracker setting."""
-    from footy_track.ball_eval.detection_replay import (  # noqa: PLC0415
-        HUMAN,
-        PROPAGATED,
-        Counts,
-        load_gt,
-        read_cache,
-        replay,
-        score_clip,
-    )  # fmt: skip
-    from footy_track.ball_trackers.factory import make_ball_tracker  # noqa: PLC0415
+def cmd_tune(a) -> None:
+    from footy_track.ball_verifier.tune import run  # noqa: PLC0415
 
-    manifest = json.loads(a.manifest.read_text())["clips"]
-    gts: dict = {}
-    for d in a.gt_dirs:
-        for clip, gt in load_gt(a.root / d).items():
-            have = gts.setdefault(clip, gt)
-            if have is not gt:
-                for tier, marks in gt.marks.items():
-                    have.marks[tier].update(marks)
-                have.no_ball |= gt.no_ball
-    caches = {
-        name: {
-            c: read_cache(a.work / name / f"{c}.jsonl") for c in manifest if c in gts
-        }
-        for name in ("cache", "scored_cnn", "scored_fused")
-    }
-    runs = [
-        ("online (production)", "cache", "online", {}, 0.1),
-        ("viterbi, detector conf", "cache", "viterbi", {}, 0.1),
-    ]
-    for variant, scale, bias, gap in product(
-        ("cnn", "fused"), a.scales, a.biases, (0.3, 1.0)
-    ):
-        runs.append(
-            (f"viterbi + {variant} s={scale} b={bias} gap={gap}", f"scored_{variant}", "viterbi",
-             {"emission_scale": scale, "emission_bias": bias, "gap_cost": gap, "min_conf": 0.02}, 0.02)
-        )  # fmt: skip
-    results = []
-    for label, src, kind, params, floor in runs:
-        pooled = {"all": Counts(), "dense": Counts(), "sparse": Counts()}
-        for clip, cache in sorted(caches[src].items()):
-            cache.frames = (
-                [
-                    (f, [c for c in cs if c.confidence >= floor])
-                    for f, cs in cache.frames
-                ]
-                if floor > 0.02
-                else cache.frames
-            )
-            # sparse clips have separate windows: track each on its own
-            points = []
-            for first, last in manifest[clip]["ranges"]:
-                part = type(cache)(
-                    clip,
-                    cache.frame_size,
-                    [x for x in cache.frames if first <= x[0] <= last],
-                    {},
-                )
-                points += replay(
-                    make_ball_tracker(kind, cache.frame_size, **params), part
-                )
-            c = score_clip(
-                points, cache, gts[clip], tiers=(HUMAN, PROPAGATED), radii=(a.radius,)
-            )[a.radius]
-            pooled["all"].add(c)
-            pooled["dense" if manifest[clip]["dense"] else "sparse"].add(c)
-        results.append((label, pooled))
-    rows = [_row(label, p) for label, p in results]
-    best = sorted(rows[2:], key=lambda r: -(r["all"]["f1"] + r["sparse"]["f1"]))[
-        : a.show
-    ]
-    for r in rows[:2] + best:
-        print(r["label"])
-        for k in ("all", "dense", "sparse"):
-            v = r[k]
-            print(f"    {k:6s} F1 {v['f1']:.3f} P {v['precision']:.3f} R {v['recall']:.3f} "
-                  f"hit {v['hit']} wrong {v['wrong']} miss {v['miss']} false {v['false']} / ball {v['ball']}")  # fmt: skip
-    if a.out:
-        a.out.write_text(json.dumps(rows, indent=1))
-
-
-def _row(label: str, pooled: dict) -> dict:
-    out = {"label": label}
-    for k, c in pooled.items():
-        r = c.ratios()
-        p, rec = r["precision"] or 0.0, r["recall"] or 0.0
-        out[k] = {
-            "f1": 2 * p * rec / (p + rec) if p + rec else 0.0, "precision": p, "recall": rec,
-            "hit": c.hit, "wrong": c.wrong, "miss": c.miss, "false": c.false, "ball": c.ball_frames,
-            "det_upper": r["det_upper_bound"] or 0.0,
-        }  # fmt: skip
-    return out
+    manifest = json.loads(a.manifest.read_text())
+    run(manifest, a.work, a.root, a.gt_dirs, a.model, a.out, a.trials, a.write_scored)
 
 
 def cmd_score(a) -> None:
@@ -291,16 +201,13 @@ def main(argv: list[str] | None = None) -> None:  # noqa: PLR0915
     p.add_argument(
         "--budget-min", type=float, default=25, help="stop starting trials after this"
     )
-    p = add("compare", cmd_compare)
-    p.add_argument("--manifest", type=Path, required=True)
-    p.add_argument("--work", type=Path, required=True)
+    p = add("tune", cmd_tune)
+    for flag in ("--manifest", "--work", "--model", "--out"):
+        p.add_argument(flag, type=Path, required=True)
     p.add_argument("--root", type=Path, default=Path(ROOT))
     p.add_argument("--gt-dirs", nargs="+", default=GT_DIRS)
-    p.add_argument("--radius", type=float, default=10.0)
-    p.add_argument("--scales", type=float, nargs="+", default=[0.5, 1.0, 2.0])
-    p.add_argument("--biases", type=float, nargs="+", default=[0.0, 1.0, 2.0])
-    p.add_argument("--show", type=int, default=6)
-    p.add_argument("--out", type=Path)
+    p.add_argument("--trials", type=int, default=60, help="Optuna trials per emission")
+    p.add_argument("--write-scored", action="store_true")
     p = add("score", cmd_score)
     p.add_argument("--model", type=Path, required=True)
     p.add_argument("--cache", type=Path, required=True)

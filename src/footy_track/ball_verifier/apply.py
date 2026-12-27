@@ -9,7 +9,7 @@ import numpy as np
 import torch
 
 from footy_track.ball_eval.detection_replay import CandidateCache
-from footy_track.ball_verifier.features import clip_features
+from footy_track.ball_verifier.features import NAMES, clip_features
 from footy_track.ball_verifier.model import Config, Net, logits
 from footy_track.ball_verifier.video import camera_steps, read_frames, stack
 
@@ -29,7 +29,10 @@ class Verifier:
         )
         self.net.load_state_dict(state)
         self.net.eval()
-        self.fusion = joblib.load(model_dir / "fusion.joblib")["fusion"]
+        fusion = joblib.load(model_dir / "fusion.joblib")
+        self.fusion = fusion["fusion"]
+        columns = ["cnn_logit", *NAMES]
+        self.columns = [columns.index(c) for c in fusion["features"]]
 
     def score(self, cache: CandidateCache, video: Path) -> CandidateCache:
         """``cache`` with ``p_ball`` set on every candidate. Frame indices are those of ``video``."""
@@ -72,7 +75,8 @@ class Verifier:
             if self.variant == "cnn":
                 p = 1 / (1 + np.exp(-z))
             else:
-                p = self.fusion.predict_proba(np.column_stack([z, feats[f]]))[:, 1]
+                table = np.column_stack([z, feats[f]])[:, self.columns]
+                p = self.fusion.predict_proba(table)[:, 1]
             out.append(
                 (f, [replace(c, p_ball=float(q)) for c, q in zip(cs, p, strict=True)])
             )

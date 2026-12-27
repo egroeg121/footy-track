@@ -212,8 +212,20 @@ def cross_fit(
 
 def write_scored(work: Path, clips: list[str], raw, feats, model) -> None:
     """``scored_cnn`` / ``scored_fused`` caches of ``clips``, from models that never saw them."""
+    (work / "oof").mkdir(exist_ok=True)
     for clip in clips:
         cache = read_cache(work / "cache" / f"{clip}.jsonl")
+        # kept so the fusion and the tracker weights can be tuned without a GPU (``tune``)
+        np.savez_compressed(
+            work / "oof" / f"{clip}.npz",
+            frame=np.array([f for f, cs in cache.frames for _ in cs], np.int32),
+            logit=np.concatenate(
+                [raw[clip][f] for f, _ in cache.frames] or [np.zeros(0)]
+            ),
+            feats=np.concatenate(
+                [feats[clip][f] for f, _ in cache.frames] or [np.zeros((0, len(NAMES)))]
+            ),
+        )
         for variant in ("cnn", "fused"):
             frames = []
             for f, cs in cache.frames:
