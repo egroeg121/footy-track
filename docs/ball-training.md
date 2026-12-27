@@ -78,7 +78,7 @@ The `all` column is mostly `ball_v4` frames, some of which production was traine
 
 Frames/s includes JPEG decode, measured while the inference server shared the GPU. On 112 frames the 0.04 difference is about 4 frames, so it is not yet established.
 
-Still queued on 2026-12-27: `r1_yolo11s`, `r1_yolo11m` (job `20261227-212004-1424`), `r1_yolo11l`, `r1_rtdetr_l_prod` (`20261227-212005-d032`). Results append to desktop `~/ball_train2/runs/rung1/results.jsonl`. To re-submit a rung (finished configs are skipped), from this checkout:
+Still queued on 2026-12-27: `r1_yolo11s`, `r1_yolo11m` (job `20261227-223306-8dff`), `r1_yolo11l`, `r1_rtdetr_l_prod` (`20261227-223308-e630`). Results append to desktop `~/ball_train2/runs/rung1/results.jsonl`. To re-submit a rung (finished configs are skipped), from this checkout:
 
 ```sh
 D=/home/george/ball_train2
