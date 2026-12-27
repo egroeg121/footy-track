@@ -10,7 +10,6 @@ from footy_track.ball_trackers.bidirectional import (
     BidirectionalBallTracker,
     run_reversed,
 )
-from footy_track.ball_trackers.consensus import vote
 from footy_track.ball_trackers.despike import drop_excursions
 from footy_track.ball_trackers.detection_tracker import (
     DETECTED,
@@ -24,7 +23,7 @@ from footy_track.ball_trackers.factory import TRACKER_KINDS, make_ball_tracker
 from footy_track.ball_trackers.viterbi import ViterbiBallTracker, confidence_logodds
 
 W, H = 1920, 1080
-OFFLINE = ("bidirectional", "viterbi", "consensus")
+OFFLINE = ("bidirectional", "viterbi", "viterbi-strict")
 
 
 def cand(cx: float, cy: float, conf: float) -> BallCandidate:
@@ -81,7 +80,7 @@ def test_recovers_early_real_ball_after_false_positive(kind):
     # Viterbi only believes a candidate that is better than a coin flip or sits on
     # a consistent path, so its real ball is a notch stronger than for the
     # bidirectional tracker (which follows weak candidates from a strong anchor).
-    frames = fp_first_then_ball(0.3 if kind == "bidirectional" else 0.55)
+    frames = fp_first_then_ball({"bidirectional": 0.3, "viterbi": 0.55, "viterbi-strict": 0.65}[kind])
     online = run("online", frames, 30)
     # the online tracker starts on the FP and never sees the weak real ball early
     assert all(
@@ -362,41 +361,13 @@ def test_drop_excursions_keeps_a_long_run_and_a_fast_pass():
     assert drop_excursions(two_long, (1920, 1080), 50.0) == two_long
 
 
-def point(f: int, x: float | None, source: str = DETECTED, tid: int = 1) -> BallPoint:
-    if x is None:
-        return BallPoint(f)
-    c = cand(x, 500, 0.9)
-    return BallPoint(f, source, tid, c.x, c.y, c.w, c.h, 0.9 if source == DETECTED else None)
+def test_viterbi_strict_wants_more_evidence_than_viterbi():
+    def ball(conf: float) -> dict[int, list[BallCandidate]]:
+        return {f: [cand(*ball_xy(f), conf)] for f in range(10)}
 
-
-def xs(points) -> list[float | None]:
-    return [None if p.source == NONE else round((p.x + p.w / 2) * W) for p in points]
-
-
-def test_vote_keeps_only_what_two_passes_agree_on():
-    a = [point(0, 100), point(1, 100), point(2, 900), point(3, None)]
-    b = [point(0, 130), point(1, None), point(2, 400), point(3, None)]
-    c = [point(0, None), point(1, None), point(2, 420), point(3, 700)]
-    out = vote([a, b, c], (W, H), agree_px=60)
-    # frame 0: two within 60 px; 1 and 3: one pass only; 2: the preferred pass is outvoted
-    assert xs(out) == [100, None, 400, None]
-    assert xs(vote([a, b, c], (W, H), agree_px=60, min_votes=3)) == [None] * 4
-
-
-def test_vote_prefers_a_detected_box_and_numbers_tracks():
-    a = [point(0, 100, INTERPOLATED), point(1, None), point(2, 100), point(3, 100, tid=2)]
-    b = [point(0, 110), point(1, None), point(2, 100), point(3, 100, tid=2)]
-    out = vote([a, b], (W, H))
-    assert (out[0].source, xs(out)[0]) == (DETECTED, 110)
-    # a gap starts a new track, so does the winning pass starting one
-    assert [p.track_id for p in out] == [1, None, 2, 3]
-
-
-def test_consensus_drops_what_only_the_online_tracker_holds():
-    # one confident false box, then nothing: only the trackers that commit on sight see a ball
-    frames = {f: [] for f in range(20)}
-    frames[3] = [cand(1500, 80, 0.65)]
-    assert run("online", frames, 20)[3].source == DETECTED
-    assert run("viterbi", frames, 20)[3].source == NONE
-    assert run("bidirectional", frames, 20)[3].source == DETECTED
-    assert run("consensus", frames, 20, min_votes=3)[3].source == NONE
+    # a short stretch at about even odds: viterbi takes it, strict does not
+    assert {p.source for p in run("viterbi", ball(0.55), 10)} == {DETECTED}
+    assert {p.source for p in run("viterbi-strict", ball(0.55), 10)} == {NONE}
+    # a confident one is taken by both, and a parameter can be overridden
+    assert {p.source for p in run("viterbi-strict", ball(0.75), 10)} == {DETECTED}
+    assert {p.source for p in run("viterbi-strict", ball(0.55), 10, emission_bias=1.0, enter_cost=4.0)} == {DETECTED}
