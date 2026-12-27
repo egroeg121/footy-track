@@ -72,6 +72,8 @@ def cmd_human(args) -> None:  # noqa: PLR0912 (one pass per source)
             for box in item.balls:
                 human._add(old.balls, box)
             old.negatives += item.negatives
+            if items.family(item.source) == items.HAND_SAMPLED:  # a randomly sampled frame stays one
+                old.source = item.source
         else:
             videos.setdefault(stem, human.clip_video(args.data_root, stem))
             records[item.id] = (stem, item)
