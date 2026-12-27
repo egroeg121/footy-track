@@ -1,13 +1,18 @@
 """Run the ball path flags (``ball_eval/path_flags.py``) over inference runs and pick Ball Check cards from them.
 
-    python -m footy_track.scripts.ball_path_flags find --runs <dir> --match <job>=<match> ... -o flags.json
+    python -m footy_track.scripts.ball_path_flags find --runs <dir> --match <job>=<match> ... --data-root <root> \
+        -o flags.json
     python -m footy_track.scripts.ball_path_flags cards --flags flags.json -o items.json
 
 ``<dir>/<job>/`` holds one folder per clip with its ``ball_track.jsonl``, ``tracklets.jsonl`` and ``summary.json``:
 either ``<cNNN>/`` (segment ``NNN`` of the match) or ``out/<clip stem>/`` (``scripts/ball_mining_infer.py``, where
-``<job>`` is the match folder). ``cards`` writes the items of a blind, evaluation-only ``ball_check`` job (submit
+``<job>`` is the match folder). The segment videos under ``<root>`` are read too: a run at a foot is only flagged when
+its boxes do not look like the match's ball (``ball_eval/ball_look.py``). ``--position-only`` skips that, for training
+mining: the look check drops runs that look like the ball
+(mostly dribbles, but also any shoe it misses), and mining cards should cover those too. ``cards`` writes the items of a blind, evaluation-only ``ball_check`` job (submit
 them with ``scripts.labelling_jobs``): about ``--n`` cards spread over (match, flag type) strata, plus unflagged
-random controls. It refuses clips that are not held out, so these verdicts cannot become training data.
+random controls. It refuses clips that are not held out, so these verdicts cannot become training data. For a fresh
+batch, ``--types`` limits the flag types and ``--exclude <items.json>`` leaves out moments an earlier job carded.
 
 ``train-cards`` is the opposite (todo T-56): cards whose verdicts *are* training data, so it only takes clips of split
 ``train`` (checked per clip: about 1 clip in 5 of a train match is kept for evaluation). Flagged jumps and spikes (both sides), some foot runs and some low-confidence boxes, spread over matches and
@@ -23,14 +28,17 @@ moment with one and no "not ball" is undecided and left out.
 from __future__ import annotations
 
 import argparse
+import functools
 import json
 import math
 import random
 import re
+import warnings
 from collections import Counter, defaultdict
 from pathlib import Path
 
 from footy_track import splits
+from footy_track.ball_eval import ball_look as bl
 from footy_track.ball_eval import path_flags as pf
 from footy_track.ball_mining import traindata
 
@@ -41,23 +49,100 @@ CONTROL_CLEARANCE_S = 2.0
 TRAIN_DATASET = "ball_mining_train"
 #: Low-confidence cards: detected boxes in ``[lo, hi)`` (the run kept boxes from 0.1).
 LOW_CONF = (0.15, 0.5)
+#: The ball's look is learned from at most REF_CLIPS clips of a match, about REF_PER_CLIP clear views of each, and more
+#: of each when clips are few, to about REF_VIEWS in all.
+REF_PER_CLIP, REF_CLIPS, REF_VIEWS = 20, 30, 300
+
+
+class MatchLook:
+    """``look(clip, run)``: should this run at a foot stay flagged, going by what its boxes show?
+
+    The match's ball is only learned once a run needs it. When it cannot be (no video, too few clear views) the run
+    stays flagged, as on position alone, with a warning: one match must not stop the others."""
+
+    def __init__(self, dirs: dict[str, Path], data_root: Path, match: str):
+        self.dirs, self.match = dirs, match
+        self.videos = {
+            c: bl.ClipViews(traindata.pool_video(data_root, match, c), c) for c in dirs
+        }
+        self.ball: bl.MatchBall | None = None
+        self.failed = False
+        self.position_only: set[str] = set()  # clips with a run the look could not judge
+
+    def __call__(self, clip: str, run: list[pf.BallAt]) -> bool:
+        if not self.failed and self.ball is None:
+            try:
+                self.ball = self._learn()
+            except ValueError as e:
+                self.failed = True
+                warnings.warn(
+                    f"{self.match}: foot flags judged on position only ({e})",
+                    stacklevel=2,
+                )
+        if self.ball is None:
+            self.position_only.add(clip)
+            return True
+        try:
+            return self.ball.unlike(self.videos[clip](run))
+        except bl.VideoError as e:
+            self.position_only.add(clip)
+            warnings.warn(
+                f"{clip}: foot flag judged on position only ({e})", stacklevel=2
+            )
+            return True
+
+    def _learn(self) -> bl.MatchBall:
+        """From views spread over the match's clips that have a video."""
+        names = [c for c in sorted(self.dirs) if self.videos[c].exists()]
+        found = {}
+        for clip in names[:: max(1, math.ceil(len(names) / REF_CLIPS))]:
+            d = self.dirs[clip]
+            views = bl.reference_balls(
+                pf.load_ball(d / "ball_track.jsonl"),
+                pf.load_players(d / "tracklets.jsonl"),
+                json.loads((d / "summary.json").read_text())["video_fps"],
+            )
+            if views:
+                found[clip] = views
+        per_clip = max(REF_PER_CLIP, math.ceil(REF_VIEWS / max(len(found), 1)))
+        seen = []
+        for clip, views in found.items():
+            try:
+                seen.append(
+                    self.videos[clip](
+                        views[:: max(1, len(views) // per_clip)][:per_clip]
+                    )
+                )
+            except bl.VideoError as e:
+                warnings.warn(
+                    f"{clip}: left out of the ball's look ({e})", stacklevel=2
+                )
+        return bl.MatchBall.fit(seen)
 
 
 def find(
-    runs: Path, matches: dict[str, str], thresholds: pf.Thresholds | None = None
+    runs: Path,
+    matches: dict[str, str],
+    thresholds: pf.Thresholds | None = None,
+    data_root: Path | None = None,
 ) -> dict:
-    """``{"clips": {clip: {...}}, "flags": [...]}`` for every clip of the given runs."""
-    clips, flags = {}, []
+    """``{"clips": {clip: {...}}, "flags": [...]}`` for every clip of the given runs.
+
+    ``data_root`` holds the segment videos for the look check of foot flags; without it they are judged on position
+    only, which ``foot_rule`` records in the result. ``foot_position_only`` lists the clips where the look check was
+    asked for but could not judge a run."""
+    if data_root and not data_root.is_dir():
+        raise FileNotFoundError(f"data root {data_root} is not a directory")
+    clips, flags, position_only = {}, [], set()
     for job, match in matches.items():
         root = runs / job / "out" if (runs / job / "out").is_dir() else runs / job
-        for d in sorted(
-            p
-            for p in root.iterdir()
-            if (p / "ball_track.jsonl").exists() and p.suffix != ".tmp"  # unfinished
-        ):
-            clip = (
-                f"{match}_seg{d.name[1:]}" if re.fullmatch(r"c\d+", d.name) else d.name
-            )
+        dirs = {
+            f"{match}_seg{d.name[1:]}" if re.fullmatch(r"c\d+", d.name) else d.name: d
+            for d in sorted(root.iterdir())
+            if (d / "ball_track.jsonl").exists() and d.suffix != ".tmp"  # unfinished
+        }
+        look = MatchLook(dirs, data_root, match) if data_root else None
+        for clip, d in dirs.items():
             summary = json.loads((d / "summary.json").read_text())
             fps = summary["video_fps"]
             found = pf.find_flags(
@@ -65,6 +150,7 @@ def find(
                 pf.load_players(d / "tracklets.jsonl"),
                 fps,
                 thresholds,
+                functools.partial(look, clip) if look else None,
             )
             clips[clip] = {
                 "match": match,
@@ -77,7 +163,14 @@ def find(
                  "frames": list(f.frames), "score": f.score}
                 for f in found
             )  # fmt: skip
-    return {"clips": clips, "flags": flags}
+        if look:
+            position_only |= look.position_only
+    return {
+        "foot_rule": "look" if data_root else "position",
+        "foot_position_only": sorted(position_only),
+        "clips": clips,
+        "flags": flags,
+    }
 
 
 def counts_table(found: dict) -> str:
@@ -97,16 +190,16 @@ def counts_table(found: dict) -> str:
 
 
 def pick_flagged(
-    flags: list[dict], budget: int, rng: random.Random, accept=None, types=None
+    flags: list[dict], budget: int, rng: random.Random, accept=None, types=None, skip=()
 ) -> list[tuple[int, dict, int]]:
     """``(flag number, flag, frame)`` cards, about ``budget``: each moment goes to the (match, type) stratum that
     has the fewest cards, so rare strata are used up before common ones grow. One moment per clip and type, and
     all the frames of a moment stay together.
 
-    ``types`` limits the flag types. ``accept(clip, frames)`` replaces the one-per-clip-and-type rule."""
+    ``types`` limits the flag types and ``skip`` leaves out flag numbers. ``accept(clip, frames)`` replaces the one-per-clip-and-type rule."""
     strata: dict[tuple, list[tuple[int, dict]]] = defaultdict(list)
     for i, f in enumerate(flags):
-        if types is None or f["type"] in types:
+        if (types is None or f["type"] in types) and i not in skip:
             strata[f["match"], f["type"]].append((i, f))
     for rows in strata.values():
         rng.shuffle(rows)
@@ -251,7 +344,11 @@ def train_cards(
     seed: int = 56,
 ) -> list[dict]:  # fmt: skip
     """Inline ``ball_check`` items for training, in a shuffled order. Only clips of split ``train`` are used; a
-    held-out match is an error, the in-match eval clips of a train match are left out."""
+    held-out match is an error, the in-match eval clips of a train match are left out.
+
+    ``found`` must come from ``find --position-only``, so that runs the look check drops are carded too."""
+    if found.get("foot_rule") == "look":
+        raise ValueError("training cards need flags from `find --position-only`")
     keep = {}
     for clip, c in found["clips"].items():
         split = splits.split_of_name(clip)
@@ -311,10 +408,27 @@ def train_cards(
     return out
 
 
+def carded_flags(found: dict, carded: list[dict]) -> set[int]:
+    """Numbers of the flags that span (within ``CONTROL_CLEARANCE_S``) a frame of an earlier card."""
+    seen: dict[str, list[int]] = defaultdict(list)
+    for c in carded:
+        seen[c["clip"]].append(c["frame_index"])
+    out = set()
+    for i, f in enumerate(found["flags"]):
+        if f["clip"] in seen:
+            pad = CONTROL_CLEARANCE_S * found["clips"][f["clip"]]["fps"]
+            if any(f["start"] - pad <= fr <= f["end"] + pad for fr in seen[f["clip"]]):
+                out.add(i)
+    return out
+
+
 def cards(
-    found: dict, n: int = 150, control_share: float = 0.15, seed: int = 52
-) -> list[dict]:
-    """Inline ``ball_check`` items in a shuffled order. Everything about why a card was picked is a hidden key."""
+    found: dict, n: int = 150, control_share: float = 0.15, seed: int = 52,
+    types: tuple[str, ...] | None = None, carded: list[dict] = (),
+) -> list[dict]:  # fmt: skip
+    """Inline ``ball_check`` items in a shuffled order. Everything about why a card was picked is a hidden key.
+
+    ``carded``: items of earlier jobs, whose moments are not asked again."""
     for clip in found["clips"]:
         if splits.split_of_name(clip) != splits.EVAL_HELDOUT:
             raise ValueError(
@@ -337,7 +451,13 @@ def cards(
                 "match": match, "flag_type": flag_type, "stratum": f"{match}/{flag_type}", **hidden}  # fmt: skip
 
     n_control = round(n * control_share)
-    flagged = pick_flagged(found["flags"], n - n_control, rng)
+    flagged = pick_flagged(
+        found["flags"],
+        n - n_control,
+        rng,
+        types=types,
+        skip=carded_flags(found, carded),
+    )
     out = [
         item(
             f["clip"],
@@ -349,7 +469,7 @@ def cards(
         )
         for i, f, fr in flagged
     ]
-    taken = {(o["clip"], o["frame_index"]) for o in out}
+    taken = {(o["clip"], o["frame_index"]) for o in [*out, *carded]}
     out += [
         item(c, fr, "control")
         for c, fr in pick_controls(found, balls, n_control, taken, rng)
@@ -454,7 +574,26 @@ def main(argv: list[str] | None = None) -> int:
         default=pf.Thresholds.foot_s,
         help="seconds on a foot before it is flagged (training mining uses 1: rarer shoes are worth a card)",
     )
+    how = f.add_mutually_exclusive_group(required=True)
+    how.add_argument(
+        "--data-root",
+        type=Path,
+        help="holds <match>/split_video_broadcast_frames/<clip>.mp4, for the look check of foot flags",
+    )
+    how.add_argument(
+        "--position-only",
+        action="store_true",
+        help="flag every long run at a foot, no video read: for training mining (train-cards)",
+    )
     c = sub.add_parser("cards")
+    c.add_argument("--types", nargs="+", choices=("jump", "spike", "foot"))
+    c.add_argument(
+        "--exclude",
+        type=Path,
+        action="append",
+        default=[],
+        help="items.json of an earlier job",
+    )
     c.add_argument("--flags", type=Path, required=True)
     c.add_argument("--n", type=int, default=150)
     c.add_argument("--seed", type=int, default=52)
@@ -482,12 +621,18 @@ def main(argv: list[str] | None = None) -> int:
             args.runs,
             dict(m.split("=", 1) for m in args.match),
             pf.Thresholds(foot_s=args.foot_s),
+            args.data_root,
         )
         args.out.write_text(json.dumps(found))
         print(counts_table(found))
     else:
-        pick = train_cards if args.cmd == "train-cards" else cards
-        items = pick(json.loads(args.flags.read_text()), n=args.n, seed=args.seed)
+        pick, extra = train_cards, {}
+        if args.cmd == "cards":
+            carded = [c for p in args.exclude for c in json.loads(p.read_text())]
+            pick, extra = cards, {"types": args.types, "carded": carded}
+        items = pick(
+            json.loads(args.flags.read_text()), n=args.n, seed=args.seed, **extra
+        )
         if args.cmd == "train-cards" and args.register:
             traindata.register_dataset(args.register, TRAIN_DATASET)
             items, report = traindata.link_cards(

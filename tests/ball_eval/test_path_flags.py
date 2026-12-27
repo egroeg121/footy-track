@@ -3,9 +3,12 @@
 import json
 import random
 
+import cv2
+import numpy as np
 import pytest
 
 from footy_track import splits
+from footy_track.ball_eval import ball_look as bl
 from footy_track.ball_eval import path_flags as pf
 from footy_track.scripts import ball_path_flags as script
 
@@ -389,3 +392,163 @@ def test_score_judges_moments_and_weights_by_the_real_strata():
     assert got["all"]["pooled"] == pytest.approx(2 / 3)
     assert got["all"]["weighted"] == pytest.approx(0.55)
     assert got["controls"] == {"cards": 3, "judged": 2, "not_ball": 1}
+
+
+# ---------------------------------------------------------------------------
+# Foot flags need the video: a dribbled ball and a boot sit at the same place, only what the box shows differs
+# ---------------------------------------------------------------------------
+
+GRASS, WHITE, ORANGE = (40, 140, 60), (235, 235, 235), (0, 110, 250)
+YELLOW, BLACK, GREY = (0, 230, 255), (20, 20, 20), (130, 130, 130)
+
+
+def _match_run(tmp_path, ball_colour, at_foot, sock=False, segments=4, match="m"):
+    """A match on disk, run and video: the first segments show the ball in the open, the last a track that stays at the
+    walking player's foot for 3 s. There the box shows ``at_foot``, carrying on upwards as a ``sock`` does."""
+    frames, half = 60, 2  # the video at half the size: boxes are normalised
+    run, root = tmp_path / "runs" / match, tmp_path / "data"
+    videos = root / match / "split_video_broadcast_frames"
+    videos.mkdir(parents=True, exist_ok=True)
+    for seg in range(segments):
+        foot = seg == segments - 1
+        ball = [
+            _ball(f, 412 + 4 * f, 594) if foot else _ball(f, 300 + 8 * f, 250)
+            for f in range(frames)
+        ]
+        d = run / f"c{seg:03d}"
+        d.mkdir(parents=True)
+        (d / "ball_track.jsonl").write_text(
+            "".join(
+                json.dumps(
+                    {"frame_index": b.frame, "source": b.source, "confidence": 0.9,
+                     "bbox": dict(zip("xywh", b.box, strict=True))}
+                ) + "\n"
+                for b in ball
+            )
+        )  # fmt: skip
+        (d / "tracklets.jsonl").write_text(
+            "".join(
+                json.dumps({"frame_index": f, "track_id": i, "bbox": dict(zip("xywh", box, strict=True))}) + "\n"
+                for f, boxes in _walking(frames).items()
+                for i, box in boxes.items()
+            )
+        )  # fmt: skip
+        (d / "summary.json").write_text(
+            json.dumps({"video_fps": 25, "frames_processed": frames})
+        )
+        writer = cv2.VideoWriter(
+            str(videos / f"{match}_seg{seg:03d}.mp4"),
+            cv2.VideoWriter_fourcc(*"mp4v"),
+            25,
+            (int(pf.FRAME_W) // half, int(pf.FRAME_H) // half),
+        )
+        shade = random.Random(seg)  # a real ball never reads as exactly one colour
+        for b in ball:
+            image = np.full(
+                (int(pf.FRAME_H) // half, int(pf.FRAME_W) // half, 3), GRASS, np.uint8
+            )
+            x, y = (int(v) // half for v in b.point)
+            colour = at_foot if foot else ball_colour
+            colour = [min(max(c + shade.randint(-12, 12), 0), 255) for c in colour]
+            top = y - 20 if foot and sock else y - 3
+            cv2.rectangle(image, (x - 3, top), (x + 2, y + 2), colour, -1)
+            writer.write(image)
+        writer.release()
+    return tmp_path / "runs", root
+
+
+def _foot_flags(found):
+    return [
+        (f["clip"], f["start"], f["end"]) for f in found["flags"] if f["type"] == "foot"
+    ]
+
+
+@pytest.mark.parametrize("ball_colour", [WHITE, ORANGE])
+def test_a_real_dribble_at_the_foot_is_not_flagged(tmp_path, ball_colour):
+    # the track is inside the player's box at his foot the whole time: position alone would flag it
+    runs, root = _match_run(tmp_path, ball_colour, at_foot=ball_colour)
+    assert _foot_flags(script.find(runs, {"m": "m"})) == [("m_seg003", 0, 59)]
+    assert _foot_flags(script.find(runs, {"m": "m"}, data_root=root)) == []
+
+
+@pytest.mark.parametrize(
+    ("ball_colour", "at_foot", "sock"),
+    [
+        (WHITE, YELLOW, False),
+        (ORANGE, YELLOW, False),
+        (WHITE, BLACK, False),
+        (WHITE, GREY, False),
+        (WHITE, WHITE, True),  # a white sock: only its shape gives it away
+        (WHITE, GREY, True),
+    ],
+    ids=["yellow", "yellow-orange-ball", "black", "grey", "white-sock", "grey-sock"],
+)
+def test_a_track_stuck_on_a_shoe_or_sock_is_flagged(
+    tmp_path, ball_colour, at_foot, sock
+):
+    runs, root = _match_run(tmp_path, ball_colour, at_foot, sock=sock)
+    assert _foot_flags(script.find(runs, {"m": "m"}, data_root=root)) == [
+        ("m_seg003", 0, 59)
+    ]
+
+
+def test_a_match_with_only_two_clips_still_learns_the_ball(tmp_path):
+    runs, root = _match_run(tmp_path, WHITE, at_foot=WHITE, segments=2)
+    assert _foot_flags(script.find(runs, {"m": "m"}, data_root=root)) == []
+
+
+def test_a_match_without_views_or_video_falls_back_and_spares_the_others(tmp_path):
+    runs, root = _match_run(tmp_path, WHITE, at_foot=WHITE)
+    # one clip only, all of it at the foot: nothing to learn the ball from
+    _match_run(tmp_path, WHITE, at_foot=WHITE, segments=1, match="few")
+    _match_run(tmp_path, WHITE, at_foot=WHITE, match="gone")
+    for video in (root / "gone").rglob("*.mp4"):
+        video.unlink()
+    with pytest.warns(UserWarning, match="position only"):
+        found = script.find(runs, {m: m for m in ("m", "few", "gone")}, data_root=root)
+    assert _foot_flags(found) == [("few_seg000", 0, 59), ("gone_seg003", 0, 59)]
+
+
+def test_a_video_is_not_needed_by_clips_without_a_run_at_a_foot(tmp_path):
+    runs, root = _match_run(tmp_path, WHITE, at_foot=YELLOW)
+    (root / "m" / "split_video_broadcast_frames" / "m_seg000.mp4").unlink()
+    assert _foot_flags(script.find(runs, {"m": "m"}, data_root=root)) == [
+        ("m_seg003", 0, 59)
+    ]
+
+
+def test_static_false_positives_and_one_bad_clip_do_not_widen_the_ball():
+    ball = [_ball(f, 300, 300) for f in range(100)]  # never moves: a spot on the grass
+    ball = [pf.BallAt(b.frame, b.box, b.source, 0.9) for b in ball]
+    assert bl.reference_balls(ball, _players(100), 25) == []
+    white = [bl.View(0, 0, 80, 1)] * 19 + [bl.View(4, 3, 60, 1)]
+    flare = [bl.View(-20, 60, 80, 1)] * 20  # many of one wrong thing, all in one clip
+    look = bl.MatchBall.fit([white, white, white, flare])
+    assert look.spread == pytest.approx(5, abs=0.1)
+    assert look.darkest == 60
+
+
+def test_the_balls_look_needs_enough_clear_views():
+    with pytest.raises(ValueError, match="clear views"):
+        bl.MatchBall.fit([[bl.View(0, 0, 50, 1)] * 5])
+
+
+def test_training_cards_need_position_only_flags(tmp_path):
+    with pytest.raises(ValueError, match="position-only"):
+        script.train_cards({"foot_rule": "look", "clips": {}, "flags": []})
+
+
+def test_fresh_cards_leave_out_moments_already_carded(tmp_path, monkeypatch):
+    monkeypatch.setattr(splits, "split_of_name", lambda _: splits.EVAL_HELDOUT)
+    found = _train_run(tmp_path, ["m_seg000", "m_seg001"])
+    for f in found["flags"][::2]:
+        f["type"] = "foot"
+        f["frames"] = [f["start"]]
+    carded = [{"clip": "m_seg000", "frame_index": f} for f in (100, 300)]
+    items = script.cards(found, n=10, control_share=0, types=("foot",), carded=carded)
+    assert [(i["clip"], i["flag_type"]) for i in items] == [("m_seg001", "foot")]
+
+
+def test_find_rejects_a_missing_data_root(tmp_path):
+    with pytest.raises(FileNotFoundError):
+        script.find(tmp_path, {}, data_root=tmp_path / "nope")
