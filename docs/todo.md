@@ -36,7 +36,7 @@ Done for each cycle:
 
 ## Storage
 
-- [ ] **T-87** (P2, S) Move full-match videos that are already cut into segments to S3. Done when: the download queue skips archived matches, frames can still be cut from them, `/matches` shows them as archived, and the 39 verified videos (151 GiB) are off the disk. Status: in progress (jobs flows in `egroeg121/jobs`, `footy_archive.py`).
+- [x] **T-87** (P2, S) Move full-match videos that are already cut into segments to S3. Done when: the download queue skips archived matches, frames can still be cut from them, `/matches` shows them as archived, and the 39 verified videos (151 GiB) are off the disk. Status: done 2026-12-28 (jobs #19 `footy_archive.py`, PR #191); not yet exercised: a full re-score on the desktop from an archived video.
 
 ## Ball mining (main goal from 2026-12-26)
 
