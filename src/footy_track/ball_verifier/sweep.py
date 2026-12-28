@@ -1,8 +1,9 @@
 """Successive halving over the crop model's inputs and training, on grouped TRAIN-side folds.
 
 ``extract`` stores every frame offset, size and alignment a trial may ask for, so all trials
-train on the same rows. A configuration is scored by out-of-fold candidate AP (mean of the
-dense clips and the sparse, many-match clips) and the best train longer.
+train on the same rows. A configuration is scored by the out-of-fold AP of the emission the
+tracker uses (confidence log-odds plus the CNN's logit), averaged over the dense clips and the
+sparse, many-match clips; the best train longer.
 """
 
 from __future__ import annotations
@@ -14,8 +15,12 @@ from pathlib import Path
 
 import numpy as np
 
+from footy_track.ball_eval.detection_replay import read_cache
+from footy_track.ball_trackers.viterbi import confidence_logodds
 from footy_track.ball_verifier.extract import MAX_NEGATIVES, RANDOM_NEGATIVES
 from footy_track.ball_verifier.train import load_crops
+
+WEIGHT = 0.5  # of the CNN logit in the scored emission; flat from 0.3 to 0.8
 
 NARROW = (-2, -1, 0, 1, 2)
 WIDE = (-8, -4, 0, 4, 8)
@@ -58,8 +63,22 @@ def confidence_rank(y: np.ndarray, where: np.ndarray, names: np.ndarray) -> np.n
     return out
 
 
+def confidences(work: Path, where: np.ndarray, names: np.ndarray) -> np.ndarray:
+    """Detector confidence of each row; 0 for the crops made at a mark."""
+    caches: dict = {}
+    out = np.zeros(len(names))
+    for n, ((f, i), clip) in enumerate(zip(where.tolist(), names, strict=True)):
+        if clip not in caches:
+            caches[clip] = dict(read_cache(work / "cache" / f"{clip}.jsonl").frames)
+        if i >= 0:
+            out[n] = caches[clip][f][i].confidence
+    return out
+
+
 def oof_score(manifest, work: Path, store: Path, cfg, fold_of, device, seed=0) -> dict:
-    """Out-of-fold candidate AP of ``cfg``."""
+    """Out-of-fold AP of the emission the tracker uses: confidence corrected by ``cfg``'s logit.
+
+    AP of the CNN alone misled: it rose while tracking got worse."""
     from sklearn.metrics import average_precision_score  # noqa: PLC0415
 
     from footy_track.ball_verifier.model import logits  # noqa: PLC0415
@@ -79,6 +98,7 @@ def oof_score(manifest, work: Path, store: Path, cfg, fold_of, device, seed=0) -
     real = where[:, 1] >= 0
     dense = np.array([clips[c]["dense"] for c in names])
     real &= rank <= MAX_NEGATIVES + RANDOM_NEGATIVES
+    z = confidence_logodds(confidences(work, where, names)) + WEIGHT * z
     out = {
         name: float(average_precision_score(y[m], z[m]))
         for name, m in (("dense", real & dense), ("sparse", real & ~dense))
