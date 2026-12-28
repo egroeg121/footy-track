@@ -1165,7 +1165,7 @@
 </ul>
 <h2 id="storage">Storage<a class="headerlink" href="#storage" title="Permanent link">&para;</a></h2>
 <ul>
-<li>[ ] <strong>T-87</strong> (P2, S) Move full-match videos that are already cut into segments to S3. Done when: the download queue skips archived matches, frames can still be cut from them, <code>/matches</code> shows them as archived, and the 39 verified videos (151 GiB) are off the disk. Status: in progress (jobs flows in <code>egroeg121/jobs</code>, <code>footy_archive.py</code>).</li>
+<li>[x] <strong>T-87</strong> (P2, S) Move full-match videos that are already cut into segments to S3. Done when: the download queue skips archived matches, frames can still be cut from them, <code>/matches</code> shows them as archived, and the 39 verified videos (151 GiB) are off the disk. Status: done 2026-12-28 (jobs #19 <code>footy_archive.py</code>, PR #191); not yet exercised: a full re-score on the desktop from an archived video.</li>
 </ul>
 <h2 id="ball-mining-main-goal-from-2026-12-26">Ball mining (main goal from 2026-12-26)<a class="headerlink" href="#ball-mining-main-goal-from-2026-12-26" title="Permanent link">&para;</a></h2>
 <p>Goal: the offline ball track follows the real ball: no jumping, sticking to shoes or impossible paths. Find those failures in inference output, turn them into training data with little hand labelling, and show each round helps on matches we never train on.</p>
