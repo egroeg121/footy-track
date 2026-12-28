@@ -968,6 +968,60 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#t-90-1920-consensus-on-the-panel-2026-12-28" class="md-nav__link">
+    <span class="md-ellipsis">
+      T-90: 1920 + consensus on the panel (2026-12-28)
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#t-90-1920-consensus-on-whole-stretches-2026-12-28" class="md-nav__link">
+    <span class="md-ellipsis">
+      T-90: 1920 + consensus on whole stretches (2026-12-28)
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#baselines-production-detector-rtdetr_1920_v11-2026-12-2728" class="md-nav__link">
+    <span class="md-ellipsis">
+      Baselines, production detector rtdetr_1920_v11 (2026-12-27/28)
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#t-71-candidate-r1_yolov8s_p2-2026-12-28-not-adopted-on-these-figures" class="md-nav__link">
+    <span class="md-ellipsis">
+      T-71 candidate r1_yolov8s_p2 (2026-12-28): not adopted on these figures
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#not-yet-scored" class="md-nav__link">
+    <span class="md-ellipsis">
+      Not yet scored
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#weights-and-leakage" class="md-nav__link">
+    <span class="md-ellipsis">
+      Weights and leakage
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -1228,6 +1282,620 @@ F1@10, pooled frames:</p>
 <li>Most of what is left is the detector: on dev, for <code>online</code> and <code>viterbi</code>, a third or more of the wrong positions are frames where no candidate is
   within 10 px, and the tracker ceiling is recall .867.</li>
 </ul>
+<h3 id="t-90-1920-consensus-on-the-panel-2026-12-28">T-90: 1920 + consensus on the panel (2026-12-28)<a class="headerlink" href="#t-90-1920-consensus-on-the-panel-2026-12-28" title="Permanent link">&para;</a></h3>
+<p>F1@10 dev / confirm: 1280 <code>online</code> .755 / .829; 1920 <code>online</code> .738 / .898; 1920 <code>viterbi</code> .812 / .874; 1920
+<code>consensus</code> .809 / .891. On confirm the gain is the resolution; on dev it needs the offline tracker too.
+Players and referees on the detector's Roboflow valid and test splits (not shown to be unseen matches): recall,
+precision and AP50 are no worse at 1920 than at 1280 (player recall .93 to .98).</p>
+<h3 id="t-90-1920-consensus-on-whole-stretches-2026-12-28">T-90: 1920 + consensus on whole stretches (2026-12-28)<a class="headerlink" href="#t-90-1920-consensus-on-whole-stretches-2026-12-28" title="Permanent link">&para;</a></h3>
+<p>What the metric does not show. One whole broadcast segment from each of three held-out matches (Arsenal v Forest,
+Brentford v Chelsea, Forest v Leeds; 10,312 frames), old setting (1280, <code>online</code>) against new (1920, <code>consensus</code>),
+with <code>ball_tracker_compare</code> (flags are camera-compensated, per minute; no marks, so nothing here is accuracy).</p>
+<table>
+<thead>
+<tr>
+<th>setting</th>
+<th>coverage</th>
+<th>jumps/min</th>
+<th>spikes/min</th>
+<th>foot/min</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1280 online</td>
+<td>.979</td>
+<td>6.4</td>
+<td>2.1</td>
+<td>1.0</td>
+</tr>
+<tr>
+<td>1280 consensus</td>
+<td>.921</td>
+<td>5.1</td>
+<td>2.8</td>
+<td>0.8</td>
+</tr>
+<tr>
+<td>1920 online</td>
+<td>.965</td>
+<td>6.2</td>
+<td>4.1</td>
+<td>0.8</td>
+</tr>
+<tr>
+<td>1920 consensus</td>
+<td>.915</td>
+<td>5.7</td>
+<td>4.9</td>
+<td>0.8</td>
+</tr>
+</tbody>
+</table>
+<p>Crops of frames where old and new differ, looked at by eye (20 per sheet, so rough):</p>
+<ul>
+<li>Brentford (759 frames more than 60 px apart): the new position is on the ball in most; the old one is mostly on a
+  yellow sock. The extra spikes there are largely a track that now follows the ball and briefly leaves for a boot.</li>
+<li>Forest v Leeds has the largest coverage drop (.966 to .837, 667 frames lost, 82 gained). Most lost positions were
+  false (crowd, hoardings, boots, empty grass), but about a third had a real ball at the old position.</li>
+</ul>
+<h3 id="baselines-production-detector-rtdetr_1920_v11-2026-12-2728">Baselines, production detector <code>rtdetr_1920_v11</code> (2026-12-27/28)<a class="headerlink" href="#baselines-production-detector-rtdetr_1920_v11-2026-12-2728" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Inference today (1280, online): F1@10 0.755 dev / 0.829 confirm.</strong> Every later run is compared with <code>prod1280-online</code>.</li>
+<li><strong>The same weights at 1920 are better.</strong> viterbi +0.057 dev (interval excludes 0) and +0.045 confirm; bidirectional
+  +0.043 / +0.059. The online tracker gains on confirm only (0.898) and not on dev (0.738).</li>
+<li>At 1280 no tracker is clearly better than online.</li>
+<li>Candidate ceiling (recall@10) is 0.87 / 0.86 at 1280, 0.86 / 0.90 at 1920.</li>
+<li>The false-ball rate rests on few empty frames (about 40 on dev, 13 on confirm): treat it as noise.</li>
+<li>1280 was detected +-200 frames round each window, 1920 +-100 (to free the GPU). On the 1280 cache cut to +-100,
+  viterbi is identical and online moves by at most 0.005.</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>run</th>
+<th>half</th>
+<th>F1@10 (95% CI)</th>
+<th>F1@25</th>
+<th>recall@10</th>
+<th>precision@10</th>
+<th>false-ball</th>
+<th>ceiling@10 / @25</th>
+<th>coverage</th>
+<th>jumps/min</th>
+<th>blind F1@10</th>
+<th>diff F1@10</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>prod1280-online</td>
+<td>dev</td>
+<td>0.755 (0.693, 0.813)</td>
+<td>0.768</td>
+<td>0.760</td>
+<td>0.750</td>
+<td>0.953</td>
+<td>0.867 / 0.878</td>
+<td>0.943</td>
+<td>7.1</td>
+<td>0.747</td>
+<td></td>
+</tr>
+<tr>
+<td>prod1280-online</td>
+<td>confirm</td>
+<td>0.829 (0.766, 0.893)</td>
+<td>0.836</td>
+<td>0.783</td>
+<td>0.881</td>
+<td>0.286</td>
+<td>0.859 / 0.869</td>
+<td>0.853</td>
+<td>2.7</td>
+<td>0.893</td>
+<td></td>
+</tr>
+<tr>
+<td>prod1280-top1-0.2</td>
+<td>dev</td>
+<td>0.696 (0.639, 0.750)</td>
+<td>0.699</td>
+<td>0.705</td>
+<td>0.686</td>
+<td>0.910</td>
+<td>0.867 / 0.878</td>
+<td>0.968</td>
+<td>184.9</td>
+<td>0.667</td>
+<td>-0.060 (-0.094, -0.024) vs prod1280-online</td>
+</tr>
+<tr>
+<td>prod1280-top1-0.2</td>
+<td>confirm</td>
+<td>0.704 (0.638, 0.769)</td>
+<td>0.704</td>
+<td>0.680</td>
+<td>0.729</td>
+<td>0.607</td>
+<td>0.859 / 0.869</td>
+<td>0.906</td>
+<td>152.1</td>
+<td>0.743</td>
+<td>-0.126 (-0.173, -0.074) vs prod1280-online</td>
+</tr>
+<tr>
+<td>prod1280-top1-0.35</td>
+<td>dev</td>
+<td>0.716 (0.660, 0.768)</td>
+<td>0.720</td>
+<td>0.700</td>
+<td>0.733</td>
+<td>0.578</td>
+<td>0.867 / 0.878</td>
+<td>0.901</td>
+<td>158.2</td>
+<td>0.688</td>
+<td>-0.039 (-0.074, -0.006) vs prod1280-online</td>
+</tr>
+<tr>
+<td>prod1280-top1-0.35</td>
+<td>confirm</td>
+<td>0.729 (0.669, 0.790)</td>
+<td>0.729</td>
+<td>0.651</td>
+<td>0.829</td>
+<td>0.167</td>
+<td>0.859 / 0.869</td>
+<td>0.764</td>
+<td>94.2</td>
+<td>0.793</td>
+<td>-0.100 (-0.145, -0.050) vs prod1280-online</td>
+</tr>
+<tr>
+<td>prod1280-top1-0.5</td>
+<td>dev</td>
+<td>0.728 (0.674, 0.779)</td>
+<td>0.732</td>
+<td>0.681</td>
+<td>0.782</td>
+<td>0.418</td>
+<td>0.867 / 0.878</td>
+<td>0.810</td>
+<td>118.5</td>
+<td>0.701</td>
+<td>-0.027 (-0.062, 0.008) vs prod1280-online</td>
+</tr>
+<tr>
+<td>prod1280-top1-0.5</td>
+<td>confirm</td>
+<td>0.735 (0.676, 0.795)</td>
+<td>0.735</td>
+<td>0.618</td>
+<td>0.909</td>
+<td>0.083</td>
+<td>0.859 / 0.869</td>
+<td>0.642</td>
+<td>45.1</td>
+<td>0.777</td>
+<td>-0.094 (-0.139, -0.048) vs prod1280-online</td>
+</tr>
+<tr>
+<td>prod1280-top1-0.6</td>
+<td>dev</td>
+<td>0.744 (0.689, 0.794)</td>
+<td>0.746</td>
+<td>0.659</td>
+<td>0.853</td>
+<td>0.297</td>
+<td>0.867 / 0.878</td>
+<td>0.734</td>
+<td>86.1</td>
+<td>0.727</td>
+<td>-0.012 (-0.047, 0.023) vs prod1280-online</td>
+</tr>
+<tr>
+<td>prod1280-top1-0.6</td>
+<td>confirm</td>
+<td>0.725 (0.668, 0.783)</td>
+<td>0.725</td>
+<td>0.587</td>
+<td>0.950</td>
+<td>0.083</td>
+<td>0.859 / 0.869</td>
+<td>0.569</td>
+<td>21.9</td>
+<td>0.741</td>
+<td>-0.104 (-0.153, -0.056) vs prod1280-online</td>
+</tr>
+<tr>
+<td>prod1280-top1-0.7</td>
+<td>dev</td>
+<td>0.736 (0.681, 0.786)</td>
+<td>0.736</td>
+<td>0.613</td>
+<td>0.921</td>
+<td>0.149</td>
+<td>0.867 / 0.878</td>
+<td>0.632</td>
+<td>46.5</td>
+<td>0.726</td>
+<td>-0.019 (-0.058, 0.019) vs prod1280-online</td>
+</tr>
+<tr>
+<td>prod1280-top1-0.7</td>
+<td>confirm</td>
+<td>0.653 (0.585, 0.718)</td>
+<td>0.653</td>
+<td>0.492</td>
+<td>0.972</td>
+<td>0.083</td>
+<td>0.859 / 0.869</td>
+<td>0.472</td>
+<td>8.3</td>
+<td>0.681</td>
+<td>-0.176 (-0.238, -0.115) vs prod1280-online</td>
+</tr>
+<tr>
+<td>prod1280-bidirectional</td>
+<td>dev</td>
+<td>0.762 (0.700, 0.822)</td>
+<td>0.772</td>
+<td>0.745</td>
+<td>0.780</td>
+<td>0.750</td>
+<td>0.867 / 0.878</td>
+<td>0.913</td>
+<td>10.4</td>
+<td>0.707</td>
+<td>0.007 (-0.031, 0.045) vs prod1280-online</td>
+</tr>
+<tr>
+<td>prod1280-bidirectional</td>
+<td>confirm</td>
+<td>0.824 (0.762, 0.885)</td>
+<td>0.826</td>
+<td>0.766</td>
+<td>0.891</td>
+<td>0.119</td>
+<td>0.859 / 0.869</td>
+<td>0.808</td>
+<td>6.8</td>
+<td>0.865</td>
+<td>-0.006 (-0.041, 0.031) vs prod1280-online</td>
+</tr>
+<tr>
+<td>prod1280-viterbi</td>
+<td>dev</td>
+<td>0.775 (0.721, 0.825)</td>
+<td>0.783</td>
+<td>0.740</td>
+<td>0.813</td>
+<td>0.640</td>
+<td>0.867 / 0.878</td>
+<td>0.862</td>
+<td>26.3</td>
+<td>0.769</td>
+<td>0.019 (-0.008, 0.047) vs prod1280-online</td>
+</tr>
+<tr>
+<td>prod1280-viterbi</td>
+<td>confirm</td>
+<td>0.814 (0.762, 0.865)</td>
+<td>0.821</td>
+<td>0.725</td>
+<td>0.929</td>
+<td>0.119</td>
+<td>0.859 / 0.869</td>
+<td>0.710</td>
+<td>9.5</td>
+<td>0.837</td>
+<td>-0.015 (-0.056, 0.023) vs prod1280-online</td>
+</tr>
+<tr>
+<td>prod1920-online</td>
+<td>dev</td>
+<td>0.738 (0.673, 0.797)</td>
+<td>0.761</td>
+<td>0.736</td>
+<td>0.741</td>
+<td>0.750</td>
+<td>0.859 / 0.873</td>
+<td>0.915</td>
+<td>10.8</td>
+<td>0.693</td>
+<td>-0.017 (-0.045, 0.011) vs prod1280-online</td>
+</tr>
+<tr>
+<td>prod1920-online</td>
+<td>confirm</td>
+<td>0.898 (0.856, 0.936)</td>
+<td>0.905</td>
+<td>0.853</td>
+<td>0.947</td>
+<td>0.274</td>
+<td>0.901 / 0.908</td>
+<td>0.858</td>
+<td>2.8</td>
+<td>0.922</td>
+<td>0.068 (0.028, 0.110) vs prod1280-online</td>
+</tr>
+<tr>
+<td>prod1920-top1-0.2</td>
+<td>dev</td>
+<td>0.731 (0.671, 0.787)</td>
+<td>0.737</td>
+<td>0.738</td>
+<td>0.725</td>
+<td>0.761</td>
+<td>0.859 / 0.873</td>
+<td>0.945</td>
+<td>155.8</td>
+<td>0.669</td>
+<td>-0.024 (-0.062, 0.016) vs prod1280-online</td>
+</tr>
+<tr>
+<td>prod1920-top1-0.2</td>
+<td>confirm</td>
+<td>0.765 (0.706, 0.822)</td>
+<td>0.767</td>
+<td>0.746</td>
+<td>0.785</td>
+<td>0.595</td>
+<td>0.901 / 0.908</td>
+<td>0.909</td>
+<td>129.5</td>
+<td>0.786</td>
+<td>-0.065 (-0.113, -0.013) vs prod1280-online</td>
+</tr>
+<tr>
+<td>prod1920-top1-0.35</td>
+<td>dev</td>
+<td>0.755 (0.698, 0.810)</td>
+<td>0.759</td>
+<td>0.721</td>
+<td>0.792</td>
+<td>0.407</td>
+<td>0.859 / 0.873</td>
+<td>0.859</td>
+<td>119.8</td>
+<td>0.693</td>
+<td>-0.000 (-0.038, 0.040) vs prod1280-online</td>
+</tr>
+<tr>
+<td>prod1920-top1-0.35</td>
+<td>confirm</td>
+<td>0.805 (0.754, 0.852)</td>
+<td>0.807</td>
+<td>0.738</td>
+<td>0.885</td>
+<td>0.155</td>
+<td>0.901 / 0.908</td>
+<td>0.781</td>
+<td>73.5</td>
+<td>0.832</td>
+<td>-0.025 (-0.072, 0.027) vs prod1280-online</td>
+</tr>
+<tr>
+<td>prod1920-top1-0.5</td>
+<td>dev</td>
+<td>0.772 (0.716, 0.821)</td>
+<td>0.777</td>
+<td>0.701</td>
+<td>0.860</td>
+<td>0.280</td>
+<td>0.859 / 0.873</td>
+<td>0.784</td>
+<td>83.1</td>
+<td>0.721</td>
+<td>0.017 (-0.020, 0.057) vs prod1280-online</td>
+</tr>
+<tr>
+<td>prod1920-top1-0.5</td>
+<td>confirm</td>
+<td>0.816 (0.768, 0.861)</td>
+<td>0.816</td>
+<td>0.712</td>
+<td>0.955</td>
+<td>0.119</td>
+<td>0.901 / 0.908</td>
+<td>0.700</td>
+<td>36.4</td>
+<td>0.853</td>
+<td>-0.014 (-0.062, 0.038) vs prod1280-online</td>
+</tr>
+<tr>
+<td>prod1920-top1-0.6</td>
+<td>dev</td>
+<td>0.779 (0.724, 0.829)</td>
+<td>0.781</td>
+<td>0.686</td>
+<td>0.900</td>
+<td>0.215</td>
+<td>0.859 / 0.873</td>
+<td>0.734</td>
+<td>62.2</td>
+<td>0.736</td>
+<td>0.024 (-0.013, 0.063) vs prod1280-online</td>
+</tr>
+<tr>
+<td>prod1920-top1-0.6</td>
+<td>confirm</td>
+<td>0.803 (0.751, 0.852)</td>
+<td>0.803</td>
+<td>0.685</td>
+<td>0.970</td>
+<td>0.000</td>
+<td>0.901 / 0.908</td>
+<td>0.655</td>
+<td>20.4</td>
+<td>0.843</td>
+<td>-0.026 (-0.075, 0.022) vs prod1280-online</td>
+</tr>
+<tr>
+<td>prod1920-top1-0.7</td>
+<td>dev</td>
+<td>0.757 (0.701, 0.806)</td>
+<td>0.759</td>
+<td>0.642</td>
+<td>0.922</td>
+<td>0.082</td>
+<td>0.859 / 0.873</td>
+<td>0.676</td>
+<td>38.3</td>
+<td>0.723</td>
+<td>0.002 (-0.039, 0.045) vs prod1280-online</td>
+</tr>
+<tr>
+<td>prod1920-top1-0.7</td>
+<td>confirm</td>
+<td>0.793 (0.742, 0.844)</td>
+<td>0.793</td>
+<td>0.663</td>
+<td>0.987</td>
+<td>0.000</td>
+<td>0.901 / 0.908</td>
+<td>0.606</td>
+<td>8.1</td>
+<td>0.819</td>
+<td>-0.036 (-0.083, 0.013) vs prod1280-online</td>
+</tr>
+<tr>
+<td>prod1920-bidirectional</td>
+<td>dev</td>
+<td>0.798 (0.742, 0.851)</td>
+<td>0.818</td>
+<td>0.774</td>
+<td>0.825</td>
+<td>0.522</td>
+<td>0.859 / 0.873</td>
+<td>0.892</td>
+<td>13.8</td>
+<td>0.755</td>
+<td>0.043 (0.006, 0.082) vs prod1280-online</td>
+</tr>
+<tr>
+<td>prod1920-bidirectional</td>
+<td>confirm</td>
+<td>0.888 (0.845, 0.929)</td>
+<td>0.895</td>
+<td>0.839</td>
+<td>0.943</td>
+<td>0.226</td>
+<td>0.901 / 0.908</td>
+<td>0.833</td>
+<td>6.2</td>
+<td>0.903</td>
+<td>0.059 (0.012, 0.108) vs prod1280-online</td>
+</tr>
+<tr>
+<td>prod1920-viterbi</td>
+<td>dev</td>
+<td>0.812 (0.759, 0.862)</td>
+<td>0.824</td>
+<td>0.780</td>
+<td>0.848</td>
+<td>0.535</td>
+<td>0.859 / 0.873</td>
+<td>0.843</td>
+<td>20.2</td>
+<td>0.801</td>
+<td>0.057 (0.021, 0.096) vs prod1280-online</td>
+</tr>
+<tr>
+<td>prod1920-viterbi</td>
+<td>confirm</td>
+<td>0.874 (0.832, 0.914)</td>
+<td>0.881</td>
+<td>0.803</td>
+<td>0.960</td>
+<td>0.119</td>
+<td>0.901 / 0.908</td>
+<td>0.774</td>
+<td>8.4</td>
+<td>0.900</td>
+<td>0.045 (-0.002, 0.097) vs prod1280-online</td>
+</tr>
+</tbody>
+</table>
+<p>F1@25, per-run settings and the other columns are in <code>ball_bench/runs.jsonl</code> / <code>ball_bench table</code>. 214 windows were
+scored: 2 Arsenal and 10 Forest v Coventry windows have unlabelled frames and are dropped.</p>
+<h3 id="t-71-candidate-r1_yolov8s_p2-2026-12-28-not-adopted-on-these-figures">T-71 candidate <code>r1_yolov8s_p2</code> (2026-12-28): not adopted on these figures<a class="headerlink" href="#t-71-candidate-r1_yolov8s_p2-2026-12-28-not-adopted-on-these-figures" title="Permanent link">&para;</a></h3>
+<p>sha8 <code>2f31bf69</code>, trained on 960 px tiles of train-split frames, run at 1920 (+-100 frames, as prod1920).</p>
+<table>
+<thead>
+<tr>
+<th>tracker</th>
+<th>F1@10 dev / confirm</th>
+<th>diff vs prod1280-online</th>
+<th>diff vs prod1920-online</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>online</td>
+<td>0.822 / 0.825</td>
+<td>+0.066 / -0.004</td>
+<td>+0.083 / <strong>-0.072</strong></td>
+</tr>
+<tr>
+<td>bidirectional</td>
+<td>0.823 / 0.826</td>
+<td>+0.067 / -0.003</td>
+<td>+0.084 / <strong>-0.071</strong></td>
+</tr>
+<tr>
+<td>viterbi</td>
+<td>0.822 / 0.835</td>
+<td>+0.067 / +0.006</td>
+<td>+0.084 / <strong>-0.062</strong></td>
+</tr>
+</tbody>
+</table>
+<p>Better on dev, no gain over inference today on confirm, and worse than production at 1920 on confirm (those
+intervals exclude 0). About 31 frames/s detecting, against 9 for production at 1920. Its training data was not checked
+here for panel matches.</p>
+<h3 id="not-yet-scored">Not yet scored<a class="headerlink" href="#not-yet-scored" title="Permanent link">&para;</a></h3>
+<ul>
+<li><code>ball_v4_2026-12-09</code> and <code>rtdetr_prior_v11_ball_only2</code>: deferred so the candidate and 1920 went first.</li>
+</ul>
+<h3 id="weights-and-leakage">Weights and leakage<a class="headerlink" href="#weights-and-leakage" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>weights</th>
+<th>sha8</th>
+<th>trained at</th>
+<th>training data</th>
+<th>panel matches in it</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>rtdetr_1920_v11</code> (production)</td>
+<td><code>b4ea4b22</code></td>
+<td>1920</td>
+<td>Roboflow v11: Aston Villa, Man City, Bournemouth, <code>arsenal_example</code></td>
+<td>none</td>
+</tr>
+<tr>
+<td><code>ball_v4_2026-12-09</code></td>
+<td><code>3ea7ca9f</code></td>
+<td>1920, from production</td>
+<td><code>ball_v4</code> = v11 + Ball Check / export frames of train matches</td>
+<td>none (0 <code>provenance.jsonl</code> rows name a panel match)</td>
+</tr>
+<tr>
+<td><code>rtdetr_prior_v11_ball_only2</code></td>
+<td>not run</td>
+<td>640, from production</td>
+<td>Roboflow v11, ball only</td>
+<td>none</td>
+</tr>
+</tbody>
+</table>
+<p><code>ball_v4</code> train also holds <code>nottingham-forest-vs-arsenal-2026-27</code>, <code>brentford-vs-liverpool</code> and similar: different
+fixtures from the panel's. In-match eval clips are not part of the panel.</p>
 
 
 

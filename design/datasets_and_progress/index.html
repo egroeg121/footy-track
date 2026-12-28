@@ -1848,13 +1848,14 @@ python -m footy_track.datasets.panel_players_eval --version N --dets &lt;FOOTY_D
 </code></pre></div>
 <h3 id="online-pipeline-pipeline-model-tracking">Online pipeline (<code>pipeline</code> model, tracking)<a class="headerlink" href="#online-pipeline-pipeline-model-tracking" title="Permanent link">&para;</a></h3>
 <p>The other tracking models score parts (detector boxes, a tracker replayed over a cache). <code>pipeline</code> is the served system:
-<code>inference/pipeline.py::run_inference</code>, default config (online <code>DetectionBallTracker</code>, <code>LapTracker</code> on players / referees;
-the offline ball trackers are not online and are not scored here).</p>
+<code>inference/pipeline.py::run_inference</code>, default config (since T-90: detector at 1920 px and the <code>consensus</code> ball tracker;
+<code>LapTracker</code> on players / referees). The nightly detector and ball-tracker rows still use a 1280 px pass (T-91).</p>
 <ul>
 <li><strong>Run.</strong> <code>datasets/pipeline_run.py</code> runs it over every frame of every held-out clip holding a panel or track item, into
   <code>&lt;out&gt;/&lt;weights sha12&gt;/&lt;config hash8&gt;/&lt;clip&gt;/</code>. The hash covers the <code>InferenceConfig</code> values that shape output and the
   syntax trees of <code>pipeline_run.CODE_FILES</code>; <code>model_version = &lt;sha12&gt;-&lt;hash8&gt;</code>. With the detector pass's stored <code>dets/</code>
-  (same size, floor and NMS) the detector is replayed instead of run, so a pipeline change costs CPU only.</li>
+  (same size, floor and NMS) the detector is replayed instead of run, so a pipeline change costs CPU only. Since T-90
+  the sizes differ (nightly pass 1280, pipeline 1920), so the model runs on a GPU until T-91.</li>
 <li><strong>Panel scores.</strong> <code>datasets/pipeline_eval.py</code>: the ball and player estimators above, as <code>panel_*</code> and <code>panel_players_*</code>
   rows of model <code>pipeline</code>. The pipeline outputs no coach and drops boxes under <code>player_conf</code> = 0.5, so player rows are
   precision / recall of <code>player</code> and <code>referee</code> only (no AP).</li>

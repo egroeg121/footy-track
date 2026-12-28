@@ -511,6 +511,30 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Thresholds and why">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#which-ball-tracker-runs" class="md-nav__link">
+    <span class="md-ellipsis">
+      Which ball tracker runs
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#speed-and-gpu-memory" class="md-nav__link">
+    <span class="md-ellipsis">
+      Speed and GPU memory
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -1155,6 +1179,30 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Thresholds and why">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#which-ball-tracker-runs" class="md-nav__link">
+    <span class="md-ellipsis">
+      Which ball tracker runs
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#speed-and-gpu-memory" class="md-nav__link">
+    <span class="md-ellipsis">
+      Speed and GPU memory
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -1208,13 +1256,13 @@ players and referees, and a tracked ball.</p>
 <p>The checkpoint is not in git. <code>--weights</code> defaults to
 <code>CURRENT_BEST_DETECTOR_CHECKPOINT</code>. Quick runs: <code>--start N</code>, <code>--max-frames N</code>,
 <code>--stride N</code> (every Nth frame). The device is picked as cuda, then mps, then cpu;
-override with <code>--device</code>. Expect CPU to be very slow: RT-DETR-L at 1280 px is a
+override with <code>--device</code>. Expect CPU to be very slow: RT-DETR-L at 1920 px is a
 GPU job.</p>
 <pre class="mermaid"><code>flowchart LR
-    V[video] --&gt; D["RT-DETR @1280&lt;br/&gt;conf 0.1 or more"]
+    V[video] --&gt; D["RT-DETR @1920&lt;br/&gt;conf 0.1 or more"]
     D --&gt; L[detections.jsonl]
     L --&gt; P["LapTracker&lt;br/&gt;players, referees"]
-    D --&gt; B["DetectionBallTracker&lt;br/&gt;ball"]
+    D --&gt; B["consensus tracker&lt;br/&gt;ball"]
     P --&gt; T[tracklets.jsonl]
     B --&gt; BT[ball_track.jsonl]</code></pre>
 <p>To use the pipeline from a browser (upload a whole match, get it cut into shots
@@ -1423,7 +1471,7 @@ in the server process. Each worker gets <code>cpus / N</code> threads.</p>
 </tbody>
 </table>
 <p>The sampler oversampled near the decision boundary, so read these as per-band, not
-global, precision. The ball tracker uses that as follows
+global, precision. The <code>online</code> ball tracker uses that as follows
 (<code>ball_trackers/detection_tracker.py</code>):</p>
 <ul>
 <li><code>--ball-start-conf 0.6</code>: a track starts only on a candidate that is usually
@@ -1439,22 +1487,57 @@ global, precision. The ball tracker uses that as follows
 <p>These numbers are starting points chosen from the bands above, not tuned against
 ground truth. <a href="../ball-tracking-eval/">Ball tracking evaluation</a> now scores this
 tracker against human ball marks.</p>
-<p>Three offline ball trackers are available as options with <code>--ball-tracker</code>
-(<code>online</code> is the default and what the web app uses):</p>
+<h3 id="which-ball-tracker-runs">Which ball tracker runs<a class="headerlink" href="#which-ball-tracker-runs" title="Permanent link">&para;</a></h3>
+<p><code>--ball-tracker</code> defaults to <code>consensus</code>, for the CLI and for web and match jobs, with the detector at <code>--imgsz 1920</code>
+(T-90). On the panel that pair scores F1@10 .809 dev / .891 confirm against .755 / .829 for the previous 1280 +
+<code>online</code>, paired intervals excluding 0 (<a href="../ball-bench/">Ball benchmark</a>).</p>
 <ul>
-<li><code>bidirectional</code>: runs the online tracker forwards and backwards in time and
-  keeps the better supported answer per frame. It fixes tracks that start on a
-  confident false positive.</li>
-<li><code>viterbi</code>: picks the best single path through all of the clip's candidates.
-  It is the most precise and gives up the most recall.</li>
-<li><code>consensus</code>: the vote of <code>online</code>, <code>bidirectional</code> and <code>viterbi</code>; a frame
-  keeps a ball only when two of them agree. The highest F1 at 10 px on the panel
-  (<a href="../ball-bench/">Ball benchmark</a>, T-83): more precise than <code>online</code>, with more
-  frames left empty.</li>
+<li><code>consensus</code>: the vote of <code>online</code>, <code>bidirectional</code> and <code>viterbi</code>; a frame keeps a ball only when two of them agree.</li>
+<li><code>bidirectional</code>: the online tracker run forwards and backwards in time, keeping the better supported answer per
+  frame. It fixes tracks that start on a confident false positive.</li>
+<li><code>viterbi</code>: the best single path through all of the clip's candidates. The most precise; gives up the most recall.</li>
+<li><code>online</code>: the streaming tracker described above, and the only one fit for live output. <code>--ball-*</code> thresholds
+  configure it alone; giving one with another tracker is an error.</li>
 </ul>
-<p>All need the whole clip, so they work for files but not for live output, they
-use their own tuned defaults (the <code>--ball-*</code> flags above configure only
-<code>online</code>), and they write the same <code>ball_track.jsonl</code>.</p>
+<p>The first three need the whole clip and use their own tuned defaults. All four write the same <code>ball_track.jsonl</code>.
+Nothing in this repo produces live output today: the web app processes uploaded or pre-cut files.</p>
+<h3 id="speed-and-gpu-memory">Speed and GPU memory<a class="headerlink" href="#speed-and-gpu-memory" title="Permanent link">&para;</a></h3>
+<p>Measured on the RTX 2070 (8 GB) on 2026-12-28 while the web server held 2.5 GB: three broadcast segments (2003 to
+4556 frames, 1080p and 720p), <code>run_inference</code> without calibration or overlay.</p>
+<table>
+<thead>
+<tr>
+<th><code>--imgsz</code></th>
+<th>tracker</th>
+<th><code>--batch-size</code></th>
+<th>frames/s</th>
+<th>process GPU memory (peak)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1280</td>
+<td>online</td>
+<td>8</td>
+<td>20.6 to 22.1</td>
+<td>1.9 GB</td>
+</tr>
+<tr>
+<td>1920</td>
+<td>consensus</td>
+<td>8</td>
+<td>9.2 to 9.5</td>
+<td>4.7 GB</td>
+</tr>
+<tr>
+<td>1920</td>
+<td>consensus</td>
+<td>4 (default)</td>
+<td>same as 8 (320 frames)</td>
+<td>2.5 GB</td>
+</tr>
+</tbody>
+</table>
 <h2 id="known-limits">Known limits<a class="headerlink" href="#known-limits" title="Permanent link">&para;</a></h2>
 <ul>
 <li>Broadcast cuts break tracks: players get new ids and the ball track restarts.

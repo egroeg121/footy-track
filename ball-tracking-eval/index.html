@@ -1603,9 +1603,9 @@ bidirectional reaches precision 0.97 and recall 0.93 on seen clips) come from
 <h2 id="the-two-new-trackers">The two new trackers<a class="headerlink" href="#the-two-new-trackers" title="Permanent link">&para;</a></h2>
 <p>Both are offline (they need the whole clip's candidates), write the same
 <code>ball_track.jsonl</code> rows, and are selected with <code>--ball-tracker</code>
-(<code>InferenceConfig.ball_tracker</code>, default <code>online</code>). The <code>--ball-*</code> threshold
+(<code>InferenceConfig.ball_tracker</code>). The <code>--ball-*</code> threshold
 flags configure only the online tracker; the offline ones use the defaults
-below. The web app is unchanged and keeps <code>online</code>.</p>
+below. Which one inference runs by default is in <a href="../inference/#which-ball-tracker-runs">Inference pipeline</a>.</p>
 <h3 id="bidirectional-ball_trackersbidirectionalpy">Bidirectional (<code>ball_trackers/bidirectional.py</code>)<a class="headerlink" href="#bidirectional-ball_trackersbidirectionalpy" title="Permanent link">&para;</a></h3>
 <p>Runs <code>DetectionBallTracker</code> forward and on the time-reversed candidates, then
 merges per frame:</p>
@@ -1703,7 +1703,7 @@ python<span class="w"> </span>-m<span class="w"> </span><span class="nv">$S</spa
 </ul>
 <h3 id="held-out-results">Held-out results<a class="headerlink" href="#held-out-results" title="Permanent link">&para;</a></h3>
 <p>Radius 25 px at native resolution. <code>coverage</code> is the share of frames with a position; <code>detected</code> counts only
-positions that are detections (the rest are interpolated). <code>online</code> is the inference default;
+positions that are detections (the rest are interpolated). <code>online</code> was the inference default at the time;
 <code>online:max_missed=25,despike_s=1.5</code> is the option picked on the tuning data before this run.</p>
 <table>
 <thead>
