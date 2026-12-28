@@ -29,7 +29,9 @@ import os
 from collections.abc import Iterable, Sequence
 from pathlib import Path
 
+from footy_track import splits
 from footy_track.clip_id import canonical_clip_id, safe_clip_name
+from footy_track.feature_store.ball_checks import read_latest_verdicts
 from footy_track.labeller import datasets
 
 LOGGER = logging.getLogger(__name__)
@@ -48,6 +50,16 @@ class ClipLinkError(RuntimeError):
 # ---------------------------------------------------------------------------
 # Paths and registration
 # ---------------------------------------------------------------------------
+
+
+def training_verdicts(marks: str | Path) -> list[dict]:
+    """The live Ball Check verdicts of one labeller dataset's marks dir that may be used for training (clips the split
+    authority calls ``train``): ``{clip, frame_index, box_index, verdict, bbox, corrected_bbox, ...}``."""
+    out: list[dict] = []
+    for path in sorted((Path(marks) / "ball_checks").glob("*.jsonl")):
+        if splits.split_of_name(path.stem) == splits.TRAIN:
+            out += [{**r, "clip": path.stem} for r in read_latest_verdicts(path).values()]
+    return out
 
 
 def clips_dir(root: str | Path, name: str = TRAIN_DATASET) -> Path:

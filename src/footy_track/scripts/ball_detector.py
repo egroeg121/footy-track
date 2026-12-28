@@ -15,6 +15,7 @@ import gc
 import json
 import random
 import shutil
+import sys
 import time
 from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -22,6 +23,7 @@ from pathlib import Path
 
 import cv2
 
+from footy_track import ball_labels
 from footy_track.ball_detector import autolabel, human, items, scoring, tiles
 from footy_track.ball_detector.items import HEIGHT, TRAIN, VAL, WIDTH, Item
 
@@ -59,6 +61,10 @@ def _report(rows: list[Item]) -> None:
         part = [i for i in rows if i.role == role and i.source.split("/")[0] == source]
         print(f"{role:5s} {source:34s} frames {n:5d} balls {sum(len(i.balls) for i in part):5d} "
               f"rejected {sum(len(i.negatives) for i in part):5d} clips {len({i.clip for i in part}):4d}")
+
+
+def _warn(message: str) -> None:
+    print(f"WARNING: {message}", file=sys.stderr, flush=True)
 
 
 def cmd_human(args) -> None:  # noqa: PLR0912 (one pass per source)
@@ -104,7 +110,8 @@ def cmd_human(args) -> None:  # noqa: PLR0912 (one pass per source)
                 print(f"{n}/{len(by_clip)} clips", flush=True)
     rows.sort(key=lambda it: it.id)
     items.write(out / "items.jsonl", rows)
-    print("missing frames:", sum(missing.values()), dict(missing.most_common(5)))
+    for stem, n in sorted(missing.items()):
+        _warn(f"{stem}: {n} labelled frames SKIPPED (no video, or video too short or unreadable)")
     _report(rows)
 
 
@@ -113,17 +120,22 @@ def cmd_external(args) -> None:
     out = args.out
     (out / "frames").mkdir(parents=True, exist_ok=True)
     by_clip: dict[str, dict[int, Item]] = defaultdict(dict)
-    for stem, item in human.sidecar_items(args.data_root, args.labels, args.name):
+    found, skipped = human.sidecar_items(args.labels, args.name)
+    for stem, item in found:
         by_clip[stem][item.frame] = item
-    rows = []
+    rows, resolver = [], ball_labels.clip_resolver(args.data_root)
     for stem, wanted in sorted(by_clip.items()):
-        video = human.clip_video(args.data_root, stem)
-        if video is None:
-            print("no video:", stem)
-            continue
-        rows += _decode(video, wanted, out)
+        video = resolver.find(stem)
+        got = _decode(video, wanted, out) if video else []
+        rows += got
+        if len(got) < len(wanted):
+            why = "no video" if video is None else "video too short or unreadable"
+            _warn(f"{stem}: {why}, {len(wanted) - len(got)} of {len(wanted)} labelled frames SKIPPED")
+            skipped[f"frames: {why}"] += len(wanted) - len(got)
     items.write(out / "items.jsonl", rows)
     _report(rows)
+    for reason, n in sorted(skipped.items()):
+        _warn(f"skipped {n} {reason}")
 
 
 def cmd_pseudo(args) -> None:

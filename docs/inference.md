@@ -185,7 +185,7 @@ These numbers are starting points chosen from the bands above, not tuned against
 ground truth. [Ball tracking evaluation](ball-tracking-eval.md) now scores this
 tracker against human ball marks.
 
-Two offline ball trackers are available as options with `--ball-tracker`
+Three offline ball trackers are available as options with `--ball-tracker`
 (`online` is the default and what the web app uses):
 
 - `bidirectional`: runs the online tracker forwards and backwards in time and
@@ -193,8 +193,12 @@ Two offline ball trackers are available as options with `--ball-tracker`
   confident false positive.
 - `viterbi`: picks the best single path through all of the clip's candidates.
   It is the most precise and gives up the most recall.
+- `consensus`: the vote of `online`, `bidirectional` and `viterbi`; a frame
+  keeps a ball only when two of them agree. The highest F1 at 10 px on the panel
+  ([Ball benchmark](ball-bench.md), T-83): more precise than `online`, with more
+  frames left empty.
 
-Both need the whole clip, so they work for files but not for live output, they
+All need the whole clip, so they work for files but not for live output, they
 use their own tuned defaults (the `--ball-*` flags above configure only
 `online`), and they write the same `ball_track.jsonl`.
 
