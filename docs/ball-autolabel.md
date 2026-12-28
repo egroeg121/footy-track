@@ -63,7 +63,7 @@ reads the files by default; a trainer opts in.
 | no answer | unanswered |
 
 `precision` = on / (on + not on) over the random sample. It passes only with every sample card answered and precision
->= 0.95 (with 80 cards: at most 4 wrong if none is `unsure`). The control counts are reported beside it: poor control
+>= 0.95 (with 80 cards: at most 4 wrong if none is `unsure`; more than 8 `unsure` fails the audit). The control counts are reported beside it: poor control
 answers mean the audit should not be trusted.
 
 The first job (`j-9ac41566f172`) sampled near-duplicates too and named itself automatic; it was cancelled with no

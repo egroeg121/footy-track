@@ -64,7 +64,8 @@ def judge(card: dict, record: dict | None) -> bool | None:
 
 def score(items: list[dict], records: list[dict]) -> dict:
     """``items`` are the job's cards, ``records`` the live verdicts of its dataset. ``precision`` is over the decided
-    sample cards; the audit passes only when every sample card is answered and it is at least :data:`BAR`."""
+    sample cards; the audit passes only when every sample card is answered, at most one in ten is ``unsure`` and it
+    is at least :data:`BAR`."""
     by_key = {(canonical_clip_id(r["clip"]), int(r["frame_index"]), int(r["box_index"])): r for r in records}
     tally = {k: {"cards": 0, "on_ball": 0, "not_on_ball": 0, "unsure": 0, "unanswered": 0}
              for k in (SAMPLE, CONTROL_BALL, CONTROL_NOT_BALL)}  # fmt: skip
@@ -81,5 +82,5 @@ def score(items: list[dict], records: list[dict]) -> dict:
         **tally,
         "precision": None if precision is None else round(precision, 4),
         "bar": BAR,
-        "passed": s["unanswered"] == 0 and precision is not None and precision >= BAR,
+        "passed": s["unanswered"] == 0 and 10 * s["unsure"] <= s["cards"] and precision is not None and precision >= BAR,
     }

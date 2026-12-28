@@ -329,5 +329,12 @@ def test_audit_passes_only_fully_answered_at_the_bar(wrong, unanswered, passed):
     assert A.score(items, records)["passed"] is passed
 
 
+def test_audit_cannot_pass_on_mostly_unsure():
+    items = [{"clip": "c", "frame_index": i, "box_index": i, "bbox": {}, "audit_kind": A.SAMPLE} for i in range(20)]
+    records = [{"clip": "c", "frame_index": i, "box_index": i, "verdict": "unsure" if i < 3 else "ball"}
+               for i in range(20)]  # fmt: skip
+    assert A.score(items, records)["passed"] is False
+
+
 if __name__ == "__main__":
     pytest.main([__file__])
