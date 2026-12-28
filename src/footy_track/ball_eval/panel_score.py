@@ -351,6 +351,41 @@ def _totals(t: MatchTable, idx: np.ndarray | None = None) -> np.ndarray:
     return np.tensordot(wt, c, axes=(0, 0))
 
 
+def bootstrap_totals(
+    tables: list[MatchTable], draws: int, rng: np.random.Generator
+) -> list[np.ndarray | None]:
+    """Stratified cluster bootstrap: per match, resample its windows with replacement; HT totals ``(draws, n_radii, 5)``
+    (None for a match with no scored window). The same seed and the same windows give the same resamples, so two
+    models scored on the same labels can be compared draw by draw (paired)."""
+    boot: list[np.ndarray | None] = []
+    for t in tables:
+        n = len(t.weights)
+        if n == 0:
+            boot.append(None)
+            continue
+        idx = rng.integers(0, n, size=(draws, n))
+        boot.append(np.einsum("dn,dnrk->drk", t.weights[idx], t.counts[idx]))
+    return boot
+
+
+def match_average(
+    point: list[np.ndarray], boot: list[np.ndarray]
+) -> dict[str, tuple[np.ndarray, np.ndarray]]:
+    """The headline pooling: unweighted mean over matches of each per-match ratio (a match with an undefined ratio is
+    skipped). ``{metric: (estimate (n_radii,), draws (draws, n_radii))}``."""
+    per_est = [ratios(t) for t in point]
+    per_draw = [ratios(t) for t in boot]
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)  # all-NaN: no defined ratio
+        return {
+            m: (
+                np.nanmean(np.stack([p[m] for p in per_est]), axis=0),
+                np.nanmean(np.stack([d[m] for d in per_draw]), axis=0),
+            )
+            for m in METRICS
+        }
+
+
 def _ci(draws: np.ndarray) -> tuple[float, float]:
     d = draws[~np.isnan(draws)]
     if d.size < 2:
@@ -480,18 +515,7 @@ def score(
         for p in scored
         if p["match"] not in no_pred
     ]
-    rng = np.random.default_rng(seed)
-
-    # bootstrap: per match, resample its windows with replacement; keep per-draw HT totals (draws, n_radii, 5)
-    boot: list[np.ndarray | None] = []
-    for t in tables:
-        n = len(t.weights)
-        if n == 0:
-            boot.append(None)
-            continue
-        idx = rng.integers(0, n, size=(draws, n))
-        boot.append(np.einsum("dn,dnrk->drk", t.weights[idx], t.counts[idx]))
-
+    boot = bootstrap_totals(tables, draws, np.random.default_rng(seed))
     point = [_totals(t) if len(t.weights) else None for t in tables]
 
     def metric_block(est_t: np.ndarray, draw_t: np.ndarray | None) -> dict:
@@ -535,23 +559,11 @@ def score(
         fw_est = sum(point[i] for i in live)
         fw_draws = sum(boot[i] for i in live)
         pooled["frame_weighted"] = metric_block(fw_est, fw_draws)
-        # match-averaged: unweighted mean of the per-match ratios (a match with an undefined ratio is skipped)
-        ma = {}
-        per_est = [ratios(point[i]) for i in live]
-        per_draw = [ratios(boot[i]) for i in live]
-        for ri, r in enumerate(radii):
-            cell = {}
-            for m in METRICS:
-                e = np.array([pe[m][ri] for pe in per_est])
-                dd = np.stack([pd[m][:, ri] for pd in per_draw], axis=1)
-                with warnings.catch_warnings():
-                    warnings.simplefilter(
-                        "ignore", RuntimeWarning
-                    )  # all-NaN rows: a draw with no defined ratio
-                    est = float(np.nanmean(e))
-                    dr = np.nanmean(dd, axis=1)
-                cell[m] = _cell(est, dr)
-            ma[f"r{r:g}"] = cell
+        averaged = match_average([point[i] for i in live], [boot[i] for i in live])
+        ma = {
+            f"r{r:g}": {m: _cell(averaged[m][0][ri], averaged[m][1][:, ri]) for m in METRICS}
+            for ri, r in enumerate(radii)
+        }
         pooled["match_averaged"] = ma
         pooled["n_matches"] = len(live)
     return {
