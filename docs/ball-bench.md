@@ -107,13 +107,19 @@ whole segment as inference does.
 F1@25, per-run settings and the other columns are in `ball_bench/runs.jsonl` / `ball_bench table`. 214 windows were
 scored: 2 Arsenal and 10 Forest v Coventry windows have unlabelled frames and are dropped.
 
+### Not yet scored
+
+- T-71 candidate `r1_yolov8s_p2` (sha8 `2f31bf69`, imgsz 1920): detect job `20261228-002255-17d0` queued. Finish with
+  `sh /mnt/storage/footy_data/ball_bench/finish_candidate.sh`.
+- `ball_v4_2026-12-09` and `rtdetr_prior_v11_ball_only2`: deferred so the candidate and 1920 went first.
+
 ### Weights and leakage
 
 | weights | sha8 | trained at | training data | panel matches in it |
 |---|---|---|---|---|
 | `rtdetr_1920_v11` (production) | `b4ea4b22` | 1920 | Roboflow v11: Aston Villa, Man City, Bournemouth, `arsenal_example` | none |
 | `ball_v4_2026-12-09` | `3ea7ca9f` | 1920, from production | `ball_v4` = v11 + Ball Check / export frames of train matches | none (0 `provenance.jsonl` rows name a panel match) |
-| `rtdetr_prior_v11_ball_only2` | see cache name | 640, from production | Roboflow v11, ball only | none |
+| `rtdetr_prior_v11_ball_only2` | not run | 640, from production | Roboflow v11, ball only | none |
 
 `ball_v4` train also holds `nottingham-forest-vs-arsenal-2026-27`, `brentford-vs-liverpool` and similar: different
 fixtures from the panel's. In-match eval clips are not part of the panel.
