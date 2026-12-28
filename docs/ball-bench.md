@@ -107,10 +107,22 @@ whole segment as inference does.
 F1@25, per-run settings and the other columns are in `ball_bench/runs.jsonl` / `ball_bench table`. 214 windows were
 scored: 2 Arsenal and 10 Forest v Coventry windows have unlabelled frames and are dropped.
 
+### T-71 candidate `r1_yolov8s_p2` (2026-12-28): not adopted on these figures
+
+sha8 `2f31bf69`, trained on 960 px tiles of train-split frames, run at 1920 (+-100 frames, as prod1920).
+
+| tracker | F1@10 dev / confirm | diff vs prod1280-online | diff vs prod1920-online |
+|---|---|---|---|
+| online | 0.822 / 0.825 | +0.066 / -0.004 | +0.083 / **-0.072** |
+| bidirectional | 0.823 / 0.826 | +0.067 / -0.003 | +0.084 / **-0.071** |
+| viterbi | 0.822 / 0.835 | +0.067 / +0.006 | +0.084 / **-0.062** |
+
+Better on dev, no gain over inference today on confirm, and worse than production at 1920 on confirm (those
+intervals exclude 0). About 31 frames/s detecting, against 9 for production at 1920. Its training data was not checked
+here for panel matches.
+
 ### Not yet scored
 
-- T-71 candidate `r1_yolov8s_p2` (sha8 `2f31bf69`, imgsz 1920): detect job `20261228-002255-17d0` queued. Finish with
-  `sh /mnt/storage/footy_data/ball_bench/finish_candidate.sh`.
 - `ball_v4_2026-12-09` and `rtdetr_prior_v11_ball_only2`: deferred so the candidate and 1920 went first.
 
 ### Weights and leakage
