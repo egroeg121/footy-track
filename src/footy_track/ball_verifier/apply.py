@@ -66,12 +66,17 @@ def corrected(cache: CandidateCache, logit: np.ndarray, weight: float) -> np.nda
 
     Better than either alone: the CNN tells ball from boot, the confidence picks the
     well-placed box among several on the same object."""
-    base = np.array([confidence_logodds(c.confidence) for _, cs in cache.frames for c in cs])
+    base = np.array(
+        [confidence_logodds(c.confidence) for _, cs in cache.frames for c in cs]
+    )
     return 1 / (1 + np.exp(-(base + weight * logit)))
 
 
 def with_probabilities(
-    cache: CandidateCache, table: np.ndarray, fusion: dict | None, weight: float | None = None
+    cache: CandidateCache,
+    table: np.ndarray,
+    fusion: dict | None,
+    weight: float | None = None,
 ) -> CandidateCache:
     """``weight``: correct the detector by the CNN (:func:`corrected`). Else ``fusion``
     (what ``fusion.joblib`` holds), and None takes the CNN's own probability."""

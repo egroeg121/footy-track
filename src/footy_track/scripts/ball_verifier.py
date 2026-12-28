@@ -229,7 +229,9 @@ def main(argv: list[str] | None = None) -> None:  # noqa: PLR0915
     p.add_argument("--scored", type=Path, required=True, help="what 'score' wrote")
     p.add_argument("--model", type=Path, required=True)
     p.add_argument(
-        "--variant", default="tuned", help="'cnn', or 'tuned' (fusion.joblib)"
+        "--variant",
+        default="tuned",
+        help="'tuned' (tracker.json), 'conf+<w>', 'cnn' or 'fusion'",
     )
     p.add_argument(
         "--tracker", default="tuned", help="a ball_bench tracker spec, or 'tuned'"

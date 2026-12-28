@@ -269,7 +269,9 @@ def run(
             meta = {"variant": name, "weight": None, "viterbi": params}
             candidates.append((scores["score"], name, meta, p, final))
     for weight in WEIGHTS:
-        p = {c: corrected(d["cache"], d["table"][:, 0], weight) for c, d in clips.items()}
+        p = {
+            c: corrected(d["cache"], d["table"][:, 0], weight) for c, d in clips.items()
+        }
         caches = with_p(clips, p)
         for kind in ("viterbi", "consensus"):
             scores = evaluate(clips, split_windows(clips, caches, 0.1), kind, {})
@@ -281,7 +283,9 @@ def run(
         candidates.append((scores["score"], meta["variant"], meta, p, None))
     _, name, meta, p, final = max(candidates, key=lambda c: c[0])
     if final is not None:
-        joblib.dump({"fusion": final, "features": VARIANTS[name]}, model_dir / "fusion.joblib")
+        joblib.dump(
+            {"fusion": final, "features": VARIANTS[name]}, model_dir / "fusion.joblib"
+        )
     (model_dir / "tracker.json").write_text(json.dumps(meta))
     if write_scored:
         for clip, cache in with_p(clips, p).items():
