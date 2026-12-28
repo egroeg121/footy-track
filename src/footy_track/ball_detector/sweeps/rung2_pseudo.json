@@ -1,0 +1,11 @@
+[
+ {
+  "name": "r2_yolo11s_pseudo",
+  "model": "yolo11s.pt",
+  "args": {
+   "epochs": 30,
+   "patience": 8,
+   "batch": 8
+  }
+ }
+]

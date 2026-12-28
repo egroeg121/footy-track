@@ -208,10 +208,10 @@ TRAIN_ARGS = {"imgsz": tiles.TILE, "seed": 0, "cos_lr": True, "scale": 0.35, "de
               "mosaic": 0.5, "close_mosaic": 2, "fliplr": 0.5, "plots": False, "workers": 2}
 
 
-def _model(spec: str, load: str | None = None):
+def _model(spec: str, load: str | None = None, kind: str = ""):
     from ultralytics import RTDETR, YOLO  # noqa: PLC0415 (torch: only for train and eval)
 
-    model = (RTDETR if "rtdetr" in spec.lower() or "rtdetr" in (load or "").lower() else YOLO)(spec)
+    model = (RTDETR if "rtdetr" in f"{spec} {load} {kind}".lower() else YOLO)(spec)
     return model.load(load) if load else model
 
 
@@ -245,7 +245,8 @@ def train_one(config: dict, data: Path, project: Path) -> Path:
         while True:
             try:
                 if last.exists():
-                    _model(str(last), config["model"] if "rtdetr" in config["model"] else None).train(resume=True)
+                    # no ``load`` here: it would overwrite the trained weights with the starting ones
+                    _model(str(last), kind=config["model"]).train(resume=True, batch=args.get("batch", 16))
                 else:
                     _model(config["model"], config.get("load")).train(
                         data=str(data), project=str(project), name=config["name"], exist_ok=True, **args)
@@ -254,7 +255,8 @@ def train_one(config: dict, data: Path, project: Path) -> Path:
                 if "out of memory" not in str(error).lower() or args.get("batch", 16) <= 1:
                     raise
                 args["batch"] = args.get("batch", 16) * 2 // 3
-                shutil.rmtree(run, ignore_errors=True)
+                if not last.exists():  # with a checkpoint, carry on from it at the smaller batch
+                    shutil.rmtree(run, ignore_errors=True)
                 _free_gpu()
                 print(f"{config['name']}: out of GPU memory, retrying at batch {args['batch']}", flush=True)
         done.write_text(f"{time.time() - start:.0f} {args.get('batch')}")
