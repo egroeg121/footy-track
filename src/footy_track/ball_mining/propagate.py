@@ -8,7 +8,8 @@ A. **detector linking** (:func:`link`): the nearest RT-DETR ball candidate to a 
 B. **SAM2.1** video propagation on a 512 px crop (``ball_mining.propagate_track``), which never sees the detector.
 
 A frame becomes an automatic label only where both put the ball in the same place (:func:`accept`). A direction stops
-at the first disagreement, a camera cut, a human "no ball" / "not broadcast" frame or a human-rejected position.
+at the first disagreement, a camera cut, a human "no ball" / "not broadcast" frame, another human ball label or a
+human-rejected position. A human "not ball" beats a human ball at the same spot: that box is never an anchor.
 
 All pixel values are in 1920 x 1080 space. Automatic labels carry the tag :data:`PROVENANCE` and are never tagged
 ``labeller`` / ``human_checked``, never hold a ``frame_label_state`` and never come from an evaluation clip.
@@ -83,6 +84,7 @@ def is_trainable(clip: str) -> bool:
 def human_labels(data_root: Path, *, trainable=is_trainable) -> dict[str, ClipLabels]:
     """``{canonical clip: ClipLabels}`` of every trainable clip with at least one confirmed ball."""
     out: dict[str, ClipLabels] = {}
+    said: dict[str, dict[int, list]] = defaultdict(lambda: defaultdict(list))  # clip -> frame -> confirmed boxes
 
     def entry(stem: str) -> ClipLabels:
         cid = canonical_clip_id(stem)
@@ -96,7 +98,7 @@ def human_labels(data_root: Path, *, trainable=is_trainable) -> dict[str, ClipLa
                 tags = set(row.get("tags") or [])
                 box = row.get("bbox")
                 if box and tags & BALL_TAGS and tags & HUMAN_TAGS:
-                    entry(path.stem).balls[int(row["frame_index"])] = px(box)
+                    said[entry(path.stem).clip][int(row["frame_index"])].append(px(box))
                 elif not box and tags & {"no_ball", "not_broadcast"}:
                     entry(path.stem).no_ball.add(int(row["frame_index"]))
         for rec in read_live_verdicts(root):  # newer than the sidecars: they win
@@ -106,14 +108,15 @@ def human_labels(data_root: Path, *, trainable=is_trainable) -> dict[str, ClipLa
                 continue
             e, frame = entry(rec["clip"]), int(rec["frame_index"])
             if verdict in ("ball", "corrected"):
-                e.balls[frame] = px(box)
+                said[e.clip][frame].append(px(box))
             elif verdict == "not_ball":
                 e.forbidden.setdefault(frame, []).append(px(box))
-    for e in out.values():  # a rejected box that is also a confirmed ball is not forbidden
-        for frame, boxes in list(e.forbidden.items()):
-            if frame in e.balls:
-                boxes = [b for b in boxes if dist(centre(b), centre(e.balls[frame])) > FORBID_PX]
-            e.forbidden[frame] = boxes
+    for cid, frames in said.items():  # a "not ball" wins: a confirmed box at a rejected spot is not an anchor
+        for frame, boxes in frames.items():
+            rejected = out[cid].forbidden.get(frame, [])
+            kept = [b for b in boxes if all(dist(centre(b), centre(x)) > FORBID_PX for x in rejected)]
+            if kept:
+                out[cid].balls[frame] = kept[-1]  # the newest
     return {c: e for c, e in sorted(out.items()) if e.balls and trainable(c)}
 
 
@@ -174,12 +177,17 @@ def link(anchor_box, frames: list[int], cands: dict[int, list], shifts: dict[int
 
 def accept(anchor_box, linked: list[tuple[int, list | None]], sam: dict[int, list | None], labels: ClipLabels,
            *, anchor: int, fps: float) -> list[dict]:
-    """Frames of one direction where A and B agree, up to the first disagreement.
+    """Frames of one direction where A and B agree, up to the first disagreement. ``labels`` are what people say
+    *now*, which may be more than when the clip was tracked: the direction also ends at any other human ball or
+    no-ball frame.
 
     ``sam[f]`` is ``[cx, cy, mask area]`` or None (SAM2 says the ball is not visible)."""
     out, last_agree = [], anchor
     area = max(anchor_box[2] * anchor_box[3], 64.0)
+    known = labels.known - {anchor}
     for f, cand in linked:
+        if any(min(anchor, f) <= g <= max(anchor, f) for g in known):
+            break
         if abs(f - last_agree) / fps > MAX_MISS_S + 1e-6:
             break
         b = sam.get(f)

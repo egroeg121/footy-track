@@ -1,12 +1,16 @@
 """Multiply human ball labels by following them through neighbouring frames (T-75, docs/ball-autolabel.md).
 
     python -m footy_track.scripts.ball_propagate plan   --stage data/ball_auto_stage [--sample N] [--shard I/K]
+        [--skip-tracked <raw dir> ...]      # only the anchors those raw results do not hold
     heavy --gpu --with data/ball_auto_stage --out data/ball_auto_raw \\
-        <gpu python> -m footy_track.scripts.ball_propagate track --stage data/ball_auto_stage --out data/ball_auto_raw
-    python -m footy_track.scripts.ball_propagate labels --raw data/ball_auto_raw --out <labels dir>
+        <gpu python> -m footy_track.scripts.ball_propagate track --stage data/ball_auto_stage --out data/ball_auto_raw \
+        --time-limit 3000
+    python -m footy_track.scripts.ball_propagate labels --raw data/ball_auto_raw --out <labels dir> [--allow-partial]
     python -m footy_track.scripts.ball_propagate render --labels <labels dir> --out sheet.jpg [--sample 48]
-    python -m footy_track.scripts.ball_propagate store  --labels <labels dir> --db <feature store>
-    python -m footy_track.scripts.ball_propagate audit  --labels <labels dir> [--n 100]
+    python -m footy_track.scripts.ball_propagate audit  --labels <labels dir> [--n 100 --controls 10]
+    python -m footy_track.scripts.ball_propagate score  --job <job id>
+
+The label files are the only output: automatic labels are never written to the feature store.
 """
 
 from __future__ import annotations
@@ -17,6 +21,7 @@ import json
 import os
 import random
 import shutil
+import socket
 from collections import Counter, defaultdict
 from pathlib import Path
 
@@ -25,6 +30,8 @@ import numpy as np
 
 from footy_track import splits
 from footy_track.ball_mining import propagate as P
+from footy_track.ball_mining import propagate_audit as A
+from footy_track.ball_mining.clips import read_live_verdicts
 from footy_track.ball_mining.traindata import ClipResolver
 from footy_track.clip_id import canonical_clip_id
 
@@ -33,8 +40,8 @@ LABELS_DIR = DATA_ROOT / "ball_auto" / "anchor_prop_v1"
 WEIGHTS = Path("/mnt/storage/models/rtdetr_1920_v11/best.pt")
 CLIP_DIRS = ("ball_train/clips", "eval_clips_kf10", "ballcheck_clips_kf10", "clips", "ballcheck_clips")
 REACH_S = 4.0
-RUN_ID = "ball_auto_prop_v1"
-AUDIT_DATASET = "ball_auto_audit"
+#: Neutral on purpose: the reviewer sees the dataset name and must not learn what is being checked.
+AUDIT_DATASET = "ball_spot_check"
 SAM2_REPO = "facebook/sam2.1-hiera-small"
 
 
@@ -68,6 +75,34 @@ def build_plan(root: Path) -> list[dict]:
     return clips
 
 
+def read_raw(dirs: list[Path]) -> list[dict]:
+    docs = []
+    for d in dirs:
+        for path in sorted(d.glob("*.json.gz")):
+            with gzip.open(path, "rt") as fh:
+                docs.append(json.load(fh))
+    return docs
+
+
+def same_ball(a: list[float], b: list[float]) -> bool:
+    return P.dist(P.centre(a), P.centre(b)) <= P.AGREE_PX
+
+
+def untracked(clips: list[dict], docs: list[dict]) -> list[dict]:
+    """The planned clips cut down to the anchors that no raw result holds (a shard not run or cut off by its time
+    limit, a label added or moved since)."""
+    done = defaultdict(list)
+    for doc in docs:
+        for t in doc["tracks"]:
+            done[doc["clip"], t["anchor"]].append(t["box"])
+    out = []
+    for c in clips:
+        left = [a for a in c["anchors"] if not any(same_ball(a["box"], b) for b in done[c["clip"], a["frame"]])]
+        if left:
+            out.append({**c, "anchors": left})
+    return out
+
+
 def pack(clips: list[dict], max_mb: int) -> list[list[dict]]:
     """Shards whose videos total at most ``max_mb`` (``heavy`` copies at most 1 GB per job), the clips with the most
     frames to gain per byte first."""
@@ -85,6 +120,8 @@ def pack(clips: list[dict], max_mb: int) -> list[list[dict]]:
 
 def cmd_plan(args) -> None:
     clips = build_plan(args.data_root)
+    if args.skip_tracked:
+        clips = untracked(clips, read_raw(args.skip_tracked))
     if args.sample:  # trial: a few anchors, one per clip, spread over matches
         rng = random.Random(args.seed)
         by_match = defaultdict(list)
@@ -136,21 +173,29 @@ def cmd_track(args) -> None:
 
 def cmd_labels(args) -> None:
     labels = P.human_labels(args.data_root)
+    docs = read_raw(args.raw)
+    missing = untracked(build_plan(args.data_root), docs)
+    missing_anchors = sum(len(c["anchors"]) for c in missing)
+    if missing:
+        have = {d["clip"] for d in docs}
+        print(f"MISSING from the raw results: {missing_anchors} anchors in {len(missing)} clips")
+        for c in missing:
+            print(f"  {c['clip']}: {len(c['anchors'])} anchors{'' if c['clip'] in have else ' (no raw file)'}")
+        if not args.allow_partial:
+            raise SystemExit("nothing written: track them (plan --skip-tracked) or pass --allow-partial")
     hits, meta, tracked = defaultdict(list), {}, defaultdict(set)
-    for raw in args.raw:
-        for path in sorted(raw.glob("*.json.gz")):
-            with gzip.open(path, "rt") as fh:
-                doc = json.load(fh)
-            meta[doc["clip"]] = doc
-            lab = labels.get(doc["clip"])
-            if lab is None:  # withdrawn, or no longer a train clip
+    for doc in docs:
+        meta[doc["clip"]] = doc
+        lab = labels.get(doc["clip"])
+        if lab is None:  # withdrawn, or no longer a train clip
+            continue
+        for t in doc["tracks"]:
+            now = lab.balls.get(t["anchor"])
+            if now is None or not same_ball(t["box"], now):  # the person changed their mind since tracking
                 continue
-            for t in doc["tracks"]:
-                if t["anchor"] not in lab.balls:  # the person changed their mind since tracking
-                    continue
-                tracked[doc["clip"]].add(t["anchor"])
-                sam = {int(f): v for f, v in t["sam"].items()}
-                hits[doc["clip"]] += P.accept(t["box"], t["linked"], sam, lab, anchor=t["anchor"], fps=doc["fps"])
+            tracked[doc["clip"]].add(t["anchor"])
+            sam = {int(f): v for f, v in t["sam"].items()}
+            hits[doc["clip"]] += P.accept(t["box"], t["linked"], sam, lab, anchor=t["anchor"], fps=doc["fps"])
     tmp = args.out.with_name(args.out.name + ".tmp")
     shutil.rmtree(tmp, ignore_errors=True)
     tmp.mkdir(parents=True)
@@ -184,12 +229,13 @@ def cmd_labels(args) -> None:
         "near_duplicate_share": round(1 - distinct_n / auto, 3) if auto else None,
         "distinct_per_tracked_anchor": round(distinct_n / covered, 2) if covered else None,
         "distinct_per_human_label": round(distinct_n / total_human, 2) if total_human else None,
+        "missing_anchors": missing_anchors, "missing_clips": [c["clip"] for c in missing],
         "per_match": {m: dict(c) for m, c in sorted(per_match.items())},
     }  # fmt: skip
     (tmp / "summary.json").write_text(json.dumps(summary, indent=1))
     shutil.rmtree(args.out, ignore_errors=True)
     tmp.replace(args.out)
-    print(json.dumps({k: v for k, v in summary.items() if k != "per_match"}, indent=1))
+    print(json.dumps({k: v for k, v in summary.items() if k not in ("per_match", "missing_clips")}, indent=1))
 
 
 def read_labels(d: Path) -> list[dict]:
@@ -252,66 +298,40 @@ def cmd_render(args) -> None:
     cv2.imwrite(str(args.out), sheet, [cv2.IMWRITE_JPEG_QUALITY, 90])
 
 
-def cmd_store(args) -> None:
-    """Write the labels as ``detection`` rows of run :data:`RUN_ID` (source ``ball_auto_prop``, not reviewed, no
-    ``frame_label_state``), so the default training export and the dataset snapshots do not read them."""
-    from footy_track.feature_store.lock import store_lock  # noqa: PLC0415
-    from footy_track.feature_store.schema import DetectionRow, RunRow  # noqa: PLC0415
-    from footy_track.feature_store.store import FeatureStore  # noqa: PLC0415
-
-    rows = read_labels(args.labels)
-    fps = {}
-    res, labels = resolver(args.data_root), P.human_labels(args.data_root)
-    for stem in {r["clip"] for r in rows}:
-        cap = cv2.VideoCapture(str(find_video(res, labels[canonical_clip_id(stem)])))
-        fps[stem] = cap.get(cv2.CAP_PROP_FPS) or 25.0
-        cap.release()
-    with store_lock(args.db, timeout=600):
-        bak = args.db.with_name(args.db.name + ".bak-preballauto")
-        if args.backup and args.db.exists() and not bak.exists():  # keep the copy from before the first write
-            shutil.copy2(args.db, bak)
-            print(f"backup {bak}")
-        with FeatureStore.open(args.db) as store:
-            conn = store._conn  # noqa: SLF001 (replace the run's rows in one transaction)
-            conn.execute("BEGIN")
-            conn.execute("DELETE FROM detection WHERE run_id = ?", [RUN_ID])
-            store.upsert_runs([RunRow(run_id=RUN_ID, stage="detection", source=P.PROVENANCE, model_name=P.METHOD)])
-            store.upsert_detections([
-                DetectionRow(
-                    game_id=r["clip"], frame_index=r["frame_index"], continuous_time_s=r["frame_index"] / fps[r["clip"]],
-                    detection_id=0, source=P.PROVENANCE, run_id=RUN_ID, label=P.LABEL,
-                    confidence=None, bbox_x=max(r["bbox"]["x"], 0.0), bbox_y=max(r["bbox"]["y"], 0.0),
-                    bbox_w=r["bbox"]["w"], bbox_h=r["bbox"]["h"], reviewed=False, dataset_tag=P.PROVENANCE,
-                )
-                for r in rows
-            ])  # fmt: skip
-            conn.execute("COMMIT")
-            n = conn.execute("SELECT count(*) FROM detection WHERE run_id = ?", [RUN_ID]).fetchone()[0]
-    print(f"stored {n} rows in {args.db} (run {RUN_ID})")
+def audit_marks_dir(root: Path) -> Path:
+    return root / f"ball_gt_marks_{AUDIT_DATASET}"
 
 
 def cmd_audit(args) -> None:
-    """A blind Ball Check job on ``--n`` uniformly random automatic labels, in its own dataset whose verdicts are never
-    ingested (they measure the labels; they are not training data)."""
+    """Submit the blind audit job (:mod:`~footy_track.ball_mining.propagate_audit`) in its own dataset, whose verdicts
+    are never ingested (they measure the labels; they are not training data)."""
     from footy_track.ball_mining import traindata  # noqa: PLC0415
     from footy_track.labeller import datasets, jobs_client  # noqa: PLC0415
 
-    rows = read_labels(args.labels)
-    pick = random.Random(args.seed).sample(rows, min(args.n, len(rows)))
-    cdir, mdir = args.data_root / AUDIT_DATASET / "clips", args.data_root / f"ball_gt_marks_{AUDIT_DATASET}"
+    cards = A.build_cards(read_labels(args.labels), P.human_labels(args.data_root), n=args.n, controls=args.controls,
+                          seed=args.seed)  # fmt: skip
+    print(dict(Counter(c["audit_kind"] for c in cards)))
+    cdir, mdir = args.data_root / AUDIT_DATASET / "clips", audit_marks_dir(args.data_root)
     cdir.mkdir(parents=True, exist_ok=True)
     mdir.mkdir(parents=True, exist_ok=True)
-    datasets.register(AUDIT_DATASET, {"label": "Ball auto-label audit (measurement only)", "clips_dir": str(cdir),
-                                      "marks_dir": str(mdir), "ingest": False})  # fmt: skip
-    cards = [{"clip": r["clip"], "match": r["match"], "frame_index": r["frame_index"], "bbox": r["bbox"],
-              "auto_provenance": P.PROVENANCE} for r in pick]  # fmt: skip
+    datasets.register(AUDIT_DATASET, {"label": "Ball spot check", "clips_dir": str(cdir), "marks_dir": str(mdir),
+                                      "ingest": False})  # fmt: skip
     cards, report = traindata.link_cards(cards, cdir, data_root=args.data_root, resolver=resolver(args.data_root))
     print(report)
+    # no branch in the requester, and nothing in the words, that says where the boxes come from
     job = jobs_client.submit(
-        "Ball auto-label audit", "ball_check", cards, dataset=AUDIT_DATASET, key=args.key, prepare=True, device="phone",
-        why=f"Is the box on the match ball? {len(cards)} random automatic labels: your answers measure how often "
-            "propagated labels are right (bar: 95%).")  # fmt: skip
+        "Ball spot check", "ball_check", cards, dataset=AUDIT_DATASET, key=args.key, prepare=True, device="phone",
+        requester={"host": socket.gethostname()},
+        why=f"{len(cards)} cards: is the box on the match ball? If the ball is elsewhere, drag the box onto it; "
+            "answer unsure if you cannot tell.")  # fmt: skip
     print(json.dumps(job, indent=1))
+
+
+def cmd_score(args) -> None:
+    from footy_track.labeller import jobs_client  # noqa: PLC0415
+
+    items = jobs_client.get(args.job)["items"]
+    print(json.dumps(A.score(items, read_live_verdicts(audit_marks_dir(args.data_root))), indent=1))
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -332,6 +352,7 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--count-shards", action="store_true")
     p.add_argument("--max-mb", type=int, default=700)
     p.add_argument("--seed", type=int, default=0)
+    p.add_argument("--skip-tracked", type=Path, nargs="+", help="raw dirs: plan only the anchors they do not hold")
     p = add("track", cmd_track)
     p.add_argument("--stage", type=Path, required=True)
     p.add_argument("--out", type=Path, required=True)
@@ -340,6 +361,7 @@ def main(argv: list[str] | None = None) -> None:
     p = add("labels", cmd_labels)
     p.add_argument("--raw", type=Path, nargs="+", required=True)
     p.add_argument("--out", type=Path, default=LABELS_DIR)
+    p.add_argument("--allow-partial", action="store_true", help="write labels although anchors are missing from --raw")
     p = add("render", cmd_render)
     p.add_argument("--labels", type=Path, default=LABELS_DIR)
     p.add_argument("--out", type=Path, required=True)
@@ -347,15 +369,14 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--anchors", action="store_true")
     p.add_argument("--far", action="store_true")
-    p = add("store", cmd_store)
-    p.add_argument("--labels", type=Path, default=LABELS_DIR)
-    p.add_argument("--db", type=Path, required=True)
-    p.add_argument("--backup", action="store_true")
     p = add("audit", cmd_audit)
     p.add_argument("--labels", type=Path, default=LABELS_DIR)
-    p.add_argument("--n", type=int, default=100)
-    p.add_argument("--seed", type=int, default=1)
-    p.add_argument("--key", default="feat/ball-autolabel/audit-v1")
+    p.add_argument("--n", type=int, default=100, help="cards in the job, controls included")
+    p.add_argument("--controls", type=int, default=10, help="known balls, and as many known non-balls")
+    p.add_argument("--seed", type=int, default=2)
+    p.add_argument("--key", default="t75/spot-check-2")
+    p = add("score", cmd_score)
+    p.add_argument("--job", required=True)
     args = ap.parse_args(argv)
     args.fn(args)
 
