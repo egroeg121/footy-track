@@ -34,6 +34,10 @@ Done for each cycle:
 - [ ] **T-84** (P1, M) Sweeps: model size, resolution and training hyperparameters (in T-81 and T-82), and tracker parameters on cached detections once T-80 lands. Select on train-side data or the dev half, never the confirm half; record every run. Status: open.
 - [ ] **T-85** (P2, S) `tests/ball_mining/test_reconcile.py::test_cli` fails on `main` (seen 2026-12-27 at 219ee91): `ball_reconcile` reports `stuck` items for the fixture, probably because its jobs have fixed creation dates that are now old. Status: open.
 
+## Storage
+
+- [ ] **T-87** (P2, S) Move full-match videos that are already cut into segments to S3. Done when: the download queue skips archived matches, frames can still be cut from them, `/matches` shows them as archived, and the 39 verified videos (151 GiB) are off the disk. Status: in progress (jobs flows in `egroeg121/jobs`, `footy_archive.py`).
+
 ## Ball mining (main goal from 2026-12-26)
 
 Goal: the offline ball track follows the real ball: no jumping, sticking to shoes or impossible paths. Find those failures in inference output, turn them into training data with little hand labelling, and show each round helps on matches we never train on.
