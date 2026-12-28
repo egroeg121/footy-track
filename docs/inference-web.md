@@ -442,7 +442,7 @@ source videos are symlinked into it and are never touched.
   app re-encodes each overlay to H.264 with `ffmpeg`. If `ffmpeg` is missing or
   fails, the original is kept, the results page says so, and you can still
   download it and play it locally.
-- **Speed**: RT-DETR at 1280 px needs a GPU. A full match has many clips and takes
+- **Speed**: RT-DETR at 1920 px needs a GPU. A full match has many clips and takes
   a while; use the quick-run fields for a preview. Cancelling stops at the next
   batch of frames.
 - **Full video size and time**: encoding every plain stretch and every tracked

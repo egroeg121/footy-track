@@ -1,6 +1,6 @@
-"""Run the real online pipeline over the held-out segments the ``pipeline`` model is scored on, and store it.
+"""Run the served pipeline over the held-out segments the ``pipeline`` model is scored on, and store it.
 
-``inference.pipeline.run_inference`` (detector + ``DetectionBallTracker`` + ``LapTracker``, default config) is run
+``inference.pipeline.run_inference`` (detector + ball tracker + ``LapTracker``, default config) is run
 over every frame of every clip that holds an eval-panel item or a track ground-truth item of a ``tracking``
 version. Outputs are kept per detector weights and per pipeline config::
 
@@ -43,13 +43,16 @@ from footy_track.schema import FrameDetections, ObjectDetection
 from footy_track.splits import EVAL_HELDOUT
 
 RUN_FILE = "run.json"
-#: modules (under ``footy_track``) whose code decides what the online pipeline outputs from given detections
+#: modules (under ``footy_track``) whose code decides what the pipeline outputs from given detections
 CODE_FILES = (
     "inference/pipeline.py",
     "scripts/track_detections.py",
     "trackers/lap.py",
     "trackers/base.py",
     "ball_trackers/detection_tracker.py",
+    "ball_trackers/bidirectional.py",
+    "ball_trackers/viterbi.py",
+    "ball_trackers/consensus.py",
     "ball_trackers/factory.py",
 )
 #: config values that never change the outputs of a whole-clip run
@@ -57,7 +60,7 @@ _NOT_HASHED = ("overlay", "batch_size", "start", "max_frames", "stride")
 
 
 def default_config() -> InferenceConfig:
-    """The online pipeline as served: every default of ``run_inference`` (online ball tracker)."""
+    """The pipeline as served: every default of ``run_inference``."""
     return InferenceConfig()
 
 

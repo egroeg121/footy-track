@@ -155,9 +155,9 @@ bidirectional reaches precision 0.97 and recall 0.93 on seen clips) come from
 
 Both are offline (they need the whole clip's candidates), write the same
 `ball_track.jsonl` rows, and are selected with `--ball-tracker`
-(`InferenceConfig.ball_tracker`, default `online`). The `--ball-*` threshold
+(`InferenceConfig.ball_tracker`). The `--ball-*` threshold
 flags configure only the online tracker; the offline ones use the defaults
-below. The web app is unchanged and keeps `online`.
+below. Which one inference runs by default is in [Inference pipeline](inference.md#which-ball-tracker-runs).
 
 ### Bidirectional (`ball_trackers/bidirectional.py`)
 
@@ -269,7 +269,7 @@ What did not work, on the tuning data:
 ### Held-out results
 
 Radius 25 px at native resolution. `coverage` is the share of frames with a position; `detected` counts only
-positions that are detections (the rest are interpolated). `online` is the inference default;
+positions that are detections (the rest are interpolated). `online` was the inference default at the time;
 `online:max_missed=25,despike_s=1.5` is the option picked on the tuning data before this run.
 
 | scope | tracker | min | jump/min | spike/min | foot/min | all/min | coverage | detected | marked | HIT | WRONG | MISS | FALSE | precision | recall | median err px |

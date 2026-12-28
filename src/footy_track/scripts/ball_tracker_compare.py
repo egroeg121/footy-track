@@ -62,14 +62,13 @@ def extract(out: Path, jobs: list[Path], mined: list[Path]) -> None:
     print(f"extracted {done} clips to {out}")
 
 
-def detect(clips: Path, out: Path, weights: Path | None) -> None:
+def detect(clips: Path, out: Path, weights: Path | None, imgsz: int | None = None) -> None:
     """Detect and track every clip of ``clips`` (GPU) and keep the replay data, one folder per match."""
     import tempfile  # noqa: PLC0415
 
     from footy_track.clip_id import canonical_clip_id  # noqa: PLC0415
     from footy_track.detectors.ultralytics import (  # noqa: PLC0415
         CURRENT_BEST_DETECTOR_CHECKPOINT,
-        DEFAULT_IMGSZ,
         UltralyticsObjectDetector,
     )
     from footy_track.inference.pipeline import (  # noqa: PLC0415
@@ -85,7 +84,7 @@ def detect(clips: Path, out: Path, weights: Path | None) -> None:
     detector = UltralyticsObjectDetector(
         model_uri=str(weights),
         min_confidence=config.detect_conf,
-        imgsz=DEFAULT_IMGSZ,
+        imgsz=imgsz or config.imgsz,
         use_model_names=True,
         device=device,
     )
@@ -239,6 +238,7 @@ def main(argv: list[str] | None = None) -> int:
     d.add_argument("--clips", type=Path, required=True)
     d.add_argument("--out", type=Path, required=True)
     d.add_argument("--weights", type=Path)
+    d.add_argument("--imgsz", type=int, help="default: what inference uses")
     c = sub.add_parser("check-frames")
     c.add_argument("--gt", type=Path, action="append", required=True)
     c.add_argument("--marked-clips", type=Path, required=True)
@@ -255,7 +255,7 @@ def main(argv: list[str] | None = None) -> int:
         extract(args.out, args.job, args.mined)
         return 0
     if args.cmd == "detect":
-        detect(args.clips, args.out, args.weights)
+        detect(args.clips, args.out, args.weights, args.imgsz)
         return 0
     if args.cmd == "check-frames":
         ok = check_frames(

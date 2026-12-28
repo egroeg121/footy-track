@@ -1,9 +1,9 @@
 """Choose a detection-based ball tracker by name.
 
-``online`` is the streaming ``DetectionBallTracker`` (the default everywhere);
-``bidirectional``, ``viterbi`` and ``consensus`` (their vote) are offline: they
-buffer the clip's candidates and decide in ``points()``, so they cannot be used
-for live output.
+``online`` is the streaming ``DetectionBallTracker``, the only one fit for live
+output. ``bidirectional``, ``viterbi`` and ``consensus`` (the vote of all three,
+what file inference uses) are offline: they buffer the clip's candidates and
+decide in ``points()``.
 """
 
 from __future__ import annotations

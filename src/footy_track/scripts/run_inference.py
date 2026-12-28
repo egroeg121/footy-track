@@ -19,6 +19,8 @@ Ball defaults come from the Ball Check precision bands (0.04 at conf 0.1-0.2,
 0.42 at 0.5-0.6, 0.79 at 0.6-0.7, 0.96 at 0.7-0.8, 1.0 at 0.8-0.9): a track may
 only START on a candidate that is usually right (--ball-start-conf 0.6), and a
 candidate of --ball-jump-conf 0.8 or more is believed even outside the gate.
+These thresholds configure --ball-tracker online only; the default, consensus, has
+its own, and giving a --ball-* threshold with it is an error.
 """
 
 from __future__ import annotations
@@ -33,7 +35,6 @@ from pathlib import Path
 from footy_track.ball_trackers.factory import TRACKER_KINDS
 from footy_track.detectors.ultralytics import (
     CURRENT_BEST_DETECTOR_CHECKPOINT,
-    DEFAULT_IMGSZ,
     UltralyticsObjectDetector,
 )
 from footy_track.identity.match_kits import MatchKitModel
@@ -71,7 +72,7 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0915
         help="detector checkpoint (not in git)",
     )
     ap.add_argument("--device", default=None, help="default: cuda, then mps, then cpu")
-    ap.add_argument("--imgsz", type=int, default=DEFAULT_IMGSZ)
+    ap.add_argument("--imgsz", type=int, default=d.imgsz)
     ap.add_argument("--detect-conf", type=float, default=d.detect_conf)
     ap.add_argument("--batch-size", type=int, default=d.batch_size)
     ap.add_argument("--start", type=int, default=d.start, help="first frame index")
@@ -131,7 +132,7 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0915
         "--ball-tracker",
         choices=TRACKER_KINDS,
         default=d.ball_tracker,
-        help="online (streaming, default) or an offline tracker that sees the whole clip",
+        help="consensus (default), bidirectional and viterbi see the whole clip; online is the streaming one",
     )
     args = ap.parse_args(argv)
 
@@ -139,6 +140,11 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0915
         ap.error(f"weights not found: {args.weights} (pass --weights)")
     if args.stride < 1:
         ap.error("--stride must be >= 1")
+    online_only = (
+        "ball_start_conf", "ball_jump_conf", "ball_base_radius_px", "ball_growth_px", "ball_max_missed"
+    )  # fmt: skip
+    if args.ball_tracker != "online" and any(getattr(args, k) != getattr(d, k) for k in online_only):
+        ap.error("the --ball-* thresholds configure --ball-tracker online only")
     if args.kit_model and not args.person_only:
         ap.error("--kit-model needs --person-only")
     if len({v.stem for v in args.video}) != len(args.video):

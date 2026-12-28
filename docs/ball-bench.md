@@ -107,3 +107,22 @@ Winner, `ball_bench score --tracker consensus` (runs `prod1280-consensus`):
 - Most of what is left is the detector: on dev, for `online` and `viterbi`, a third or more of the wrong positions are frames where no candidate is
   within 10 px, and the tracker ceiling is recall .867.
 
+### T-86: 1920 + consensus on whole stretches (2026-12-28)
+
+What the metric does not show. One whole broadcast segment from each of three held-out matches (Arsenal v Forest,
+Brentford v Chelsea, Forest v Leeds; 10,312 frames), old setting (1280, `online`) against new (1920, `consensus`),
+with `ball_tracker_compare` (flags are camera-compensated, per minute; no marks, so nothing here is accuracy).
+
+| setting | coverage | jumps/min | spikes/min | foot/min |
+|---|---|---|---|---|
+| 1280 online | .979 | 6.4 | 2.1 | 1.0 |
+| 1280 consensus | .921 | 5.1 | 2.8 | 0.8 |
+| 1920 online | .965 | 6.2 | 4.1 | 0.8 |
+| 1920 consensus | .915 | 5.7 | 4.9 | 0.8 |
+
+Crops of frames where old and new differ, looked at by eye (20 per sheet, so rough):
+
+- Brentford (759 frames more than 60 px apart): the new position is on the ball in most; the old one is mostly on a
+  yellow sock. The extra spikes there are largely a track that now follows the ball and briefly leaves for a boot.
+- Forest v Leeds has the largest coverage drop (.966 to .837, 667 frames lost, 82 gained). Most lost positions were
+  false (crowd, hoardings, boots, empty grass), but about a third had a real ball at the old position.

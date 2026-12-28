@@ -295,8 +295,8 @@ python -m footy_track.datasets.panel_players_eval --version N --dets <FOOTY_DATA
 ### Online pipeline (`pipeline` model, tracking)
 
 The other tracking models score parts (detector boxes, a tracker replayed over a cache). `pipeline` is the served system:
-`inference/pipeline.py::run_inference`, default config (online `DetectionBallTracker`, `LapTracker` on players / referees;
-the offline ball trackers are not online and are not scored here).
+`inference/pipeline.py::run_inference`, default config (since T-86: detector at 1920 px and the `consensus` ball tracker;
+`LapTracker` on players / referees). The nightly detector and ball-tracker rows still use a 1280 px pass (T-87).
 
 * **Run.** `datasets/pipeline_run.py` runs it over every frame of every held-out clip holding a panel or track item, into
   `<out>/<weights sha12>/<config hash8>/<clip>/`. The hash covers the `InferenceConfig` values that shape output and the

@@ -13,15 +13,15 @@ python -m footy_track.scripts.run_inference \
 The checkpoint is not in git. `--weights` defaults to
 `CURRENT_BEST_DETECTOR_CHECKPOINT`. Quick runs: `--start N`, `--max-frames N`,
 `--stride N` (every Nth frame). The device is picked as cuda, then mps, then cpu;
-override with `--device`. Expect CPU to be very slow: RT-DETR-L at 1280 px is a
+override with `--device`. Expect CPU to be very slow: RT-DETR-L at 1920 px is a
 GPU job.
 
 ```mermaid
 flowchart LR
-    V[video] --> D["RT-DETR @1280<br/>conf 0.1 or more"]
+    V[video] --> D["RT-DETR @1920<br/>conf 0.1 or more"]
     D --> L[detections.jsonl]
     L --> P["LapTracker<br/>players, referees"]
-    D --> B["DetectionBallTracker<br/>ball"]
+    D --> B["consensus tracker<br/>ball"]
     P --> T[tracklets.jsonl]
     B --> BT[ball_track.jsonl]
 ```
@@ -168,7 +168,7 @@ The ball detector's precision depends heavily on confidence (Ball Check verdicts
 | precision | 0.04 | 0.29 | 0.23 | 0.36 | 0.42 | 0.79 | 0.96 | 1.00 |
 
 The sampler oversampled near the decision boundary, so read these as per-band, not
-global, precision. The ball tracker uses that as follows
+global, precision. The `online` ball tracker uses that as follows
 (`ball_trackers/detection_tracker.py`):
 
 - `--ball-start-conf 0.6`: a track starts only on a candidate that is usually
@@ -185,22 +185,32 @@ These numbers are starting points chosen from the bands above, not tuned against
 ground truth. [Ball tracking evaluation](ball-tracking-eval.md) now scores this
 tracker against human ball marks.
 
-Three offline ball trackers are available as options with `--ball-tracker`
-(`online` is the default and what the web app uses):
+### Which ball tracker runs
 
-- `bidirectional`: runs the online tracker forwards and backwards in time and
-  keeps the better supported answer per frame. It fixes tracks that start on a
-  confident false positive.
-- `viterbi`: picks the best single path through all of the clip's candidates.
-  It is the most precise and gives up the most recall.
-- `consensus`: the vote of `online`, `bidirectional` and `viterbi`; a frame
-  keeps a ball only when two of them agree. The highest F1 at 10 px on the panel
-  ([Ball benchmark](ball-bench.md), T-83): more precise than `online`, with more
-  frames left empty.
+`--ball-tracker` defaults to `consensus`, for the CLI and for web and match jobs, with the detector at `--imgsz 1920`
+(T-86). On the panel that pair scores F1@10 .809 dev / .891 confirm against .755 / .829 for the previous 1280 +
+`online`, paired intervals excluding 0 ([Ball benchmark](ball-bench.md)).
 
-All need the whole clip, so they work for files but not for live output, they
-use their own tuned defaults (the `--ball-*` flags above configure only
-`online`), and they write the same `ball_track.jsonl`.
+- `consensus`: the vote of `online`, `bidirectional` and `viterbi`; a frame keeps a ball only when two of them agree.
+- `bidirectional`: the online tracker run forwards and backwards in time, keeping the better supported answer per
+  frame. It fixes tracks that start on a confident false positive.
+- `viterbi`: the best single path through all of the clip's candidates. The most precise; gives up the most recall.
+- `online`: the streaming tracker described above, and the only one fit for live output. `--ball-*` thresholds
+  configure it alone; giving one with another tracker is an error.
+
+The first three need the whole clip and use their own tuned defaults. All four write the same `ball_track.jsonl`.
+Nothing in this repo produces live output today: the web app processes uploaded or pre-cut files.
+
+### Speed and GPU memory
+
+Measured on the RTX 2070 (8 GB) on 2026-12-28 while the web server held 2.5 GB: three broadcast segments (2003 to
+4556 frames, 1080p and 720p), `run_inference` without calibration or overlay.
+
+| `--imgsz` | tracker | `--batch-size` | frames/s | process GPU memory (peak) |
+|---|---|---|---|---|
+| 1280 | online | 8 | 20.6 to 22.1 | 1.9 GB |
+| 1920 | consensus | 8 | 9.2 to 9.5 | 4.7 GB |
+| 1920 | consensus | 4 (default) | same as 8 (320 frames) | 2.5 GB |
 
 ## Known limits
 

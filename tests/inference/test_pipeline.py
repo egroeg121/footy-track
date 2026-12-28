@@ -10,6 +10,7 @@ import numpy as np
 import pytest
 
 from footy_track.inference.fake_detector import GAP, STRAY_FRAME, FakeDetector
+from footy_track.inference.jobs import make_real_detector_factory
 from footy_track.inference.pipeline import (
     InferenceConfig,
     apply_kit_roles,
@@ -212,3 +213,24 @@ def test_person_only_roles_survive_the_two_stages(video, tmp_path):
     again = finish_video(load_detected(video, out), calibrate=False)
     assert again["kit_roles"] == first["kit_roles"]
     assert {r["tags"][0] for r in _read(out / "tracklets.jsonl")} == {"player"}
+
+
+def test_file_inference_defaults_to_the_offline_vote_at_1920(video, tmp_path, monkeypatch):
+    """What a match job and the CLI run unless told otherwise (T-86); ``online`` stays available for live output."""
+    summary = run_inference(video, tmp_path / "out", FakeDetector())
+    assert (summary["config"]["imgsz"], summary["config"]["ball_tracker"]) == (1920, "consensus")
+
+    built = {}
+    monkeypatch.setattr(
+        "footy_track.detectors.ultralytics.UltralyticsObjectDetector", lambda **kw: built.update(kw)
+    )
+    make_real_detector_factory(tmp_path / "best.pt", device="cpu")()
+    assert built["imgsz"] == 1920  # the job's detector, not only what its summary claims
+
+
+def test_cli_refuses_online_thresholds_it_would_ignore(tmp_path, capsys):
+    (tmp_path / "w.pt").write_bytes(b"")
+    args = ["--video", "x.mp4", "--out", "o", "--weights", str(tmp_path / "w.pt"), "--ball-start-conf", "0.4"]
+    with pytest.raises(SystemExit):
+        run_inference_cli(args)
+    assert "--ball-tracker online only" in capsys.readouterr().err
