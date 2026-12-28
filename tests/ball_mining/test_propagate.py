@@ -84,7 +84,10 @@ def test_merge_drops_frames_where_two_anchors_disagree_and_human_frames():
 
 
 def test_distinct_frames_do_not_count_near_duplicates():
-    assert P.distinct_frames(list(range(1, 21)), {0}, 25.0) == {5, 10, 15, 20}
+    moving = {f: _box(100 + 10 * f, 500) for f in range(1, 21)}
+    assert P.distinct_frames(moving, {0: _box(100, 500)}, 25.0) == {5, 10, 15, 20}
+    resting = {f: _box(100, 500) for f in range(1, 61)}
+    assert P.distinct_frames(resting, {0: _box(100, 500)}, 25.0) == {25, 50}
 
 
 def test_labels_end_to_end_are_tagged_auto_and_only_from_trainable_clips(tmp_path, monkeypatch):

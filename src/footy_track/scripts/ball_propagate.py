@@ -68,6 +68,21 @@ def build_plan(root: Path) -> list[dict]:
     return clips
 
 
+def pack(clips: list[dict], max_mb: int) -> list[list[dict]]:
+    """Shards whose videos total at most ``max_mb`` (``heavy`` copies at most 1 GB per job), the clips with the most
+    frames to gain per byte first."""
+    size = {c["clip"]: os.path.getsize(c["source"]) / 1e6 for c in clips}
+    gain = lambda c: sum(len(a["fwd"]) + len(a["bwd"]) for a in c["anchors"]) / size[c["clip"]]  # noqa: E731
+    shards, used = [[]], 0.0
+    for c in sorted(clips, key=lambda c: (-gain(c), c["clip"])):
+        if shards[-1] and used + size[c["clip"]] > max_mb:
+            shards.append([])
+            used = 0.0
+        shards[-1].append(c)
+        used += size[c["clip"]]
+    return shards
+
+
 def cmd_plan(args) -> None:
     clips = build_plan(args.data_root)
     if args.sample:  # trial: a few anchors, one per clip, spread over matches
@@ -86,7 +101,13 @@ def cmd_plan(args) -> None:
         clips = picked
     if args.shard:
         i, k = (int(x) for x in args.shard.split("/"))
-        clips = clips[i::k]
+        shards = pack(clips, args.max_mb)
+        if len(shards) != k:
+            raise SystemExit(f"--shard {i}/{k}: these clips make {len(shards)} shards of {args.max_mb} MB")
+        clips = shards[i]
+    elif args.count_shards:
+        print(len(pack(clips, args.max_mb)))
+        return
     videos = args.stage / "videos"
     shutil.rmtree(args.stage, ignore_errors=True)
     videos.mkdir(parents=True)
@@ -139,7 +160,7 @@ def cmd_labels(args) -> None:
             continue
         fps = doc["fps"]
         kept = P.merge(hits[cid], lab)
-        distinct = P.distinct_frames([h["frame"] for h in kept], set(lab.balls), fps)
+        distinct = P.distinct_frames({h["frame"]: h["box"] for h in kept}, lab.balls, fps)
         anchors = {t["anchor"] for t in doc["tracks"] if t["anchor"] in lab.balls}
         per_match[doc["match"]].update(human=len(anchors), auto=len(kept), distinct=len(distinct))
         rows = []
@@ -307,7 +328,9 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--stage", type=Path, required=True)
     p.add_argument("--weights", type=Path, default=WEIGHTS)
     p.add_argument("--sample", type=int, default=0)
-    p.add_argument("--shard", default="")
+    p.add_argument("--shard", default="", help="I/K: the I-th of K shards of --max-mb videos")
+    p.add_argument("--count-shards", action="store_true")
+    p.add_argument("--max-mb", type=int, default=700)
     p.add_argument("--seed", type=int, default=0)
     p = add("track", cmd_track)
     p.add_argument("--stage", type=Path, required=True)

@@ -12,8 +12,9 @@ into the frames around it.
 3. A frame is kept only where both agree. A direction stops at the first disagreement, a camera cut, a human
    "no ball" frame, the next human label or a human-rejected position. Where two anchors disagree the frame is dropped.
 
-The label box is the detector's. `distinct` marks frames at least 0.2 s from every other counted or human-labelled
-frame; the rest are near-duplicates and should not be counted as new information.
+The label box is the detector's. `distinct` marks frames that add a picture: at least 0.2 s from every other counted
+or human-labelled frame, and either at least 1 s away or with the ball 16 px or more elsewhere on screen. The rest are
+near-duplicates and should not be counted as new information.
 
 ## Commands
 

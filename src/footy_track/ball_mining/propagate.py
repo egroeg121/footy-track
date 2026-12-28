@@ -44,6 +44,8 @@ DISAGREE_PX = 25.0  # both present and further apart than this: stop
 MAX_AREA_RATIO = 4.0  # SAM2 mask this much larger than the anchor box has bled into something else
 FORBID_PX = 15.0  # an accepted ball this close to a human "not ball" box is wrong
 DISTINCT_S = 0.2  # frames closer than this to another counted frame are near-duplicates
+STILL_S = 1.0  # within this, a ball that has also not moved on screen is the same picture
+MOVED_PX = 16.0
 
 
 @dataclass
@@ -213,11 +215,18 @@ def merge(hits: list[dict], labels: ClipLabels) -> list[dict]:
     return out
 
 
-def distinct_frames(auto: list[int], human: set[int], fps: float) -> set[int]:
-    """The automatic frames that are at least :data:`DISTINCT_S` from every human label and every other counted one."""
-    gap = DISTINCT_S * fps - 1e-6
-    kept: list[int] = []
+def distinct_frames(auto: dict[int, list], human: dict[int, list], fps: float) -> set[int]:
+    """The automatic frames (``{frame: box}``) that add a picture: compared with every human label and every frame
+    already counted, at least :data:`DISTINCT_S` away, and either at least :data:`STILL_S` away or with the ball
+    :data:`MOVED_PX` or more elsewhere on screen (a resting ball under a still camera counts once a second)."""
+    counted = dict(human)
+    kept: set[int] = set()
     for f in sorted(auto):
-        if all(abs(f - h) >= gap for h in human) and (not kept or f - kept[-1] >= gap):
-            kept.append(f)
-    return set(kept)
+        c = centre(auto[f])
+        if any(abs(f - g) / fps < DISTINCT_S - 1e-6
+               or (abs(f - g) / fps < STILL_S - 1e-6 and dist(c, centre(box)) < MOVED_PX)
+               for g, box in counted.items()):  # fmt: skip
+            continue
+        counted[f] = auto[f]
+        kept.add(f)
+    return kept
