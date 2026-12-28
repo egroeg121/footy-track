@@ -1,5 +1,7 @@
 """The verifier's pieces on a synthetic panning shot with a parked and a moving ball."""
 
+from dataclasses import replace
+
 import numpy as np
 
 from footy_track.ball_eval.detection_replay import (
@@ -11,6 +13,7 @@ from footy_track.ball_trackers.detection_tracker import BallCandidate
 from footy_track.ball_trackers.viterbi import ViterbiBallTracker
 from footy_track.ball_verifier.data import candidate_label, ranges
 from footy_track.ball_verifier.features import NAMES, clip_features
+from footy_track.ball_verifier.union import union
 from footy_track.ball_verifier.video import camera_steps, move, stack, transform
 
 W, H = 960, 540
@@ -71,3 +74,18 @@ def test_viterbi_follows_p_ball_over_detector_confidence(tmp_path):
     )
     write_cache(tmp_path / "c.jsonl", cache)
     assert read_cache(tmp_path / "c.jsonl").frames == cache.frames
+
+
+def test_union_averages_agreeing_boxes_and_halves_lone_ones():
+    meta = {"weights_sha8": "x"}
+    near = BallCandidate(0.5, 0.5, 0.01, 0.01, 0.4)
+    a = CandidateCache("c", (1000, 1000), [(0, [near])], meta)
+    b = CandidateCache(
+        "c",
+        (1000, 1000),
+        [(0, [replace(near, x=0.505, confidence=0.8), replace(near, x=0.9)])],
+        meta,
+    )
+    cands = union(a, b).frames[0][1]
+    assert [round(c.confidence, 2) for c in cands] == [0.6, 0.2]
+    assert cands[0].x == 0.505

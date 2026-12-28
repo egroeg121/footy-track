@@ -142,6 +142,19 @@ def cmd_score(a) -> None:
         print(f"[{n}/{len(paths)}] {path.stem} {len(table)}", flush=True)
 
 
+def cmd_union(a: argparse.Namespace) -> None:
+    from footy_track.ball_eval.detection_replay import (  # noqa: PLC0415
+        read_cache,
+        write_cache,
+    )
+    from footy_track.ball_verifier.union import union  # noqa: PLC0415
+
+    for path in sorted(a.first.glob("*.jsonl")):
+        other = a.second / path.name
+        if other.exists():
+            write_cache(a.out / path.name, union(read_cache(path), read_cache(other)))
+
+
 def cmd_panel(a) -> None:
     from footy_track.ball_verifier.panel import run  # noqa: PLC0415
 
@@ -225,6 +238,9 @@ def main(argv: list[str] | None = None) -> None:  # noqa: PLR0915
     p.add_argument(
         "--only", nargs="+", help="clip name prefixes (e.g. the dev-half matches)"
     )
+    p = add("union", cmd_union)
+    for flag in ("--first", "--second", "--out"):
+        p.add_argument(flag, type=Path, required=True)
     p = add("panel", cmd_panel)
     p.add_argument("--scored", type=Path, required=True, help="what 'score' wrote")
     p.add_argument("--model", type=Path, required=True)
