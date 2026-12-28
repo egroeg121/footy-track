@@ -67,3 +67,25 @@ What this showed:
   (`apply.corrected`), flat for w from 0.3 to 0.8 under consensus.
 - The gain on TRAIN-side data is small (about one F1 point over consensus); most of it is fewer
   wrong picks on the many-match frames.
+
+## Panel, dev half (`ball-eval-v1`, held-out matches)
+
+2026-12-28, model v1 (trained on 1280 candidates of TRAIN clips), F1 at 10 px, difference paired
+against the same detector's `consensus`. "Default" and "tuned" are the Viterbi weights; tuned means
+tuned on TRAIN data. The weight-0 control gives the baseline back (1920: .809, difference .000).
+
+| run | F1@10 | diff (95% CI) | recall | precision | false-ball |
+|---|---|---|---|---|---|
+| 1920 consensus (baseline) | .809 | | .774 | .847 | .480 |
+| 1920 consensus, conf + 0.5 CNN | .813 | +.004 (-.007, +.015) | .766 | .866 | .352 |
+| 1920 viterbi, conf + 0.3 CNN, default | **.836** | **+.027 (+.002, +.051)** | .784 | .895 | .294 |
+| 1920 viterbi, conf + 0.3 CNN, tuned | .834 | +.025 (-.000, +.051) | .787 | .887 | .309 |
+| 1920 viterbi, confidence, its own tuned weights | .816 | +.007 (-.014, +.028) | .789 | .845 | .547 |
+| 1920 viterbi, confidence, the verifier's weights | .808 | -.001 (-.023, +.019) | .787 | .831 | .593 |
+| 1280 consensus (baseline) | .798 | | | | .459 |
+| 1280 consensus, conf + 0.5 CNN | .823 | +.026 (+.009, +.043) | .768 | .887 | .280 |
+| 1280 viterbi, conf + 0.3 CNN, tuned | .828 | +.031 (-.000, +.066) | .783 | .879 | .422 |
+
+The gain is the verifier's, not the weight tuning's: confidence gains nothing from either set of
+tuned weights. At 1920 the recall ceiling of the candidates is .836 at 10 px, so what is left is
+mostly the detector's.
