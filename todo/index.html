@@ -942,6 +942,15 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#storage" class="md-nav__link">
+    <span class="md-ellipsis">
+      Storage
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#ball-mining-main-goal-from-2026-12-26" class="md-nav__link">
     <span class="md-ellipsis">
       Ball mining (main goal from 2026-12-26)
@@ -1048,6 +1057,15 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#storage" class="md-nav__link">
+    <span class="md-ellipsis">
+      Storage
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#ball-mining-main-goal-from-2026-12-26" class="md-nav__link">
     <span class="md-ellipsis">
       Ball mining (main goal from 2026-12-26)
@@ -1144,6 +1162,10 @@
 <li>[ ] <strong>T-83</strong> (P1, M) Offline tracker: camera-motion compensation, velocity, candidate features in the path score. Depends on T-80. Status: merged as an option; <code>consensus</code> (vote of the three trackers) scores F1@10 .798 dev / .835 confirm against .755 / .829 for <code>online</code>; camera motion, velocity and candidate features did not earn their place (<code>docs/ball-bench.md</code>). Default unchanged. Open: score on whole matches with <code>ball_tracker_compare</code> (flags, coverage) before making it the default; the vote jumps more than <code>online</code> (10.6 against 7.1 a minute on dev windows); a candidate scorer learned on train-split caches instead of hand-set terms.</li>
 <li>[ ] <strong>T-84</strong> (P1, M) Sweeps: model size, resolution and training hyperparameters (in T-81 and T-82), and tracker parameters on cached detections once T-80 lands. Select on train-side data or the dev half, never the confirm half; record every run. Status: open.</li>
 <li>[ ] <strong>T-85</strong> (P2, S) <code>tests/ball_mining/test_reconcile.py::test_cli</code> fails on <code>main</code> (seen 2026-12-27 at 219ee91): <code>ball_reconcile</code> reports <code>stuck</code> items for the fixture, probably because its jobs have fixed creation dates that are now old. Status: open.</li>
+</ul>
+<h2 id="storage">Storage<a class="headerlink" href="#storage" title="Permanent link">&para;</a></h2>
+<ul>
+<li>[ ] <strong>T-87</strong> (P2, S) Move full-match videos that are already cut into segments to S3. Done when: the download queue skips archived matches, frames can still be cut from them, <code>/matches</code> shows them as archived, and the 39 verified videos (151 GiB) are off the disk. Status: in progress (jobs flows in <code>egroeg121/jobs</code>, <code>footy_archive.py</code>).</li>
 </ul>
 <h2 id="ball-mining-main-goal-from-2026-12-26">Ball mining (main goal from 2026-12-26)<a class="headerlink" href="#ball-mining-main-goal-from-2026-12-26" title="Permanent link">&para;</a></h2>
 <p>Goal: the offline ball track follows the real ball: no jumping, sticking to shoes or impossible paths. Find those failures in inference output, turn them into training data with little hand labelling, and show each round helps on matches we never train on.</p>
