@@ -1,4 +1,4 @@
-# Multi-frame ball verifier (T-72)
+# Multi-frame ball verifier (T-82)
 
 Goal: pick the ball among the detector's candidates by looking at pixels across neighbouring
 frames, so the offline path stops choosing boots, spare balls, heads and line marks.
