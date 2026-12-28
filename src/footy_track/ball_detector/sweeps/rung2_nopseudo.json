@@ -3,8 +3,8 @@
   "name": "r2_yolo11s_nopseudo",
   "model": "yolo11s.pt",
   "args": {
-   "epochs": 40,
-   "patience": 10,
+   "epochs": 70,
+   "patience": 20,
    "batch": 8
   }
  }
