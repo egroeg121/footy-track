@@ -55,7 +55,8 @@ def main() -> int:
                     clip,
                     tmp,
                     detector,
-                    InferenceConfig(batch_size=batch, imgsz=1280, detect_conf=0.1),
+                    # pinned to what its finished clips were made with: a re-run skips those, and one tree must not mix settings
+                    InferenceConfig(batch_size=batch, imgsz=1280, detect_conf=0.1, ball_tracker="online"),
                     checkpoint=str(args.weights),
                     device="cuda",
                 )

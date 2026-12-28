@@ -216,7 +216,7 @@ def test_person_only_roles_survive_the_two_stages(video, tmp_path):
 
 
 def test_file_inference_defaults_to_the_offline_vote_at_1920(video, tmp_path, monkeypatch):
-    """What a match job and the CLI run unless told otherwise (T-86); ``online`` stays available for live output."""
+    """What a match job and the CLI run unless told otherwise (T-90); ``online`` stays available for live output."""
     summary = run_inference(video, tmp_path / "out", FakeDetector())
     assert (summary["config"]["imgsz"], summary["config"]["ball_tracker"]) == (1920, "consensus")
 

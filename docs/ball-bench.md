@@ -107,7 +107,14 @@ Winner, `ball_bench score --tracker consensus` (runs `prod1280-consensus`):
 - Most of what is left is the detector: on dev, for `online` and `viterbi`, a third or more of the wrong positions are frames where no candidate is
   within 10 px, and the tracker ceiling is recall .867.
 
-### T-86: 1920 + consensus on whole stretches (2026-12-28)
+### T-90: 1920 + consensus on the panel (2026-12-28)
+
+F1@10 dev / confirm: 1280 `online` .755 / .829; 1920 `online` .738 / .898; 1920 `viterbi` .812 / .874; 1920
+`consensus` .809 / .891. On confirm the gain is the resolution; on dev it needs the offline tracker too.
+Players and referees on the detector's Roboflow valid and test splits (not shown to be unseen matches): recall,
+precision and AP50 are no worse at 1920 than at 1280 (player recall .93 to .98).
+
+### T-90: 1920 + consensus on whole stretches (2026-12-28)
 
 What the metric does not show. One whole broadcast segment from each of three held-out matches (Arsenal v Forest,
 Brentford v Chelsea, Forest v Leeds; 10,312 frames), old setting (1280, `online`) against new (1920, `consensus`),

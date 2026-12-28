@@ -100,9 +100,9 @@ class InferenceConfig:
     start: int = 0
     max_frames: int | None = None
     stride: int = 1
-    #: 4 at 1920 px: as fast as 8 on the RTX 2070 and half the GPU memory, which the web server shares (T-86)
+    #: 4 at 1920 px: as fast as 8 on the RTX 2070 and half the GPU memory, which the web server shares (T-90)
     batch_size: int = 4
-    #: detector input size for file / job inference (docs/ball-bench.md, T-86); the weights were trained at 1920
+    #: detector input size for file / job inference (docs/ball-bench.md, T-90); the weights were trained at 1920
     imgsz: int = 1920
     detect_conf: float = 0.1  # keep everything; the trackers decide what to trust
     # players / referees: scripts.track_detections measured defaults

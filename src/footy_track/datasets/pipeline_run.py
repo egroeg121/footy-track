@@ -14,7 +14,8 @@ the code of the modules in :data:`CODE_FILES`, so a tracker or threshold change 
 
 Detector outputs. With ``--dets`` (the ``dets/`` of :mod:`footy_track.datasets.detector_run` for the same weights)
 ``run_inference`` is fed the stored detections instead of running the model again: the detector pass is identical
-(same size, floor, NMS), so a pipeline change needs no GPU. Without usable stored detections the weights are run.
+(same size, floor, NMS), so a pipeline change needs no GPU. Without usable stored detections the weights are run; the
+nightly pass is at 1280 px and the pipeline at 1920, so its ``dets/`` are not usable today (docs/todo.md T-91).
 
     python -m footy_track.datasets.pipeline_run plan --version N
     python -m footy_track.datasets.pipeline_run run --version N --weights best.pt --out DIR [--dets DIR] [--videos DIR]

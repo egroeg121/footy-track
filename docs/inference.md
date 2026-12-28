@@ -188,7 +188,7 @@ tracker against human ball marks.
 ### Which ball tracker runs
 
 `--ball-tracker` defaults to `consensus`, for the CLI and for web and match jobs, with the detector at `--imgsz 1920`
-(T-86). On the panel that pair scores F1@10 .809 dev / .891 confirm against .755 / .829 for the previous 1280 +
+(T-90). On the panel that pair scores F1@10 .809 dev / .891 confirm against .755 / .829 for the previous 1280 +
 `online`, paired intervals excluding 0 ([Ball benchmark](ball-bench.md)).
 
 - `consensus`: the vote of `online`, `bidirectional` and `viterbi`; a frame keeps a ball only when two of them agree.
