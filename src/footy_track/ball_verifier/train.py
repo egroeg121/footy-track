@@ -282,7 +282,11 @@ def run(
         folders.append((extra, sorted(p.stem for p in (extra / "crops").glob("*.npz"))))
     store = work / "train_x.npy"
     x, y, where, names = load_crops(folders, store, cfg)
-    n_labelled = int(np.isin(names, list(clips)).sum())
+    # the first folder's rows are the human labels; a clip can be mined for auto-labels too
+    n_labelled = 0
+    for clip in clips:
+        with np.load(work / "crops" / f"{clip}.npz") as z:
+            n_labelled += len(z["y"])
     pseudo = [match_group(c) for c in names[n_labelled:]]
     names, where = names[:n_labelled], where[:n_labelled]
     fold_of = folds(manifest, {c: int((names == c).sum()) for c in clips})
