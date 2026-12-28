@@ -37,13 +37,19 @@ def run(
 ) -> dict:
     import joblib  # noqa: PLC0415
 
-    fusion = None if variant == "cnn" else joblib.load(model_dir / "fusion.joblib")
+    weight = fusion = None
+    if variant.startswith("conf+"):
+        weight = float(variant[5:])
+    elif variant == "tuned":
+        weight = json.loads((model_dir / "tracker.json").read_text())["weight"]
+    if weight is None and variant != "cnn":
+        fusion = joblib.load(model_dir / "fusion.joblib")
     panels = [p for p in bench.load_panels() if bench.half_of(p["match"]) == half]
     human = bench.load_human(panels)
     caches = bench.load_caches(scored, panels)
     for clip, cache in caches.items():
         with np.load(scored / f"{clip}.npz") as z:
-            caches[clip] = with_probabilities(cache, z["table"], fusion)
+            caches[clip] = with_probabilities(cache, z["table"], fusion, weight)
     out = ball_bench.bench_dir()
     runs = ball_bench.read_runs(out / "runs.jsonl")
     base = PS.load_predictions(Path(runs[baseline]["predictions"]))

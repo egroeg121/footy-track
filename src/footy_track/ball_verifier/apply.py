@@ -13,6 +13,7 @@ import numpy as np
 import torch
 
 from footy_track.ball_eval.detection_replay import CandidateCache
+from footy_track.ball_trackers.viterbi import confidence_logodds
 from footy_track.ball_verifier.features import NAMES, clip_features
 from footy_track.ball_verifier.model import Config, Net
 from footy_track.ball_verifier.train import clip_logits
@@ -60,13 +61,25 @@ class Scorer:
         return np.concatenate(rows) if rows else np.zeros((0, len(COLUMNS)))
 
 
+def corrected(cache: CandidateCache, logit: np.ndarray, weight: float) -> np.ndarray:
+    """The detector's log-odds plus ``weight`` times the CNN's logit, as a probability.
+
+    Better than either alone: the CNN tells ball from boot, the confidence picks the
+    well-placed box among several on the same object."""
+    base = np.array([confidence_logodds(c.confidence) for _, cs in cache.frames for c in cs])
+    return 1 / (1 + np.exp(-(base + weight * logit)))
+
+
 def with_probabilities(
-    cache: CandidateCache, table: np.ndarray, fusion: dict | None
+    cache: CandidateCache, table: np.ndarray, fusion: dict | None, weight: float | None = None
 ) -> CandidateCache:
-    """``fusion``: what ``fusion.joblib`` holds; None takes the CNN's own probability."""
+    """``weight``: correct the detector by the CNN (:func:`corrected`). Else ``fusion``
+    (what ``fusion.joblib`` holds), and None takes the CNN's own probability."""
     if not len(table):
         return cache
-    if fusion is None:
+    if weight is not None:
+        p = corrected(cache, table[:, 0], weight)
+    elif fusion is None:
         p = 1 / (1 + np.exp(-table[:, 0]))
     else:
         columns = [COLUMNS.index(c) for c in fusion["features"]]

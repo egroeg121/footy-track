@@ -24,6 +24,7 @@ from footy_track.ball_eval.detection_replay import (
     write_cache,
 )
 from footy_track.ball_trackers.factory import make_ball_tracker
+from footy_track.ball_verifier.apply import corrected
 from footy_track.ball_verifier.features import NAMES
 
 DET = ["conf", "rank", "n", "w", "h", "aspect", "y"]
@@ -39,6 +40,8 @@ VARIANTS = {
     "no-pixels": [*NAMES],
 }
 COLUMNS = ["cnn_logit", *NAMES]
+#: weights of the CNN logit added to the detector's log-odds (``apply.corrected``)
+WEIGHTS = (0.15, 0.3, 0.5, 0.8)
 SPACE = {
     "emission_scale": (0.2, 3.0),
     "emission_bias": (-2.0, 4.0),
@@ -254,24 +257,35 @@ def run(
             )
         params, scores = search(clips, windows, {"min_conf": floor}, trials)
         record(f"viterbi conf tuned floor={floor}", scores, params)
-    best_variant = None
+    scores = evaluate(clips, split_windows(clips, raw, 0.1), "consensus", {})
+    record("consensus (detector conf)", scores, {})
+    candidates = []  # (score, label, tracker.json, p per clip, final fusion)
     for name, columns in VARIANTS.items():
         p, final = probabilities(clips, fold_of, columns)
         windows = split_windows(clips, with_p(clips, p), 0.02)
         params, scores = search(clips, windows, {"min_conf": 0.02}, trials)
         record(f"viterbi {name} tuned", scores, params)
-        if name != "no-pixels" and (
-            best_variant is None or scores["score"] > best_variant[0]
-        ):
-            best_variant = (scores["score"], name, columns, params, p, final)
-    _, name, columns, params, p, final = best_variant
-    joblib.dump({"fusion": final, "features": columns}, model_dir / "fusion.joblib")
-    (model_dir / "tracker.json").write_text(
-        json.dumps({"variant": name, "viterbi": params})
-    )
+        if name != "no-pixels":
+            meta = {"variant": name, "weight": None, "viterbi": params}
+            candidates.append((scores["score"], name, meta, p, final))
+    for weight in WEIGHTS:
+        p = {c: corrected(d["cache"], d["table"][:, 0], weight) for c, d in clips.items()}
+        caches = with_p(clips, p)
+        for kind in ("viterbi", "consensus"):
+            scores = evaluate(clips, split_windows(clips, caches, 0.1), kind, {})
+            record(f"{kind} conf+{weight}cnn (default)", scores, {})
+        windows = split_windows(clips, caches, 0.02)
+        params, scores = search(clips, windows, {"min_conf": 0.02}, trials)
+        record(f"viterbi conf+{weight}cnn tuned", scores, params)
+        meta = {"variant": f"conf+{weight}cnn", "weight": weight, "viterbi": params}
+        candidates.append((scores["score"], meta["variant"], meta, p, None))
+    _, name, meta, p, final = max(candidates, key=lambda c: c[0])
+    if final is not None:
+        joblib.dump({"fusion": final, "features": VARIANTS[name]}, model_dir / "fusion.joblib")
+    (model_dir / "tracker.json").write_text(json.dumps(meta))
     if write_scored:
         for clip, cache in with_p(clips, p).items():
             write_cache(work / "scored_best" / f"{clip}.jsonl", cache)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(results, indent=1))
-    print(f"best: {name} {params}")
+    print(f"best: {meta}")
