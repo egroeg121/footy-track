@@ -6,7 +6,8 @@ allow     (merlin)       keep the TRAIN-split names of the mined clips
 autolabel (CPU)          pseudo-labelled crops from those clips
 train     (GPU)          fold models + final model, out-of-fold p_ball caches
 tune      (CPU)          fusion features and Viterbi weights on the held-back folds
-score     (GPU or CPU)   add p_ball to candidate caches of other clips
+score     (GPU)          CNN logit and features of the candidates of other clips
+    panel     (CPU)          the ball benchmark, one half of the panel, against a recorded run
 """
 
 from __future__ import annotations
@@ -111,26 +112,40 @@ def cmd_tune(a) -> None:
 
 
 def cmd_score(a) -> None:
+    import numpy as np  # noqa: PLC0415
+
     from footy_track.ball_eval.detection_replay import (  # noqa: PLC0415
         read_cache,
         write_cache,
     )
-    from footy_track.ball_verifier.apply import Verifier  # noqa: PLC0415
+    from footy_track.ball_verifier.apply import Scorer, trim  # noqa: PLC0415
 
-    verifier = Verifier(a.model, a.device, a.variant)
+    scorer = Scorer(a.model, a.device)
     a.out.mkdir(parents=True, exist_ok=True)
     paths = sorted(a.cache.glob("*.jsonl"))
     if a.only:
         paths = [p for p in paths if p.stem.startswith(tuple(a.only))]
-    for path in paths:
-        if (a.out / path.name).exists():
+    for n, path in enumerate(paths, 1):
+        done = a.out / f"{path.stem}.npz"
+        if done.exists():
             continue
         video = a.videos / f"{path.stem}.mp4"
         if not video.exists():
             print(f"no video for {path.stem}, skipped")
             continue
-        write_cache(a.out / path.name, verifier.score(read_cache(path), video))
-        print(path.stem, flush=True)
+        cache = trim(read_cache(path), a.min_conf, a.top_k)
+        table = scorer.table(cache, video)
+        write_cache(a.out / path.name, cache)
+        np.savez_compressed(
+            done, table=table.astype(np.float32)
+        )  # last: marks the clip done
+        print(f"[{n}/{len(paths)}] {path.stem} {len(table)}", flush=True)
+
+
+def cmd_panel(a) -> None:
+    from footy_track.ball_verifier.panel import run  # noqa: PLC0415
+
+    run(a.scored, a.model, a.variant, a.tracker, a.baseline, a.half, a.name)
 
 
 def main(argv: list[str] | None = None) -> None:  # noqa: PLR0915
@@ -202,15 +217,26 @@ def main(argv: list[str] | None = None) -> None:  # noqa: PLR0915
     )
     p.add_argument("--write-scored", action="store_true")
     p = add("score", cmd_score)
-    p.add_argument("--model", type=Path, required=True)
-    p.add_argument("--cache", type=Path, required=True)
-    p.add_argument("--videos", type=Path, required=True)
-    p.add_argument("--out", type=Path, required=True)
-    p.add_argument("--variant", choices=("fused", "cnn"), default="fused")
+    for flag in ("--model", "--cache", "--videos", "--out"):
+        p.add_argument(flag, type=Path, required=True)
+    p.add_argument("--min-conf", type=float, default=0.02)
+    p.add_argument("--top-k", type=int, default=10)
     p.add_argument("--device")
     p.add_argument(
         "--only", nargs="+", help="clip name prefixes (e.g. the dev-half matches)"
     )
+    p = add("panel", cmd_panel)
+    p.add_argument("--scored", type=Path, required=True, help="what 'score' wrote")
+    p.add_argument("--model", type=Path, required=True)
+    p.add_argument(
+        "--variant", default="tuned", help="'cnn', or 'tuned' (fusion.joblib)"
+    )
+    p.add_argument(
+        "--tracker", default="tuned", help="a ball_bench tracker spec, or 'tuned'"
+    )
+    p.add_argument("--baseline", default="prod1920-consensus")
+    p.add_argument("--half", choices=("dev", "confirm"), default="dev")
+    p.add_argument("--name", help="record the run in the bench under this name")
     a = ap.parse_args(argv)
     a.fn(a)
 

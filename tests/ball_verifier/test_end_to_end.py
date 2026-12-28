@@ -112,8 +112,8 @@ def test_pipeline_finds_the_moving_ball(world, monkeypatch):
     )
     results = {r["label"]: r for r in json.loads((tmp / "tune.json").read_text())}
     assert results["viterbi cnn tuned"]["all"]["ball"] == 4 * N
-    scored = apply.Verifier(model, "cpu", variant="cnn").score(
-        read_cache(work / "cache" / "match0_seg000.jsonl"), clips / "match0_seg000.mp4"
-    )
+    cache = read_cache(work / "cache" / "match0_seg000.jsonl")
+    table = apply.Scorer(model, "cpu").table(cache, clips / "match0_seg000.mp4")
+    scored = apply.with_probabilities(cache, table, None)
     best = [max(cs, key=lambda c: c.p_ball) for _, cs in scored.frames]
     assert np.mean([c.confidence < 0.5 for c in best]) > 0.9  # the ball, not the boot

@@ -1,4 +1,8 @@
-"""Give every candidate of a cached clip a ``p_ball`` with a trained verifier."""
+"""Give every candidate of a cached clip a ``p_ball`` with a trained verifier.
+
+``score`` (GPU) keeps the CNN logit and features of each candidate; ``probabilities`` (CPU)
+turns them into ``p_ball`` with any fusion, so the fusion can change without a new GPU run.
+"""
 
 from __future__ import annotations
 
@@ -13,15 +17,28 @@ from footy_track.ball_verifier.features import NAMES, clip_features
 from footy_track.ball_verifier.model import Config, Net
 from footy_track.ball_verifier.train import clip_logits
 
+COLUMNS = ["cnn_logit", *NAMES]
 
-class Verifier:
-    def __init__(
-        self, model_dir: Path, device: str | None = None, variant: str = "fused"
-    ):
-        import joblib  # noqa: PLC0415
 
+def trim(cache: CandidateCache, min_conf: float, top_k: int) -> CandidateCache:
+    """The ``top_k`` most confident candidates of each frame at ``min_conf`` or more."""
+    frames = [
+        (
+            f,
+            sorted(
+                (c for c in cs if c.confidence >= min_conf), key=lambda c: -c.confidence
+            )[:top_k],
+        )
+        for f, cs in cache.frames
+    ]
+    return replace(cache, frames=frames)
+
+
+class Scorer:
+    """The GPU half: CNN logit and trajectory features of every candidate."""
+
+    def __init__(self, model_dir: Path, device: str | None = None):
         self.device = device or ("cuda:0" if torch.cuda.is_available() else "cpu")
-        self.variant = variant
         self.cfg = Config.load(model_dir / "config.json")
         self.net = Net(self.cfg).to(self.device)
         state = torch.load(
@@ -29,32 +46,33 @@ class Verifier:
         )
         self.net.load_state_dict(state)
         self.net.eval()
-        fusion = joblib.load(model_dir / "fusion.joblib")
-        self.fusion = fusion["fusion"]
-        columns = ["cnn_logit", *NAMES]
-        self.columns = [columns.index(c) for c in fusion["features"]]
 
-    def score(self, cache: CandidateCache, video: Path) -> CandidateCache:
-        """``cache`` with ``p_ball`` set on every candidate. Frame indices are those of ``video``."""
+    def table(self, cache: CandidateCache, video: Path) -> np.ndarray:
+        """``(n candidates, len(COLUMNS))`` in the cache's frame and candidate order."""
         raw, steps, size = clip_logits(
             [self.net], self.cfg, cache.frames, video, self.device
         )
-        w, h = cache.frame_size
         # features are in pixels of the frames the crops and camera motion come from
-        scaled = CandidateCache(cache.clip, size, cache.frames, cache.meta)
-        feats = clip_features(scaled, steps)
-        out = []
-        for f, cs in cache.frames:
-            if not cs:
-                out.append((f, cs))
-                continue
-            z = raw[f]
-            if self.variant == "cnn":
-                p = 1 / (1 + np.exp(-z))
-            else:
-                table = np.column_stack([z, feats[f]])[:, self.columns]
-                p = self.fusion.predict_proba(table)[:, 1]
-            out.append(
-                (f, [replace(c, p_ball=float(q)) for c, q in zip(cs, p, strict=True)])
-            )
-        return CandidateCache(cache.clip, (w, h), out, cache.meta)
+        feats = clip_features(
+            CandidateCache(cache.clip, size, cache.frames, cache.meta), steps
+        )
+        rows = [np.column_stack([raw[f], feats[f]]) for f, cs in cache.frames if cs]
+        return np.concatenate(rows) if rows else np.zeros((0, len(COLUMNS)))
+
+
+def with_probabilities(
+    cache: CandidateCache, table: np.ndarray, fusion: dict | None
+) -> CandidateCache:
+    """``fusion``: what ``fusion.joblib`` holds; None takes the CNN's own probability."""
+    if not len(table):
+        return cache
+    if fusion is None:
+        p = 1 / (1 + np.exp(-table[:, 0]))
+    else:
+        columns = [COLUMNS.index(c) for c in fusion["features"]]
+        p = fusion["fusion"].predict_proba(table[:, columns])[:, 1]
+    it = iter(p)
+    frames = [
+        (f, [replace(c, p_ball=float(next(it))) for c in cs]) for f, cs in cache.frames
+    ]
+    return replace(cache, frames=frames)
