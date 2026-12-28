@@ -14,7 +14,7 @@ from pathlib import Path
 
 import numpy as np
 
-from footy_track.ball_verifier.extract import MAX_NEGATIVES
+from footy_track.ball_verifier.extract import MAX_NEGATIVES, RANDOM_NEGATIVES
 from footy_track.ball_verifier.train import load_crops
 
 NARROW = (-2, -1, 0, 1, 2)
@@ -25,7 +25,7 @@ def candidates():
     """The baseline, one change at a time, then random combinations."""
     from footy_track.ball_verifier.model import Config  # noqa: PLC0415
 
-    base = Config(negatives=MAX_NEGATIVES)
+    base = Config(negatives=MAX_NEGATIVES + RANDOM_NEGATIVES)
     space = {
         "arch": ["resnet34", "resnet50"],
         "crop": [64, 112],
@@ -78,7 +78,7 @@ def oof_score(manifest, work: Path, store: Path, cfg, fold_of, device, seed=0) -
     # scored on the detector's own candidates, the same rows whatever the negative cap
     real = where[:, 1] >= 0
     dense = np.array([clips[c]["dense"] for c in names])
-    real &= rank <= MAX_NEGATIVES
+    real &= rank <= MAX_NEGATIVES + RANDOM_NEGATIVES
     out = {
         name: float(average_precision_score(y[m], z[m]))
         for name, m in (("dense", real & dense), ("sparse", real & ~dense))

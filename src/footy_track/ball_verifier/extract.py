@@ -23,8 +23,9 @@ DETECT_CONF = 0.02
 TOP_K = 16
 # Crops are stored for every offset, both alignments (~0.9 MB a row), so rows are rationed
 # to fit the GPU box's 6 GB job limit: neighbouring frames of a long clip say little new.
-MAX_NEGATIVES = 5  # per frame, most confident first
-LONG_CLIP = 200  # labelled frames; longer clips store crops of every second one
+MAX_NEGATIVES = 4  # per frame, most confident first
+RANDOM_NEGATIVES = 3  # and this many of the rest: the tracker meets the weak ones too
+LONG_CLIP = 200  # labelled frames; longer clips store crops of every third one
 BALL_CLASSES = ("in_play_ball", "ball", "out_of_play_ball")
 
 
@@ -87,13 +88,17 @@ def labelled_crops(entry: dict, cache: CandidateCache, frames, steps):
         f = int(key)
         if f not in frames:
             continue
-        found, negatives = False, 0
-        for i, c in enumerate(cands.get(f, [])):
+        found, negatives = False, []
+        for i, c in enumerate(cands.get(f, [])):  # most confident first
             cls = candidate_label(c.center, lab, (w, h), max(c.w * w, c.h * h))
-            negatives += cls == 0
-            if cls == 1 or (cls == 0 and negatives <= MAX_NEGATIVES):
-                found |= cls == 1
-                picks.append((f, i, cls, c.center))
+            if cls == 1:
+                found = True
+                picks.append((f, i, 1, c.center))
+            elif cls == 0:
+                negatives.append((f, i, 0, c.center))
+        rest = negatives[MAX_NEGATIVES:]
+        chosen = np.random.default_rng(f).permutation(len(rest))[:RANDOM_NEGATIVES]
+        picks += negatives[:MAX_NEGATIVES] + [rest[n] for n in sorted(chosen)]
         if not found:
             picks += [(f, -1, 1, m) for m in lab["ball"][:1]]
     aligned, raw = [], []
@@ -138,7 +143,7 @@ def extract_clip(model, entry: dict, video: Path, imgsz: int, device: str, meta:
     cands, steps, crops = [], {}, ([], [], [], [])
     size = None
     labelled = sorted(entry["frames"], key=int)
-    learned = set(labelled[:: 2 if len(labelled) >= LONG_CLIP else 1])
+    learned = set(labelled[:: 3 if len(labelled) >= LONG_CLIP else 1])
     for group, frames in windows(video, core, max(SUPERSET), size=64):
         if not group:
             continue

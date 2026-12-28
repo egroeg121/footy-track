@@ -19,9 +19,7 @@ from footy_track.clip_id import canonical_clip_id
 
 CONTEXT = 30  # frames of detector context either side of a labelled frame
 POS_PX = 8.0
-IGNORE_PX = (
-    30.0  # between POS_PX and this a candidate is neither: a loose box of the ball
-)
+IGNORE_PX = 16.0  # between POS_PX and this a candidate is neither: too close to call
 #: Split ``train``, but the project's clean dense test clip: scored, never learned from.
 NEVER_LEARN = ("arsenal_example",)
 
