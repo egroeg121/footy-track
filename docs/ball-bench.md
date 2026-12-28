@@ -211,3 +211,24 @@ here for panel matches.
 
 `ball_v4` train also holds `nottingham-forest-vs-arsenal-2026-27`, `brentford-vs-liverpool` and similar: different
 fixtures from the panel's. In-match eval clips are not part of the panel.
+
+### T-92: union of two detectors (2026-12-28): not adopted
+
+Track the candidates of production at 1920 and `r1_yolov8s_p2` at 1920 together. Boxes within 10 px are one candidate
+whose confidence is its mean over the two detectors (a detector with nothing there counts as 0). About 60 forms were
+compared on the dev half: this mean with `consensus` (or the mean of log-odds) led; max, noisy-OR and an agreement bonus
+were no better than one detector; confidence calibration fitted on 115 held-back train-split frames tied it (.867);
+adding the 1280 pass did not help. The mean, `consensus` was fixed there; confirm was then read once for it and for the
+same union with `viterbi` (runs `union-prod1920-r1p2-*`).
+
+| F1@10 (95% CI) | dev | diff | confirm | diff |
+|---|---|---|---|---|
+| union, `consensus` | 0.866 (0.817, 0.908) | +0.057 (+0.022, +0.093) vs prod1920 | 0.882 (0.832, 0.926) | -0.009 (-0.042, +0.018) vs prod1920 |
+| union, `viterbi` | 0.858 (0.812, 0.897) | +0.045 (+0.020, +0.072) vs prod1920 | 0.853 (0.803, 0.900) | -0.021 (-0.039, -0.007) vs prod1920 |
+
+- With `consensus` on confirm: recall .815 against .834, precision .962 against .957, false-ball .119 against .155.
+  The dev gain (fewer false balls, precision .847 to .944) did not carry to matches where production is already precise.
+- The union does raise the candidate ceiling (recall@10: dev .859 to .899, confirm .901 to .921), and path jumps fall
+  (12.3 to 0.3 a minute on dev, 4.3 to 1.5 on confirm). A learned candidate scorer (T-82) could use both.
+- Cost had it won: a second detector pass, about 29% more detector time (31 frames/s beside 9 for production at 1920).
+- No code was kept. Worth repeating with a much better second detector (T-81 rung 2).
