@@ -1022,6 +1022,15 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#t-92-union-of-two-detectors-2026-12-28-not-adopted" class="md-nav__link">
+    <span class="md-ellipsis">
+      T-92: union of two detectors (2026-12-28): not adopted
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -1896,6 +1905,48 @@ here for panel matches.</p>
 </table>
 <p><code>ball_v4</code> train also holds <code>nottingham-forest-vs-arsenal-2026-27</code>, <code>brentford-vs-liverpool</code> and similar: different
 fixtures from the panel's. In-match eval clips are not part of the panel.</p>
+<h3 id="t-92-union-of-two-detectors-2026-12-28-not-adopted">T-92: union of two detectors (2026-12-28): not adopted<a class="headerlink" href="#t-92-union-of-two-detectors-2026-12-28-not-adopted" title="Permanent link">&para;</a></h3>
+<p>Track the candidates of production at 1920 and <code>r1_yolov8s_p2</code> at 1920 together. Boxes within 10 px are one candidate
+whose confidence is its mean over the two detectors (a detector with nothing there counts as 0). About 60 forms were
+compared on the dev half: this mean with <code>consensus</code> (or the mean of log-odds) led; max, noisy-OR and an agreement bonus
+were no better than one detector; confidence calibration fitted on 115 held-back train-split frames tied it (.867);
+adding the 1280 pass did not help. The mean, <code>consensus</code> was fixed there; confirm was then read once for it and for the
+same union with <code>viterbi</code> (runs <code>union-prod1920-r1p2-*</code>).</p>
+<table>
+<thead>
+<tr>
+<th>F1@10 (95% CI)</th>
+<th>dev</th>
+<th>diff</th>
+<th>confirm</th>
+<th>diff</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>union, <code>consensus</code></td>
+<td>0.866 (0.817, 0.908)</td>
+<td>+0.057 (+0.022, +0.093) vs prod1920</td>
+<td>0.882 (0.832, 0.926)</td>
+<td>-0.009 (-0.042, +0.018) vs prod1920</td>
+</tr>
+<tr>
+<td>union, <code>viterbi</code></td>
+<td>0.858 (0.812, 0.897)</td>
+<td>+0.045 (+0.020, +0.072) vs prod1920</td>
+<td>0.853 (0.803, 0.900)</td>
+<td>-0.021 (-0.039, -0.007) vs prod1920</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>With <code>consensus</code> on confirm: recall .815 against .834, precision .962 against .957, false-ball .119 against .155.
+  The dev gain (fewer false balls, precision .847 to .944) did not carry to matches where production is already precise.</li>
+<li>The union does raise the candidate ceiling (recall@10: dev .859 to .899, confirm .901 to .921), and path jumps fall
+  (12.3 to 0.3 a minute on dev, 4.3 to 1.5 on confirm). A learned candidate scorer (T-82) could use both.</li>
+<li>Cost had it won: a second detector pass, about 29% more detector time (31 frames/s beside 9 for production at 1920).</li>
+<li>No code was kept. Worth repeating with a much better second detector (T-81 rung 2).</li>
+</ul>
 
 
 
