@@ -136,7 +136,7 @@ def cmd_track(args) -> None:
 
 def cmd_labels(args) -> None:
     labels = P.human_labels(args.data_root)
-    hits, meta = defaultdict(list), {}
+    hits, meta, tracked = defaultdict(list), {}, defaultdict(set)
     for raw in args.raw:
         for path in sorted(raw.glob("*.json.gz")):
             with gzip.open(path, "rt") as fh:
@@ -148,6 +148,7 @@ def cmd_labels(args) -> None:
             for t in doc["tracks"]:
                 if t["anchor"] not in lab.balls:  # the person changed their mind since tracking
                     continue
+                tracked[doc["clip"]].add(t["anchor"])
                 sam = {int(f): v for f, v in t["sam"].items()}
                 hits[doc["clip"]] += P.accept(t["box"], t["linked"], sam, lab, anchor=t["anchor"], fps=doc["fps"])
     tmp = args.out.with_name(args.out.name + ".tmp")
@@ -161,8 +162,7 @@ def cmd_labels(args) -> None:
         fps = doc["fps"]
         kept = P.merge(hits[cid], lab)
         distinct = P.distinct_frames({h["frame"]: h["box"] for h in kept}, lab.balls, fps)
-        anchors = {t["anchor"] for t in doc["tracks"] if t["anchor"] in lab.balls}
-        per_match[doc["match"]].update(human=len(anchors), auto=len(kept), distinct=len(distinct))
+        per_match[doc["match"]].update(human=len(tracked[cid]), auto=len(kept), distinct=len(distinct))
         rows = []
         for h in kept:
             x, y, w, hh = h["box"]
@@ -267,8 +267,8 @@ def cmd_store(args) -> None:
         fps[stem] = cap.get(cv2.CAP_PROP_FPS) or 25.0
         cap.release()
     with store_lock(args.db, timeout=600):
-        if args.backup and args.db.exists():
-            bak = args.db.with_name(args.db.name + ".bak-preballauto")
+        bak = args.db.with_name(args.db.name + ".bak-preballauto")
+        if args.backup and args.db.exists() and not bak.exists():  # keep the copy from before the first write
             shutil.copy2(args.db, bak)
             print(f"backup {bak}")
         with FeatureStore.open(args.db) as store:

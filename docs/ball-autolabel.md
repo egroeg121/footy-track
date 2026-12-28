@@ -37,3 +37,36 @@ and the dataset snapshots take sidecar imports only. A trainer opts in by readin
 `footy_track/scripts/ball_auto_verify.py` asks Claude about unanswered training mining cards whose box is on a
 tracker track, after scoring the same rule on cards a person already answered. Measured 2026-12-27 on 100 such cards:
 53 accepted, 50 right (94.3%), against 77% for the tracker alone. The bar is 95%, so **nothing was accepted**.
+
+## Results so far (2026-12-28, trial only)
+
+40 anchors, one per clip, spread over 38 train matches:
+
+| | |
+|---|---|
+| Automatic labels | 2,097 |
+| Distinct | 314 (near-duplicate share 85%) |
+| Distinct per anchor | mean 7.8, median 6; 21 of 40 reach 5, 9 give none |
+| Accuracy | not yet measured by a person (job "Ball auto-label audit", 100 cards); samples checked by eye by Claude were all on the ball |
+
+There are 1,706 human labels on train clips, many of them densely packed, where there is nothing left to label around
+them. Five distinct frames for *each* label is therefore out of reach for those; it has to be judged on isolated ones.
+
+## Finishing the full run
+
+`plan --max-mb 600 --shard I/21` (`heavy` copies at most 1 GB per job). Shards 0 to 10, the ones with the most frames
+to gain, were queued on 2026-12-27; their job ids are in `data/shard_jobs.txt` of the `ball-auto` worktree. When they
+have run:
+
+    while read i id; do heavy wait $id; done < data/shard_jobs.txt     # brings data/ball_auto_raw$i back
+    python -m footy_track.scripts.ball_propagate labels --raw data/ball_auto_trial_raw data/ball_auto_raw*
+    python -m footy_track.scripts.ball_propagate store --db <feature store> --backup
+
+`labels` rebuilds the files from the raw tracks given to it, so always pass all of them. A shard that hits its 1 h
+limit returns the clips it finished. Delete `data/ball_auto_stage$i` once `data/ball_auto_raw$i` is back.
+
+## For the trainer
+
+`ball_detector external --data-root /mnt/storage/footy_data --labels /mnt/storage/footy_data/ball_auto/anchor_prop_v1
+--name auto_prop` (branch `feat/ball-train2`) reads the files and keeps `distinct` rows; leave that item directory out
+of `tiles --items` to train without them.
