@@ -10,6 +10,7 @@ Signals per stage (see ``scan`` below):
 * download    ``full_matches/manifest.jsonl`` (latest record per post_url), ``work/locks/*.lock``
               (live lock => running, carries the Prefect run id), ``work/<host>/*.part`` (bytes),
               ``links/*.jsonl`` (queued, not started); pre-existing ``<match>/original_video/``.
+              A done record whose mp4 is gone counts as done when it has an ``archived`` block (moved to S3).
 * segments    ``clips/<prefix>_*.mp4``, ``<match>/broadcast_segments|split_video_broadcast_frames*/*.mp4``;
               total from ``clips/segments.json`` when present.
 * detection, tracking, calibration, projection
@@ -319,13 +320,15 @@ def _download_rows(root: Path, runs: list[dict]) -> list[dict]:  # noqa: PLR0915
         lock = locks.get(post_url)
         dl: dict
         if st == "done":
-            ok = bool(mp4) and os.path.exists(mp4)
+            local = bool(mp4) and os.path.exists(mp4)
+            archived = not local and bool((rec.get("archived") or {}).get("uri"))
+            ok = local or archived
             dl = _stage(
                 "done" if ok else "failed",
                 f"{_hsize(rec.get('size') or 0)} - {rec.get('host') or rec.get('source', '')}".strip(
                     " -"
                 )
-                + ("" if ok else " (mp4 missing)"),
+                + (" (archived to S3)" if archived else "" if ok else " (mp4 missing)"),
                 1.0 if ok else None,
                 when=rec.get("finished"),
             )
