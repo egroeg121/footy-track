@@ -1,6 +1,6 @@
-"""Run the real online pipeline over the held-out segments the ``pipeline`` model is scored on, and store it.
+"""Run the served pipeline over the held-out segments the ``pipeline`` model is scored on, and store it.
 
-``inference.pipeline.run_inference`` (detector + ``DetectionBallTracker`` + ``LapTracker``, default config) is run
+``inference.pipeline.run_inference`` (detector + ball tracker + ``LapTracker``, default config) is run
 over every frame of every clip that holds an eval-panel item or a track ground-truth item of a ``tracking``
 version. Outputs are kept per detector weights and per pipeline config::
 
@@ -14,7 +14,8 @@ the code of the modules in :data:`CODE_FILES`, so a tracker or threshold change 
 
 Detector outputs. With ``--dets`` (the ``dets/`` of :mod:`footy_track.datasets.detector_run` for the same weights)
 ``run_inference`` is fed the stored detections instead of running the model again: the detector pass is identical
-(same size, floor, NMS), so a pipeline change needs no GPU. Without usable stored detections the weights are run.
+(same size, floor, NMS), so a pipeline change needs no GPU. Without usable stored detections the weights are run; the
+nightly pass is at 1280 px and the pipeline at 1920, so its ``dets/`` are not usable today (docs/todo.md T-91).
 
     python -m footy_track.datasets.pipeline_run plan --version N
     python -m footy_track.datasets.pipeline_run run --version N --weights best.pt --out DIR [--dets DIR] [--videos DIR]
@@ -43,13 +44,16 @@ from footy_track.schema import FrameDetections, ObjectDetection
 from footy_track.splits import EVAL_HELDOUT
 
 RUN_FILE = "run.json"
-#: modules (under ``footy_track``) whose code decides what the online pipeline outputs from given detections
+#: modules (under ``footy_track``) whose code decides what the pipeline outputs from given detections
 CODE_FILES = (
     "inference/pipeline.py",
     "scripts/track_detections.py",
     "trackers/lap.py",
     "trackers/base.py",
     "ball_trackers/detection_tracker.py",
+    "ball_trackers/bidirectional.py",
+    "ball_trackers/viterbi.py",
+    "ball_trackers/consensus.py",
     "ball_trackers/factory.py",
 )
 #: config values that never change the outputs of a whole-clip run
@@ -57,7 +61,7 @@ _NOT_HASHED = ("overlay", "batch_size", "start", "max_frames", "stride")
 
 
 def default_config() -> InferenceConfig:
-    """The online pipeline as served: every default of ``run_inference`` (online ball tracker)."""
+    """The pipeline as served: every default of ``run_inference``."""
     return InferenceConfig()
 
 

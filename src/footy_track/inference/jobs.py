@@ -405,7 +405,6 @@ def make_real_detector_factory(
         with lock:
             if not cache:
                 from footy_track.detectors.ultralytics import (  # noqa: PLC0415
-                    DEFAULT_IMGSZ,
                     UltralyticsObjectDetector,
                 )
 
@@ -413,7 +412,7 @@ def make_real_detector_factory(
                 detector = UltralyticsObjectDetector(
                     model_uri=str(weights),
                     min_confidence=InferenceConfig().detect_conf,
-                    imgsz=imgsz or DEFAULT_IMGSZ,
+                    imgsz=imgsz or InferenceConfig().imgsz,
                     use_model_names=True,
                     device=dev,
                 )

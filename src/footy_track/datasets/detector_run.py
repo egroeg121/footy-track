@@ -41,7 +41,9 @@ from typing import Any
 from footy_track.datasets.detector_eval import CONF_FLOOR, ClipDetections
 from footy_track.datasets.snapshot import DatasetVersion, load_version
 
-DEFAULT_IMGSZ = 1280  # the pipeline's serving size (the weights were trained at 1920)
+# Not the pipeline's size (1920 since T-90): eval rows are keyed by the weights only, so a change here would mix sizes
+# in one series (docs/todo.md T-91).
+DEFAULT_IMGSZ = 1280
 DEFAULT_BATCH = 8
 VIDEO_SUFFIXES = (".mp4", ".mov", ".mkv", ".avi")
 EVAL_SPLITS = ("eval_heldout_match", "eval_in_match")

@@ -90,7 +90,9 @@ def test_a_config_or_code_change_is_a_new_model_version(tmp_path):
     assert pr.config_hash(InferenceConfig(overlay=True, batch_size=2)) == base
     assert pr.config_hash(fingerprint="changed code") != base
     assert pr.model_version(SHA) == f"{SHA[:12]}-{base}"
-    assert InferenceConfig().ball_tracker == "online" == pr.default_config().ball_tracker
+    assert pr.default_config() == InferenceConfig()
+    for name in ("bidirectional", "viterbi", "consensus"):  # the default tracker's code is part of the version
+        assert f"ball_trackers/{name}.py" in pr.CODE_FILES
 
 
 def panel_items(boxes_of):

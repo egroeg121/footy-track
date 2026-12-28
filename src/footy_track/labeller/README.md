@@ -2244,7 +2244,7 @@ Code: `ball_eval/player_regime.py`, `ball_eval/panel_players.py`, `feature_store
 Code: `datasets/pipeline_run.py`, `datasets/pipeline_eval.py`, `datasets/track_eval.py`. Details and the track ground-truth
 format: `docs/design/datasets_and_progress.md` section 9.
 
-- **LAB-1515** (MUST) The `pipeline` model is `inference.pipeline.run_inference` with its default (online) config over every frame
+- **LAB-1515** (MUST) The `pipeline` model is `inference.pipeline.run_inference` with its default config over every frame
   of each held-out clip holding a panel or track item. Outputs are stored per weights sha and config hash (config values plus the
   pipeline modules' code), and `model_version` is `<sha12>-<hash8>`. Another config's outputs are never scored.
   - Tests: `tests/datasets/test_pipeline_eval.py::test_a_config_or_code_change_is_a_new_model_version`,

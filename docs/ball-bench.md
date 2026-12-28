@@ -107,3 +107,107 @@ Winner, `ball_bench score --tracker consensus` (runs `prod1280-consensus`):
 - Most of what is left is the detector: on dev, for `online` and `viterbi`, a third or more of the wrong positions are frames where no candidate is
   within 10 px, and the tracker ceiling is recall .867.
 
+### T-90: 1920 + consensus on the panel (2026-12-28)
+
+F1@10 dev / confirm: 1280 `online` .755 / .829; 1920 `online` .738 / .898; 1920 `viterbi` .812 / .874; 1920
+`consensus` .809 / .891. On confirm the gain is the resolution; on dev it needs the offline tracker too.
+Players and referees on the detector's Roboflow valid and test splits (not shown to be unseen matches): recall,
+precision and AP50 are no worse at 1920 than at 1280 (player recall .93 to .98).
+
+### T-90: 1920 + consensus on whole stretches (2026-12-28)
+
+What the metric does not show. One whole broadcast segment from each of three held-out matches (Arsenal v Forest,
+Brentford v Chelsea, Forest v Leeds; 10,312 frames), old setting (1280, `online`) against new (1920, `consensus`),
+with `ball_tracker_compare` (flags are camera-compensated, per minute; no marks, so nothing here is accuracy).
+
+| setting | coverage | jumps/min | spikes/min | foot/min |
+|---|---|---|---|---|
+| 1280 online | .979 | 6.4 | 2.1 | 1.0 |
+| 1280 consensus | .921 | 5.1 | 2.8 | 0.8 |
+| 1920 online | .965 | 6.2 | 4.1 | 0.8 |
+| 1920 consensus | .915 | 5.7 | 4.9 | 0.8 |
+
+Crops of frames where old and new differ, looked at by eye (20 per sheet, so rough):
+
+- Brentford (759 frames more than 60 px apart): the new position is on the ball in most; the old one is mostly on a
+  yellow sock. The extra spikes there are largely a track that now follows the ball and briefly leaves for a boot.
+- Forest v Leeds has the largest coverage drop (.966 to .837, 667 frames lost, 82 gained). Most lost positions were
+  false (crowd, hoardings, boots, empty grass), but about a third had a real ball at the old position.
+
+### Baselines, production detector `rtdetr_1920_v11` (2026-12-27/28)
+
+- **Inference today (1280, online): F1@10 0.755 dev / 0.829 confirm.** Every later run is compared with `prod1280-online`.
+- **The same weights at 1920 are better.** viterbi +0.057 dev (interval excludes 0) and +0.045 confirm; bidirectional
+  +0.043 / +0.059. The online tracker gains on confirm only (0.898) and not on dev (0.738).
+- At 1280 no tracker is clearly better than online.
+- Candidate ceiling (recall@10) is 0.87 / 0.86 at 1280, 0.86 / 0.90 at 1920.
+- The false-ball rate rests on few empty frames (about 40 on dev, 13 on confirm): treat it as noise.
+- 1280 was detected +-200 frames round each window, 1920 +-100 (to free the GPU). On the 1280 cache cut to +-100,
+  viterbi is identical and online moves by at most 0.005.
+
+| run | half | F1@10 (95% CI) | F1@25 | recall@10 | precision@10 | false-ball | ceiling@10 / @25 | coverage | jumps/min | blind F1@10 | diff F1@10 |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| prod1280-online | dev | 0.755 (0.693, 0.813) | 0.768 | 0.760 | 0.750 | 0.953 | 0.867 / 0.878 | 0.943 | 7.1 | 0.747 |  |
+| prod1280-online | confirm | 0.829 (0.766, 0.893) | 0.836 | 0.783 | 0.881 | 0.286 | 0.859 / 0.869 | 0.853 | 2.7 | 0.893 |  |
+| prod1280-top1-0.2 | dev | 0.696 (0.639, 0.750) | 0.699 | 0.705 | 0.686 | 0.910 | 0.867 / 0.878 | 0.968 | 184.9 | 0.667 | -0.060 (-0.094, -0.024) vs prod1280-online |
+| prod1280-top1-0.2 | confirm | 0.704 (0.638, 0.769) | 0.704 | 0.680 | 0.729 | 0.607 | 0.859 / 0.869 | 0.906 | 152.1 | 0.743 | -0.126 (-0.173, -0.074) vs prod1280-online |
+| prod1280-top1-0.35 | dev | 0.716 (0.660, 0.768) | 0.720 | 0.700 | 0.733 | 0.578 | 0.867 / 0.878 | 0.901 | 158.2 | 0.688 | -0.039 (-0.074, -0.006) vs prod1280-online |
+| prod1280-top1-0.35 | confirm | 0.729 (0.669, 0.790) | 0.729 | 0.651 | 0.829 | 0.167 | 0.859 / 0.869 | 0.764 | 94.2 | 0.793 | -0.100 (-0.145, -0.050) vs prod1280-online |
+| prod1280-top1-0.5 | dev | 0.728 (0.674, 0.779) | 0.732 | 0.681 | 0.782 | 0.418 | 0.867 / 0.878 | 0.810 | 118.5 | 0.701 | -0.027 (-0.062, 0.008) vs prod1280-online |
+| prod1280-top1-0.5 | confirm | 0.735 (0.676, 0.795) | 0.735 | 0.618 | 0.909 | 0.083 | 0.859 / 0.869 | 0.642 | 45.1 | 0.777 | -0.094 (-0.139, -0.048) vs prod1280-online |
+| prod1280-top1-0.6 | dev | 0.744 (0.689, 0.794) | 0.746 | 0.659 | 0.853 | 0.297 | 0.867 / 0.878 | 0.734 | 86.1 | 0.727 | -0.012 (-0.047, 0.023) vs prod1280-online |
+| prod1280-top1-0.6 | confirm | 0.725 (0.668, 0.783) | 0.725 | 0.587 | 0.950 | 0.083 | 0.859 / 0.869 | 0.569 | 21.9 | 0.741 | -0.104 (-0.153, -0.056) vs prod1280-online |
+| prod1280-top1-0.7 | dev | 0.736 (0.681, 0.786) | 0.736 | 0.613 | 0.921 | 0.149 | 0.867 / 0.878 | 0.632 | 46.5 | 0.726 | -0.019 (-0.058, 0.019) vs prod1280-online |
+| prod1280-top1-0.7 | confirm | 0.653 (0.585, 0.718) | 0.653 | 0.492 | 0.972 | 0.083 | 0.859 / 0.869 | 0.472 | 8.3 | 0.681 | -0.176 (-0.238, -0.115) vs prod1280-online |
+| prod1280-bidirectional | dev | 0.762 (0.700, 0.822) | 0.772 | 0.745 | 0.780 | 0.750 | 0.867 / 0.878 | 0.913 | 10.4 | 0.707 | 0.007 (-0.031, 0.045) vs prod1280-online |
+| prod1280-bidirectional | confirm | 0.824 (0.762, 0.885) | 0.826 | 0.766 | 0.891 | 0.119 | 0.859 / 0.869 | 0.808 | 6.8 | 0.865 | -0.006 (-0.041, 0.031) vs prod1280-online |
+| prod1280-viterbi | dev | 0.775 (0.721, 0.825) | 0.783 | 0.740 | 0.813 | 0.640 | 0.867 / 0.878 | 0.862 | 26.3 | 0.769 | 0.019 (-0.008, 0.047) vs prod1280-online |
+| prod1280-viterbi | confirm | 0.814 (0.762, 0.865) | 0.821 | 0.725 | 0.929 | 0.119 | 0.859 / 0.869 | 0.710 | 9.5 | 0.837 | -0.015 (-0.056, 0.023) vs prod1280-online |
+| prod1920-online | dev | 0.738 (0.673, 0.797) | 0.761 | 0.736 | 0.741 | 0.750 | 0.859 / 0.873 | 0.915 | 10.8 | 0.693 | -0.017 (-0.045, 0.011) vs prod1280-online |
+| prod1920-online | confirm | 0.898 (0.856, 0.936) | 0.905 | 0.853 | 0.947 | 0.274 | 0.901 / 0.908 | 0.858 | 2.8 | 0.922 | 0.068 (0.028, 0.110) vs prod1280-online |
+| prod1920-top1-0.2 | dev | 0.731 (0.671, 0.787) | 0.737 | 0.738 | 0.725 | 0.761 | 0.859 / 0.873 | 0.945 | 155.8 | 0.669 | -0.024 (-0.062, 0.016) vs prod1280-online |
+| prod1920-top1-0.2 | confirm | 0.765 (0.706, 0.822) | 0.767 | 0.746 | 0.785 | 0.595 | 0.901 / 0.908 | 0.909 | 129.5 | 0.786 | -0.065 (-0.113, -0.013) vs prod1280-online |
+| prod1920-top1-0.35 | dev | 0.755 (0.698, 0.810) | 0.759 | 0.721 | 0.792 | 0.407 | 0.859 / 0.873 | 0.859 | 119.8 | 0.693 | -0.000 (-0.038, 0.040) vs prod1280-online |
+| prod1920-top1-0.35 | confirm | 0.805 (0.754, 0.852) | 0.807 | 0.738 | 0.885 | 0.155 | 0.901 / 0.908 | 0.781 | 73.5 | 0.832 | -0.025 (-0.072, 0.027) vs prod1280-online |
+| prod1920-top1-0.5 | dev | 0.772 (0.716, 0.821) | 0.777 | 0.701 | 0.860 | 0.280 | 0.859 / 0.873 | 0.784 | 83.1 | 0.721 | 0.017 (-0.020, 0.057) vs prod1280-online |
+| prod1920-top1-0.5 | confirm | 0.816 (0.768, 0.861) | 0.816 | 0.712 | 0.955 | 0.119 | 0.901 / 0.908 | 0.700 | 36.4 | 0.853 | -0.014 (-0.062, 0.038) vs prod1280-online |
+| prod1920-top1-0.6 | dev | 0.779 (0.724, 0.829) | 0.781 | 0.686 | 0.900 | 0.215 | 0.859 / 0.873 | 0.734 | 62.2 | 0.736 | 0.024 (-0.013, 0.063) vs prod1280-online |
+| prod1920-top1-0.6 | confirm | 0.803 (0.751, 0.852) | 0.803 | 0.685 | 0.970 | 0.000 | 0.901 / 0.908 | 0.655 | 20.4 | 0.843 | -0.026 (-0.075, 0.022) vs prod1280-online |
+| prod1920-top1-0.7 | dev | 0.757 (0.701, 0.806) | 0.759 | 0.642 | 0.922 | 0.082 | 0.859 / 0.873 | 0.676 | 38.3 | 0.723 | 0.002 (-0.039, 0.045) vs prod1280-online |
+| prod1920-top1-0.7 | confirm | 0.793 (0.742, 0.844) | 0.793 | 0.663 | 0.987 | 0.000 | 0.901 / 0.908 | 0.606 | 8.1 | 0.819 | -0.036 (-0.083, 0.013) vs prod1280-online |
+| prod1920-bidirectional | dev | 0.798 (0.742, 0.851) | 0.818 | 0.774 | 0.825 | 0.522 | 0.859 / 0.873 | 0.892 | 13.8 | 0.755 | 0.043 (0.006, 0.082) vs prod1280-online |
+| prod1920-bidirectional | confirm | 0.888 (0.845, 0.929) | 0.895 | 0.839 | 0.943 | 0.226 | 0.901 / 0.908 | 0.833 | 6.2 | 0.903 | 0.059 (0.012, 0.108) vs prod1280-online |
+| prod1920-viterbi | dev | 0.812 (0.759, 0.862) | 0.824 | 0.780 | 0.848 | 0.535 | 0.859 / 0.873 | 0.843 | 20.2 | 0.801 | 0.057 (0.021, 0.096) vs prod1280-online |
+| prod1920-viterbi | confirm | 0.874 (0.832, 0.914) | 0.881 | 0.803 | 0.960 | 0.119 | 0.901 / 0.908 | 0.774 | 8.4 | 0.900 | 0.045 (-0.002, 0.097) vs prod1280-online |
+
+F1@25, per-run settings and the other columns are in `ball_bench/runs.jsonl` / `ball_bench table`. 214 windows were
+scored: 2 Arsenal and 10 Forest v Coventry windows have unlabelled frames and are dropped.
+
+### T-71 candidate `r1_yolov8s_p2` (2026-12-28): not adopted on these figures
+
+sha8 `2f31bf69`, trained on 960 px tiles of train-split frames, run at 1920 (+-100 frames, as prod1920).
+
+| tracker | F1@10 dev / confirm | diff vs prod1280-online | diff vs prod1920-online |
+|---|---|---|---|
+| online | 0.822 / 0.825 | +0.066 / -0.004 | +0.083 / **-0.072** |
+| bidirectional | 0.823 / 0.826 | +0.067 / -0.003 | +0.084 / **-0.071** |
+| viterbi | 0.822 / 0.835 | +0.067 / +0.006 | +0.084 / **-0.062** |
+
+Better on dev, no gain over inference today on confirm, and worse than production at 1920 on confirm (those
+intervals exclude 0). About 31 frames/s detecting, against 9 for production at 1920. Its training data was not checked
+here for panel matches.
+
+### Not yet scored
+
+- `ball_v4_2026-12-09` and `rtdetr_prior_v11_ball_only2`: deferred so the candidate and 1920 went first.
+
+### Weights and leakage
+
+| weights | sha8 | trained at | training data | panel matches in it |
+|---|---|---|---|---|
+| `rtdetr_1920_v11` (production) | `b4ea4b22` | 1920 | Roboflow v11: Aston Villa, Man City, Bournemouth, `arsenal_example` | none |
+| `ball_v4_2026-12-09` | `3ea7ca9f` | 1920, from production | `ball_v4` = v11 + Ball Check / export frames of train matches | none (0 `provenance.jsonl` rows name a panel match) |
+| `rtdetr_prior_v11_ball_only2` | not run | 640, from production | Roboflow v11, ball only | none |
+
+`ball_v4` train also holds `nottingham-forest-vs-arsenal-2026-27`, `brentford-vs-liverpool` and similar: different
+fixtures from the panel's. In-match eval clips are not part of the panel.

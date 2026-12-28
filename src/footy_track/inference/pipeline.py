@@ -3,10 +3,10 @@
     python -m footy_track.scripts.run_inference --video clip.mp4 --out runs/clip
 
 Steps: read frames (OpenCV) -> detect (RT-DETR via ``UltralyticsObjectDetector``,
-imgsz 1280, conf >= 0.1, nothing filtered) -> track players/referees with
+imgsz 1920, conf >= 0.1, nothing filtered) -> track players/referees with
 ``LapTracker`` (through ``scripts.track_detections``, same defaults) -> track the
-ball (``DetectionBallTracker`` by default; ``ball_tracker`` selects an offline
-one) -> write everything to ``--out``.
+ball (the ``consensus`` vote of three trackers by default; ``ball_tracker`` selects
+another) -> write everything to ``--out``.
 
 Outputs (all JSONL, one row per line; ``frame_index`` is the index in the source
 video, so ``--start`` / ``--stride`` runs line up with the video):
@@ -100,8 +100,10 @@ class InferenceConfig:
     start: int = 0
     max_frames: int | None = None
     stride: int = 1
-    batch_size: int = 8
-    imgsz: int = 1280
+    #: 4 at 1920 px: as fast as 8 on the RTX 2070 and half the GPU memory, which the web server shares (T-90)
+    batch_size: int = 4
+    #: detector input size for file / job inference (docs/ball-bench.md, T-90); the weights were trained at 1920
+    imgsz: int = 1920
     detect_conf: float = 0.1  # keep everything; the trackers decide what to trust
     # players / referees: scripts.track_detections measured defaults
     player_conf: float = 0.5
@@ -121,9 +123,9 @@ class InferenceConfig:
     ball_base_radius_px: float = 40.0
     ball_growth_px: float = 25.0
     ball_max_missed: int = 12
-    # "online" (streaming, the default), or "bidirectional", "viterbi" or "consensus"
-    # (offline: decide once the whole clip's candidates are in; see ball_trackers/)
-    ball_tracker: str = "online"
+    # "consensus" (the default), "bidirectional" or "viterbi" decide once the whole clip's candidates are in, so they
+    # need a file; "online" is the streaming one, for live output. The ball_* thresholds above are for "online" only.
+    ball_tracker: str = "consensus"
     overlay: bool = False
     # calibration + projection to the pitch (off by default; see inference/calibration.py)
     calibrate: bool = False
