@@ -1,6 +1,6 @@
-# Ball-only detector (T-71)
+# Ball-only detector (T-81, was T-71)
 
-Goal: a clearly better ball detector for offline multi-frame tracking. It is judged by the ball track's F1@10px on the held-out panel (`ball_bench`, T-70). Model and settings are picked on train-side validation only, never on the panel.
+Goal: a clearly better ball detector for offline multi-frame tracking. It is judged by the ball track's F1@10px on the held-out panel (`ball_bench`, T-80). Model and settings are picked on train-side validation only, never on the panel.
 
 ## Method
 
@@ -28,6 +28,10 @@ Validation is the same whatever is switched on, so runs with and without a sourc
 From the whole-clip detector output on train matches (`ball_mining_infer`, production RT-DETR). Candidates are linked forwards and backwards at constant velocity, after removing the camera motion measured from tracked players. A frame is labelled when one detection lies on an accepted chain in both directions. An accepted chain has at least 12 detections, one confident one and real movement, which drops parked spare balls. Low-confidence detections inside a chain are kept as hard positives, and the other confident boxes of those frames become rejected boxes. Crowd and close-up shots, very large boxes and the top band of the frame are dropped. At most 30 frames per clip.
 
 In a first 128-crop visual sample most boxes were on the ball. The errors were crowd shots, a ball boy holding spare balls and a referee's shirt, which led to the size, height and player-count filters. The filtered set has not been re-sampled by eye yet.
+
+### Conflicting answers
+
+`footy_track.ball_labels` is the one reader of hand marks and Ball Check verdicts, shared with the label propagation (`ball_mining/propagate.py`). The later verdict on a spot wins, as in the feature store; a "not ball" on a raw detector candidate never rejects a hand-drawn box; a later "unsure" or "box off" withdraws an earlier confirmation. Against the two readers it replaced, on the labels of 2026-12-28: training frames go from 2,053 to 2,056 with 2 frames losing a box, validation from 623 to 625, and propagation gains 2 anchors and has 10 fewer rejected positions. `tiles_v1` was built with the old reading and was not rebuilt, so rungs 1 and 2 stay comparable.
 
 ### Leakage guard
 
@@ -74,18 +78,31 @@ The `all` column is mostly `ball_v4` frames, some of which production was traine
 | model | epochs, batch | train time | frames/s | hand-sampled F1 / P / R / any-candidate | all F1 |
 |---|---|---|---|---|---|
 | production RT-DETR-L (multi-class) | - | - | 7.6 | 0.670 / 0.810 / 0.571 / 0.696 | 0.912 |
+| `r1_yolo11s` | 4, 8 | 17 min | 39.0 | **0.737** / 0.794 / 0.688 / 0.723 | 0.879 |
+| `r1_yolo11m` | 4, 3 | 39 min | 24.0 | 0.733 / 0.886 / 0.625 / 0.670 | 0.852 |
+| `r1_yolo11l` | 4, 2 | 51 min | 19.8 | 0.724 / 0.845 / 0.634 / 0.634 | 0.845 |
 | `r1_yolov8s_p2` | 4, 5 | 27 min | 26.3 | 0.707 / 0.814 / 0.625 / 0.732 | 0.859 |
+| `r1_rtdetr_l_prod` | 2, 1 | 53 min | 9.3 | 0.693 / 0.793 / 0.616 / **0.768** | 0.854 |
 
-Frames/s includes JPEG decode, measured while the inference server shared the GPU. On 112 frames the 0.04 difference is about 4 frames, so it is not yet established.
+Frames/s includes JPEG decode, measured while the inference server shared the GPU. Hand-sampled is 112 frames, so differences of 0.04 are about 4 frames. YOLO11s goes on: best F1, fastest. RT-DETR-L finds the ball among its candidates most often, which is what a multi-frame tracker can use.
 
-Still queued on 2026-12-27: `r1_yolo11s`, `r1_yolo11m` (job `20261227-223306-8dff`), `r1_yolo11l`, `r1_rtdetr_l_prod` (`20261227-223308-e630`). Results append to desktop `~/ball_train2/runs/rung1/results.jsonl`. To re-submit a rung (finished configs are skipped), from this checkout:
+### Rung 2, long runs (queued 2026-12-28, behind the panel detections)
+
+| job | run | data | epochs |
+|---|---|---|---|
+| `20261228-033456-1171` | `r2_yolo11s_pseudo` | `tiles_v1` (9,430 tiles) | 30, stops after 8 without gain |
+| `20261228-033506-1458` | `r2_yolo11s_nopseudo` | `tiles_v1_nopseudo` (4,074 tiles) | 70, stops after 20 (about the same training steps) |
+| `20261228-033512-8730` | `r2_rtdetr_l_prod` | `tiles_v1` | 4 |
+
+Results append to desktop `~/ball_train2/runs/rung2/results.jsonl`. The `external` auto labels (T-75) are not used: they are not audited. To resume a run cut off by the time limit, submit the same command again:
 
 ```sh
 D=/home/george/ball_train2
-heavy --gpu --timeout 2h --env FOOTY_DATA=$D/data --env FOOTY_MATCH_SPLITS=$D/registers/match_splits.json \
+heavy --gpu --timeout 3h --env FOOTY_DATA=$D/data --env FOOTY_MATCH_SPLITS=$D/registers/match_splits.json \
   --env FOOTY_CLIP_SPLITS=$D/registers/clip_splits.json --env PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True \
   /home/george/code/jobs-cache/footy-venv/bin/python -m footy_track.scripts.ball_detector sweep \
-  --configs src/footy_track/ball_detector/sweeps/rung1a.json --data $D/tiles_v1/data.yaml --items $D/human_v1 --project $D/runs/rung1
+  --configs src/footy_track/ball_detector/sweeps/rung2_pseudo.json --data $D/tiles_v1/data.yaml \
+  --items $D/human_v1 --project $D/runs/rung2
 ```
 
 The split registers in `~/ball_train2/registers` are copies of 2026-12-27; copy them again from `/mnt/storage/footy_data` before building new data.
