@@ -311,3 +311,19 @@ def test_a_frame_limited_run_is_not_done(tmp_path, monkeypatch):
                config={"options": {"max_frames": 100}})
     cell = _cells(tmp_path, monkeypatch)["arsenal_x"]["stages"]["detection"]
     assert cell["state"] == "partial" and "sample" in cell["text"]
+
+
+def test_download_archived_to_s3_is_done_not_failed(tmp_path):
+    fm = tmp_path / "full_matches"
+    fm.mkdir()
+    rec = {"status": "done", "size": 10}
+    recs = [
+        {**rec, "post_url": "https://x.test/a-vs-b-full-match-2026-27/", "mp4": str(fm / "a.mp4"),
+         "archived": {"uri": "s3://b/a.mp4", "size": 10}},
+        {**rec, "post_url": "https://x.test/c-vs-d-full-match-2026-27/", "mp4": str(fm / "c.mp4")},
+    ]
+    (fm / "manifest.jsonl").write_text("".join(json.dumps(r) + "\n" for r in recs))
+    rows = {r["key"]: r["stages"]["download"] for r in matches_status._download_rows(fm, [])}
+    archived, missing = rows["a-vs-b-2026-27"], rows["c-vs-d-2026-27"]
+    assert archived["state"] == "done" and "archived to S3" in archived["text"]
+    assert missing["state"] == "failed" and "mp4 missing" in missing["text"]
